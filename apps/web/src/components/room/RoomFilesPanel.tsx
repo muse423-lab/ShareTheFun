@@ -219,44 +219,18 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
         <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
           {t("room.files.title")}
         </p>
-        <div className="flex items-center gap-1.5">
-          {category === "listen" && (
-            <button
-              type="button"
-              aria-pressed={showLyrics}
-              aria-label={showLyrics ? t("room.files.hideLyrics") : t("room.files.showLyrics")}
-              title={showLyrics ? t("room.files.hideLyrics") : t("room.files.showLyrics")}
-              onClick={() => {
-                setShowLyrics((v) => !v);
-                setEditingId(null);
-              }}
-              className={cn(
-                "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
-                showLyrics
-                  ? "border-primary/40 bg-primary/15 text-primary"
-                  : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-primary/40 hover:text-primary",
-              )}
-            >
-              {showLyrics ? (
-                <Eye className="h-3.5 w-3.5" />
-              ) : (
-                <EyeOff className="h-3.5 w-3.5" />
-              )}
-            </button>
-          )}
-          {canControl && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7 gap-1 px-2.5 text-[11px]"
-              onClick={() => setAddOpen(true)}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {t("room.files.add")}
-            </Button>
-          )}
-        </div>
+        {canControl && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 gap-1 px-2.5 text-[11px]"
+            onClick={() => setAddOpen(true)}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t("room.files.add")}
+          </Button>
+        )}
       </div>
       <p className="text-[11px] leading-relaxed text-muted-foreground/75">
         {t("room.files.desc")}
@@ -335,16 +309,42 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
             </button>
           </span>
         ))}
-        {pathIds.length > 0 && (
-          <button
-            type="button"
-            onClick={() => updatePath(pathIds.slice(0, -1))}
-            className="ml-auto inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
-          >
-            <ArrowLeft className="h-3 w-3" />
-            {t("room.files.up")}
-          </button>
-        )}
+        <div className="ml-auto flex items-center gap-1">
+          {pathIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => updatePath(pathIds.slice(0, -1))}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              {t("room.files.up")}
+            </button>
+          )}
+          {category === "listen" && (
+            <button
+              type="button"
+              aria-pressed={showLyrics}
+              aria-label={showLyrics ? t("room.files.hideLyrics") : t("room.files.showLyrics")}
+              title={showLyrics ? t("room.files.hideLyrics") : t("room.files.showLyrics")}
+              onClick={() => {
+                setShowLyrics((v) => !v);
+                setEditingId(null);
+              }}
+              className={cn(
+                "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border transition-colors",
+                showLyrics
+                  ? "border-primary/40 bg-primary/15 text-primary"
+                  : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-primary/40 hover:text-primary",
+              )}
+            >
+              {showLyrics ? (
+                <Eye className="h-3.5 w-3.5" />
+              ) : (
+                <EyeOff className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* File list area keeps its place with an empty-state hint when there are no files. */}

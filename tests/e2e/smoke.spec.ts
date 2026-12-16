@@ -392,8 +392,10 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(bobFiles.locator("[data-stf-files-path]")).toContainText("全部文件");
   await expect(filesSection.getByRole("button", { name: "添加", exact: true })).toBeVisible();
   await expect(bobFiles.getByRole("button", { name: "添加", exact: true })).toHaveCount(0);
-  // Lyric visibility toggle only exists in the 一起听 category.
-  await expect(filesSection.getByRole("button", { name: /歌词文件/ })).toHaveCount(0);
+  // Lyric visibility toggle lives in the 全部文件 path bar and only for 一起听.
+  await expect(
+    filesSection.locator("[data-stf-files-path]").getByRole("button", { name: /歌词文件/ }),
+  ).toHaveCount(0);
 
   // Watch tree: create the folder 电影 and enter it.
   await filesSection.getByRole("button", { name: "添加", exact: true }).click();
@@ -415,7 +417,9 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(filesSection.locator("li", { hasText: "电影" })).toHaveCount(0);
   await expect(filesSection.getByText("这个位置还没有文件")).toBeVisible();
   await expect(
-    filesSection.getByRole("button", { name: "显示 .lrc 歌词文件" }),
+    filesSection
+      .locator("[data-stf-files-path]")
+      .getByRole("button", { name: "显示 .lrc 歌词文件" }),
   ).toBeVisible();
   await filesSection.getByRole("button", { name: "添加", exact: true }).click();
   dialog = alice.page.getByRole("dialog");
@@ -533,13 +537,18 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(
     filesSection.locator("li", { hasText: "Song C" }).filter({ hasText: "歌词" }),
   ).toHaveCount(0);
-  await filesSection.getByRole("button", { name: "显示 .lrc 歌词文件" }).click();
+  await filesSection
+    .locator("[data-stf-files-path]")
+    .getByRole("button", { name: "显示 .lrc 歌词文件" })
+    .click();
   await expect(filesSection.locator("li", { hasText: "Song C" })).toHaveCount(2);
   await expect(
     filesSection.locator("li", { hasText: "Song C" }).filter({ hasText: "歌词" }),
   ).toBeVisible();
   await expect(
-    filesSection.getByRole("button", { name: "隐藏 .lrc 歌词文件" }),
+    filesSection
+      .locator("[data-stf-files-path]")
+      .getByRole("button", { name: "隐藏 .lrc 歌词文件" }),
   ).toHaveAttribute("aria-pressed", "true");
 
   // Play Song C from the file manager: the uploaded .lrc is matched and shown
