@@ -103,7 +103,7 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
             </Dialog.Close>
           </div>
 
-          <form onSubmit={handleSubmit} className="relative mt-5 flex flex-col gap-4">
+          <form onSubmit={handleSubmit} className="relative mt-5 flex flex-col gap-4" noValidate>
             <Field id="room-name" label={t("rooms.field.name")}>
               <Input
                 id="room-name"

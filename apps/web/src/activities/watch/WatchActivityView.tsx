@@ -375,7 +375,7 @@ function SourceForm({ roomCode, pending, onSubmit }: SourceFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-3 flex flex-col gap-3">
+    <form onSubmit={handleSubmit} className="mt-3 flex flex-col gap-3" noValidate>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5 sm:col-span-2">
           <Label htmlFor="watch-url">

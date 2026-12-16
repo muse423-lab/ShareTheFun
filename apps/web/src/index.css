@@ -247,7 +247,23 @@
   animation: bubble-pop 0.35s ease-out both;
 }
 
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.toast-in {
+  animation: toast-in 0.22s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .toast-in,
   .petal,
   .animate-float-soft,
   .animate-twinkle,

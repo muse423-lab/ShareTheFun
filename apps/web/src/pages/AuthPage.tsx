@@ -106,7 +106,7 @@ export default function AuthPage() {
       <AnimeSky />
       <SakuraPetals />
 
-      <main className="manga-panel relative z-10 grid w-full max-w-5xl overflow-hidden rounded-[2.2rem] lg:grid-cols-[1.06fr_0.94fr]">
+      <main className="manga-panel relative z-10 grid w-full max-w-6xl overflow-hidden rounded-[2.2rem] lg:grid-cols-[1.06fr_0.94fr]">
         {/* Key visual panel */}
         <section className="anime-sunset relative hidden flex-col justify-between overflow-hidden p-8 lg:flex">
           <div aria-hidden className="speed-lines absolute inset-0 opacity-60" />

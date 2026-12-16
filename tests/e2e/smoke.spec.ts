@@ -26,6 +26,15 @@ test("account, room, chat, reactions, recall, P2P file and plaza search", async 
   const code = await createPublicRoom(alice.page, roomName, tag);
   await joinRoom(bob.page, code);
 
+  // ---- Layout: right-side management panel, collapsible listen form ----
+  await expect(alice.page.getByText("房间管理")).toBeVisible();
+  await expect(bob.page.getByText("仅控制者可管理活动")).toBeVisible();
+  await expect(alice.page.locator('input[placeholder="歌曲名称"]')).toHaveCount(0);
+  await alice.page.getByRole("button", { name: "添加歌曲" }).click();
+  await expect(alice.page.locator('input[placeholder="歌曲名称"]')).toBeVisible();
+  await alice.page.getByRole("button", { name: "添加歌曲" }).click();
+  await expect(alice.page.locator('input[placeholder="歌曲名称"]')).toHaveCount(0);
+
   // ---- Text chat + reaction ----
   await sendText(alice.page, "hello smoke room");
   await expect(bob.page.getByText("hello smoke room")).toBeVisible();
@@ -87,6 +96,16 @@ test("account, room, chat, reactions, recall, P2P file and plaza search", async 
   await search.fill("zzz-nothing-here-xyz");
   await expect(alice.page.getByText(/没有找到和/)).toBeVisible();
 
+  // ---- Leaving uses the themed confirmation dialog, not window.confirm ----
+  await alice.page.goto(`/rooms/${code}`);
+  await alice.page.getByRole("button", { name: "离开房间" }).click();
+  const confirmDialog = alice.page.getByRole("dialog");
+  await expect(confirmDialog).toBeVisible();
+  await expect(confirmDialog.getByRole("button", { name: "确定" })).toBeVisible();
+  await confirmDialog.getByRole("button", { name: "取消" }).click();
+  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  await expect(alice.page).toHaveURL(new RegExp(`/rooms/${code}$`));
+
   await alice.context.close();
   await bob.context.close();
 });
@@ -98,7 +117,7 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
   await joinRoom(bob.page, code);
 
   // ---- Watch: shared timeline driven by the sync engine ----
-  await alice.page.getByRole("button", { name: "开始一起看" }).click();
+  await alice.page.getByRole("button", { name: "一起看", exact: true }).click();
   await alice.page.fill("#watch-url", "https://example.com/smoke.mp4");
   await alice.page.fill("#watch-title", "Smoke Movie");
   await alice.page.fill("#watch-duration", "120");
@@ -134,7 +153,7 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
     .toBeGreaterThanOrEqual(pausedAt + 9);
 
   await alice.page.getByRole("button", { name: "结束活动" }).click();
-  await expect(bob.page.getByText("主舞台正在搭建中")).toBeVisible();
+  await expect(bob.page.getByText("主舞台空闲中").first()).toBeVisible();
 
   // ---- Gomoku: seats, alternating moves, win detection ----
   await alice.page.getByRole("button", { name: "五子棋" }).click();

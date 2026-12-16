@@ -18,11 +18,14 @@ import { AnimeSky } from "@/components/AnimeSky";
 import { BrandLogo } from "@/components/BrandLogo";
 import { AudioBar } from "@/components/room/AudioBar";
 import { ChatPanel, StatusPill } from "@/components/room/ChatPanel";
+import { RoomManagePanel } from "@/components/room/RoomManagePanel";
 import { VoiceBar } from "@/components/room/VoiceBar";
 import { MembersPanel } from "@/components/room/MembersPanel";
 import { StagePanel } from "@/components/room/StagePanel";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FileMeshProvider } from "@/hooks/useFileMesh";
@@ -37,6 +40,7 @@ export default function RoomPage() {
   const code = (params.code ?? "").trim().toUpperCase();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   const user = useAuthStore((s) => s.user);
 
   const {
@@ -60,6 +64,7 @@ export default function RoomPage() {
   } = useRoomRealtime(code);
 
   const [copied, setCopied] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
 
   const joinMutation = useMutation<RoomDetail, Error, string | undefined>({
     mutationFn: (password) => api.rooms.join(code, password),
@@ -82,16 +87,18 @@ export default function RoomPage() {
 
   useEffect(() => {
     if (!state.deleted) return;
+    toast(t("room.deleted"), "info");
     void queryClient.invalidateQueries({ queryKey: ["rooms"] });
     queryClient.removeQueries({ queryKey: ["room", code] });
     queryClient.removeQueries({ queryKey: ["room-messages", code] });
     navigate("/", { replace: true });
-  }, [state.deleted, code, navigate, queryClient]);
+  }, [state.deleted, code, navigate, queryClient, toast]);
 
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
+      toast(t("room.code.copied"), "success");
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
       // clipboard unavailable; no-op
@@ -201,22 +208,19 @@ export default function RoomPage() {
     room.myRole === "owner" || room.myRole === "admin" || Boolean(myMember?.isController);
 
   function handleLeave() {
-    const isOwner = room.myRole === "owner";
-    const ok = window.confirm(
-      t(isOwner ? "room.leave.ownerConfirm" : "room.leave.confirm"),
-    );
-    if (ok) leaveMutation.mutate();
+    setLeaveConfirmOpen(true);
   }
 
   return (
-    <MediaMeshProvider
-      myUserId={user.id}
-      online={online}
-      sendSignal={sendSignal}
-      subscribe={subscribe}
-    >
-      <FileMeshProvider myUserId={user.id} sendSignal={sendSignal} subscribe={subscribe}>
-      <MemberRoomView
+    <>
+      <MediaMeshProvider
+        myUserId={user.id}
+        online={online}
+        sendSignal={sendSignal}
+        subscribe={subscribe}
+      >
+        <FileMeshProvider myUserId={user.id} sendSignal={sendSignal} subscribe={subscribe}>
+          <MemberRoomView
         code={code}
         room={room}
         members={members}
@@ -241,10 +245,26 @@ export default function RoomPage() {
         onCopy={() => void handleCopy()}
         onLeave={handleLeave}
         leaving={leaveMutation.isPending}
-        onBack={() => navigate("/")}
+            onBack={() => navigate("/")}
+          />
+        </FileMeshProvider>
+      </MediaMeshProvider>
+      <ConfirmDialog
+        open={leaveConfirmOpen}
+        onOpenChange={setLeaveConfirmOpen}
+        title={t("room.leave")}
+        description={t(
+          room.myRole === "owner" ? "room.leave.ownerConfirm" : "room.leave.confirm",
+        )}
+        confirmLabel={t("common.confirm")}
+        cancelLabel={t("common.cancel")}
+        pending={leaveMutation.isPending}
+        onConfirm={() => {
+          setLeaveConfirmOpen(false);
+          leaveMutation.mutate();
+        }}
       />
-      </FileMeshProvider>
-    </MediaMeshProvider>
+    </>
   );
 }
 
@@ -324,7 +344,7 @@ function MemberRoomView({
       <AnimeSky />
 
       <header className="sticky top-0 z-30 border-b-[2.5px] border-ink bg-[#fff8f0]/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-5">
+        <div className="mx-auto flex h-16 max-w-[1700px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Button
               variant="outline"
@@ -374,7 +394,7 @@ function MemberRoomView({
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto grid max-w-7xl gap-5 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <main className="relative z-10 mx-auto grid max-w-[1700px] gap-6 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_430px] lg:px-8">
         <div className="flex min-w-0 flex-col gap-5">
           <StagePanel
             code={code}
@@ -403,6 +423,13 @@ function MemberRoomView({
         </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)]">
+          <RoomManagePanel
+            code={code}
+            room={room}
+            canControl={canControl}
+            stage={stage}
+            sendAction={sendAction}
+          />
           <VoiceBar />
           <MembersPanel
             members={members}

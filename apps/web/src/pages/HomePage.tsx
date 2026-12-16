@@ -7,6 +7,7 @@ import { AnimeMascot } from "@/components/AnimeMascot";
 import { AnimeSky } from "@/components/AnimeSky";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CreateRoomDialog } from "@/components/CreateRoomDialog";
+import { useToast } from "@/components/ui/toast";
 import { RoomCard } from "@/components/RoomCard";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -30,6 +31,7 @@ export default function HomePage() {
   const setUser = useAuthStore((s) => s.setUser);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { toast } = useToast();
 
   const [tab, setTab] = useState<"plaza" | "mine">("plaza");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -49,6 +51,7 @@ export default function HomePage() {
       setUser(null);
       queryClient.setQueryData(["session"], null);
       queryClient.removeQueries({ queryKey: ["rooms"] });
+      toast(t("home.logout.done"), "success");
     },
   });
 
@@ -97,7 +100,7 @@ export default function HomePage() {
 
       {/* Top navigation */}
       <header className="sticky top-0 z-30 border-b-[2.5px] border-ink bg-[#fff8f0]/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+        <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-5 sm:px-8">
           <BrandLogo />
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="flex items-center gap-2.5 rounded-2xl border-2 border-ink bg-white py-1 pl-1 pr-4 shadow-pop-sm">
@@ -125,7 +128,7 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-5 pb-16 pt-8">
+      <main className="relative z-10 mx-auto max-w-[1600px] px-5 pb-16 pt-8 sm:px-8">
         {/* Greeting hero — manga key visual */}
         <section className="manga-panel relative overflow-hidden rounded-[2rem]">
           <div className="anime-sunset relative overflow-hidden p-7 text-white sm:p-9">

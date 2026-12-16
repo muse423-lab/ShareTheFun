@@ -128,9 +128,6 @@ export function ListenAudioView({
             <p className="text-xs font-bold text-muted-foreground">
               {canControl ? t("activity.audio.empty") : t("activity.audio.waiting")}
             </p>
-            {canControl && (
-              <AddTrackForm roomCode={roomCode} pending={pending} onAdd={handleAdd} />
-            )}
           </div>
         ) : (
           <div className="relative flex flex-col gap-2.5">
@@ -229,7 +226,7 @@ export function ListenAudioView({
           </div>
         )}
 
-        {canControl && current && (
+        {canControl && (
           <div className="relative">
             <Button variant="outline" size="sm" onClick={() => setFormOpen((v) => !v)}>
               <Plus className="h-3.5 w-3.5" />
@@ -381,6 +378,7 @@ function AddTrackForm({ roomCode, pending, onAdd }: AddTrackFormProps) {
     <form
       onSubmit={handleSubmit}
       className="grid gap-2 rounded-2xl border-2 border-ink/80 bg-white/90 p-3 shadow-pop-sm sm:grid-cols-2"
+      noValidate
     >
       <Input
         value={title}
