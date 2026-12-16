@@ -7,7 +7,7 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)
 ![React](https://img.shields.io/badge/React-19-61dafb.svg)
-![Status](https://img.shields.io/badge/status-W4%20media%20sync-ff7a59.svg)
+![Status](https://img.shields.io/badge/status-W5%20voice%20%2B%20screen-ff7a59.svg)
 
 ## 与 ShareRoom 的差异
 
@@ -60,7 +60,15 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 - [x] 客户端媒体引擎 `hooks/useMediaEngine.ts`：未来锚点暂停等待、`canplay` 上报 ready、400ms 漂移校正循环（死区/±3% 调速/硬跳转）、自动播放被拦截时的点击开启提示、`ended`/`track.ended` 上报
 - [x] 测试：Go（relay 保存/过期/清理、mediaproxy IP 封禁/URL 校验/播放列表改写、ready 门控时序）、Vitest（格式识别/代理 URL 构造）、Playwright 双浏览器真实 WAV 播放 E2E（双端偏差 ≤0.02s、暂停冻结、seek +10s、后台音乐与主舞台并行、重连恢复）
 
-**下一步（W5）**：P2P mesh 语音、屏幕共享、coturn、控制者权限完善。
+**W5 已完成**
+
+- [x] WebRTC P2P mesh（≤8 人）：信令复用房间 WebSocket（`rtc.signal` 点对点转发，无 `seq` 事件日志），全互联、本地媒体变化时发起方重协商（无 glare），支持 bye 清理；被动成员无需麦克风也能接收画面
+- [x] 语音频道：加入后默认静音、开麦/静音、关闭/恢复所有人声音、退出语音、麦克风权限/设备错误提示；WebAudio RMS 语音活动检测（本地 + 远端），成员列表“说话中”高亮
+- [x] 屏幕共享：`screen` 舞台活动（服务端单演示者约束 + 演示者掉线自动清理）、主持人本地预览与远端观看、浏览器停止共享栏联动结束活动、上行不足（<1.2 Mbps）自动降级 720p/15fps
+- [x] ICE 配置 `GET /api/v1/rtc/ice`：STUN/TURN 列表 + coturn REST API 短期 HMAC-SHA1 凭据；`deploy/docker-compose.yml` 加入 coturn 服务与 `deploy/coturn/turnserver.conf`
+- [x] 测试：Go（screen 单演示者/掉线清理、turn 凭据、hub 点对点转发）、Playwright 双浏览器 E2E（假麦克风加入静音、双端远端音轨建立、静音/闭麦联动、共享屏幕远端收到 640×360 视频、非控制者无操作权限、停止共享回到空闲舞台、演示者离线自动清场、远端音频清理）
+
+**下一步（W6）**：P2P 文件传输、图片、语音消息、表情回应、撤回。
 
 ## 技术栈
 

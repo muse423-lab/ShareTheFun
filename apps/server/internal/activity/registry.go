@@ -14,6 +14,7 @@ func NewRegistry() *Registry {
 	r := &Registry{byKind: make(map[string]Activity)}
 	r.Register(WatchActivity{})
 	r.Register(ListenActivity{})
+	r.Register(ScreenActivity{})
 	return r
 }
 

@@ -34,6 +34,18 @@ services:
       timeout: 3s
       retries: 10
 
+  coturn:
+    image: coturn/coturn:4.6.3-r0
+    container_name: stf-coturn
+    restart: unless-stopped
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+    volumes:
+      - ./coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "34500-34520:34500-34520/udp"
+
 volumes:
   pgdata:
   redisdata:

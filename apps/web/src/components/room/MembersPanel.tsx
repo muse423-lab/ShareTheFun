@@ -10,9 +10,10 @@ interface MembersPanelProps {
   members: RoomMember[];
   online: Record<string, true>;
   currentUserId: string;
+  speaking: Record<string, true>;
 }
 
-export function MembersPanel({ members, online, currentUserId }: MembersPanelProps) {
+export function MembersPanel({ members, online, currentUserId, speaking }: MembersPanelProps) {
   return (
     <Card className="relative shrink-0 overflow-hidden p-4">
       <div aria-hidden className="halftone pointer-events-none absolute -right-4 -top-4 h-16 w-16 rounded-full opacity-25" />
@@ -28,9 +29,15 @@ export function MembersPanel({ members, online, currentUserId }: MembersPanelPro
       <ul className="relative flex max-h-56 flex-col gap-1 overflow-y-auto pr-1">
         {members.map((m) => {
           const isOnline = Boolean(online[m.userId]);
+          const isSpeaking = isOnline && Boolean(speaking[m.userId]);
           return (
             <li key={m.userId} className="flex items-center gap-2.5 rounded-xl px-1 py-1">
-              <div className="relative shrink-0">
+              <div
+                className={cn(
+                  "relative shrink-0 rounded-xl transition-all",
+                  isSpeaking && "ring-2 ring-mint ring-offset-2 ring-offset-card",
+                )}
+              >
                 <MemberAvatar member={m} />
                 <span
                   className={cn(
@@ -48,8 +55,17 @@ export function MembersPanel({ members, online, currentUserId }: MembersPanelPro
                     </span>
                   )}
                 </p>
-                <p className="text-[10px] font-semibold text-muted-foreground">
-                  {isOnline ? t("room.members.online") : t("room.members.offline")}
+                <p
+                  className={cn(
+                    "text-[10px] font-semibold",
+                    isSpeaking ? "font-black text-primary" : "text-muted-foreground",
+                  )}
+                >
+                  {isOnline
+                    ? isSpeaking
+                      ? t("voice.speaking")
+                      : t("room.members.online")
+                    : t("room.members.offline")}
                 </p>
               </div>
               {m.role === "owner" && (

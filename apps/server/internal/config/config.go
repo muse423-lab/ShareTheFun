@@ -27,6 +27,11 @@ type Config struct {
 	RelayDir      string
 	RelayTTL      time.Duration
 	RelayMaxBytes int64
+
+	TurnURLs   []string
+	TurnSecret string
+	TurnTTL    time.Duration
+	StunURLs   []string
 }
 
 // Load reads configuration from the environment, applying development-friendly
@@ -49,7 +54,26 @@ func Load() Config {
 		RelayDir:           getenv("RELAY_DIR", filepath.Join(os.TempDir(), "sharethefun-relay")),
 		RelayTTL:           getenvDuration("RELAY_TTL", 6*time.Hour),
 		RelayMaxBytes:      getenvInt64("RELAY_MAX_BYTES", 1<<30),
+		TurnURLs:           getenvList("TURN_URLS", "turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp"),
+		TurnSecret:         getenv("TURN_SECRET", "sharethefun-dev-secret"),
+		TurnTTL:            getenvDuration("TURN_TTL", time.Hour),
+		StunURLs:           getenvList("STUN_URLS", ""),
 	}
+}
+
+func getenvList(key, fallback string) []string {
+	raw := getenv(key, fallback)
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if v := strings.TrimSpace(p); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func (c Config) IsProduction() bool { return c.Env == "production" }

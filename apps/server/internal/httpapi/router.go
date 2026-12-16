@@ -81,6 +81,7 @@ func (s *Server) Router() *gin.Engine {
 		{
 			authed.GET("/ws", s.handleWS)
 			authed.GET("/proxy/media", s.handleMediaProxy)
+			authed.GET("/rtc/ice", s.handleRTCIce)
 			authed.GET("/relay/:file", s.handleRelayGet)
 			authed.HEAD("/relay/:file", s.handleRelayGet)
 

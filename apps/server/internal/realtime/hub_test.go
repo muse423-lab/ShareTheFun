@@ -189,3 +189,34 @@ func TestCloseRoomDropsClients(t *testing.T) {
 		t.Fatalf("OnlineCount after close = %d", got)
 	}
 }
+
+func TestSendToUserTargetsOnlyOneUser(t *testing.T) {
+	h := testHub(10)
+	room := uuid.New()
+	alice, bob := uuid.New(), uuid.New()
+	aliceClient, _ := h.Join(room, alice)
+	bobClient, _ := h.Join(room, bob)
+
+	h.SendToUser(room, bob, TypeRTCSignalEvent, map[string]string{"kind": "offer"})
+
+	select {
+	case frame := <-bobClient.Messages():
+		var env Envelope
+		if err := json.Unmarshal(frame, &env); err != nil {
+			t.Fatal(err)
+		}
+		if env.Type != TypeRTCSignalEvent || env.Seq != 0 || env.RoomID != room.String() {
+			t.Fatalf("unexpected relay envelope: %+v", env)
+		}
+	default:
+		t.Fatal("target user should receive the relayed frame")
+	}
+	select {
+	case <-aliceClient.Messages():
+		t.Fatal("other users must not receive the targeted frame")
+	default:
+	}
+	// Unknown users/rooms are silently ignored.
+	h.SendToUser(room, uuid.New(), TypeRTCSignalEvent, nil)
+	h.SendToUser(uuid.New(), bob, TypeRTCSignalEvent, nil)
+}

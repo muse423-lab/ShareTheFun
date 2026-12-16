@@ -388,6 +388,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/rtc/ice:
+    get:
+      operationId: getIceConfig
+      tags: [media]
+      summary: Return STUN/TURN ICE servers with a short-lived TURN credential
+      responses:
+        "200":
+          description: ICE configuration for the WebRTC mesh
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IceConfigResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 components:
   parameters:
     Limit:
@@ -732,6 +746,26 @@ components:
         expiresAt:
           type: string
           format: date-time
+    IceServer:
+      type: object
+      required: [urls]
+      properties:
+        urls:
+          type: array
+          items:
+            type: string
+        username:
+          type: string
+        credential:
+          type: string
+    IceConfigResponse:
+      type: object
+      required: [iceServers]
+      properties:
+        iceServers:
+          type: array
+          items:
+            $ref: "#/components/schemas/IceServer"
     ErrorBody:
       type: object
       required: [code, message]

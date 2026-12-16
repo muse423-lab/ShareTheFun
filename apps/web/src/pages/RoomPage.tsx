@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,15 +18,17 @@ import { AnimeSky } from "@/components/AnimeSky";
 import { BrandLogo } from "@/components/BrandLogo";
 import { AudioBar } from "@/components/room/AudioBar";
 import { ChatPanel, StatusPill } from "@/components/room/ChatPanel";
+import { VoiceBar } from "@/components/room/VoiceBar";
 import { MembersPanel } from "@/components/room/MembersPanel";
 import { StagePanel } from "@/components/room/StagePanel";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MediaMeshProvider, useMediaMesh } from "@/hooks/useMediaMesh";
 import { useRoomRealtime } from "@/hooks/useRoomRealtime";
 import { t } from "@/i18n";
-import { api, ApiError, type Room, type RoomDetail } from "@/lib/api";
+import { api, ApiError, type Room, type RoomDetail, type RoomMember } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth";
 
 export default function RoomPage() {
@@ -50,6 +52,8 @@ export default function RoomPage() {
     getServerNow,
     clockOffset,
     clockSynced,
+    subscribe,
+    sendSignal,
   } = useRoomRealtime(code);
 
   const [copied, setCopied] = useState(false);
@@ -202,6 +206,106 @@ export default function RoomPage() {
   }
 
   return (
+    <MediaMeshProvider
+      myUserId={user.id}
+      online={online}
+      sendSignal={sendSignal}
+      subscribe={subscribe}
+    >
+      <MemberRoomView
+        code={code}
+        room={room}
+        members={members}
+        online={online}
+        onlineList={onlineList}
+        canControl={canControl}
+        user={user}
+        stage={state.stage}
+        audio={state.audio}
+        messages={state.messages}
+        status={status}
+        messagesLoading={messagesLoading}
+        sendChat={sendChat}
+        sendAction={sendAction}
+        serverNow={getServerNow}
+        clockOffset={clockOffset}
+        clockSynced={clockSynced}
+        copied={copied}
+        onCopy={() => void handleCopy()}
+        onLeave={handleLeave}
+        leaving={leaveMutation.isPending}
+        onBack={() => navigate("/")}
+      />
+    </MediaMeshProvider>
+  );
+}
+
+interface MemberRoomViewProps {
+  code: string;
+  room: Room;
+  members: RoomMember[];
+  online: Record<string, true>;
+  onlineList: RoomMember[];
+  canControl: boolean;
+  user: { id: string; displayName: string; username: string };
+  stage: RoomState["stage"];
+  audio: RoomState["audio"];
+  messages: RoomState["messages"];
+  status: ReturnType<typeof useRoomRealtime>["status"];
+  messagesLoading: boolean;
+  sendChat: ReturnType<typeof useRoomRealtime>["sendChat"];
+  sendAction: ReturnType<typeof useRoomRealtime>["sendAction"];
+  serverNow: () => number;
+  clockOffset: number;
+  clockSynced: boolean;
+  copied: boolean;
+  onCopy: () => void;
+  onLeave: () => void;
+  leaving: boolean;
+  onBack: () => void;
+}
+
+type RoomState = ReturnType<typeof useRoomRealtime>["state"];
+
+function MemberRoomView({
+  code,
+  room,
+  members,
+  online,
+  onlineList,
+  canControl,
+  user,
+  stage,
+  audio,
+  messages,
+  status,
+  messagesLoading,
+  sendChat,
+  sendAction,
+  serverNow,
+  clockOffset,
+  clockSynced,
+  copied,
+  onCopy,
+  onLeave,
+  leaving,
+  onBack,
+}: MemberRoomViewProps) {
+  const { speaking, screen, endScreenShare } = useMediaMesh();
+  const prevStageKindRef = useRef(stage.kind);
+
+  // Stop local screen capture when the stage transitions away from "screen".
+  // (Only transitions out of screen count, so startup from idle/watch while
+  // the share is being negotiated and StrictMode remounts never cancel it.)
+  useEffect(() => {
+    const prev = prevStageKindRef.current;
+    prevStageKindRef.current = stage.kind;
+    if (prev === "screen" && stage.kind !== "screen" && screen.sharing) {
+      endScreenShare();
+    }
+  }, [stage.kind, screen.sharing, endScreenShare]);
+
+  return (
     <div className="anime-backdrop relative min-h-screen overflow-x-hidden">
       <AnimeSky />
 
@@ -211,7 +315,7 @@ export default function RoomPage() {
             <Button
               variant="outline"
               size="icon"
-              onClick={() => navigate("/")}
+              onClick={onBack}
               aria-label={t("room.back")}
               className="shrink-0"
             >
@@ -236,7 +340,7 @@ export default function RoomPage() {
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => void handleCopy()}
+              onClick={onCopy}
               title={t("room.code.copy")}
               className="hidden cursor-pointer items-center gap-1.5 rounded-xl border-2 border-ink bg-white px-3 py-1.5 font-mono text-xs font-black tracking-widest text-primary shadow-pop-sm transition-transform hover:-translate-y-0.5 sm:inline-flex"
             >
@@ -244,13 +348,8 @@ export default function RoomPage() {
               {copied ? t("room.code.copied") : code}
             </button>
             <StatusPill status={status} />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleLeave}
-              disabled={leaveMutation.isPending}
-            >
-              {leaveMutation.isPending ? (
+            <Button variant="outline" size="sm" onClick={onLeave} disabled={leaving}>
+              {leaving ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <LogOut className="h-3.5 w-3.5" />
@@ -266,18 +365,18 @@ export default function RoomPage() {
           <StagePanel
             code={code}
             onlineMembers={onlineList}
-            stage={state.stage}
+            stage={stage}
             canControl={canControl}
-            serverNow={getServerNow}
+            serverNow={serverNow}
             clockOffset={clockOffset}
             clockSynced={clockSynced}
             sendAction={sendAction}
           />
           <AudioBar
-            envelope={state.audio}
+            envelope={audio}
             roomCode={code}
             canControl={canControl}
-            serverNow={getServerNow}
+            serverNow={serverNow}
             clockOffset={clockOffset}
             clockSynced={clockSynced}
             sendAction={sendAction}
@@ -285,9 +384,15 @@ export default function RoomPage() {
         </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)]">
-          <MembersPanel members={members} online={online} currentUserId={user.id} />
+          <VoiceBar />
+          <MembersPanel
+            members={members}
+            online={online}
+            currentUserId={user.id}
+            speaking={speaking}
+          />
           <ChatPanel
-            messages={state.messages}
+            messages={messages}
             currentUserId={user.id}
             status={status}
             loading={messagesLoading}

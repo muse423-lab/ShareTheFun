@@ -109,6 +109,7 @@ export const WS_EVENT_TYPES = {
   roomDeleted: "room.deleted",
   chatNew: "chat.new",
   activityState: "activity.state",
+  rtcSignal: "rtc.signal",
   ack: "ack",
   clockPong: "clock.pong",
   error: "error",
@@ -119,7 +120,13 @@ export const WS_INTENT_TYPES = {
   clockPing: "clock.ping",
   resume: "resume",
   activityAction: "activity.action",
+  rtcSignal: "rtc.signal",
 } as const;
+
+export interface RTCSignalRelay {
+  fromUserId: string;
+  signal: unknown;
+}
 
 export interface ActivityActionPayload {
   channel: "stage" | "audio";

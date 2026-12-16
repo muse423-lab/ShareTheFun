@@ -39,6 +39,7 @@
 | `resume` | `{ afterSeq }` | 主动请求补发事件；缺口过大时返回 `error{code:"resume_unavailable"}` |
 | `activity.action` | `{ channel: "stage" \| "audio", action, data, clientId? }` | 活动控制/交互意图。服务端校验成员与控制者权限，应用状态机后广播 `activity.state`，并回 `ack` |
 | `activity.action`（`action: "media.ready"`） | `{ channel: "stage" \| "audio" }` | 任意成员：本端媒体已可播放，用于起播门控（见下文） |
+| `rtc.signal` | `{ toUserId, signal }` | WebRTC 信令（offer / answer / candidate / bye），服务端点对点转发给目标用户的全部连接，不进入 `seq` 事件日志 |
 
 ## 服务端 → 客户端（事件与应答）
 
@@ -48,6 +49,7 @@
 | `resume.events` | 否（payload 内 `seq`） | `{ events: [{seq,type,roomId,ts,payload}], seq }` | 增量补发 |
 | `chat.new` | 是 | `{ message }` | 新消息（含发送者本人） |
 | `activity.state` | 是 | `{ channel, kind, state, updatedBy, updatedAt }` | 某个活动通道的完整新状态 |
+| `rtc.signal` | 否 | `{ fromUserId, signal }` | 点对点转发的 WebRTC 信令（仅目标用户的连接会收到） |
 | `presence.joined` | 是 | `{ userId }` | 用户首个连接上线 |
 | `presence.left` | 是 | `{ userId }` | 用户最后一个连接断开 |
 | `room.member.joined` | 是 | `{ member }` | 成员通过 REST 加入房间 |
@@ -110,6 +112,18 @@
 | `next` / `prev` | 是 | — | 切歌；`prev` 播放超过 3 秒时重播当前曲 |
 | `track.ended` | 否（任何成员） | `{ trackId }` | 当前曲目自然结束：前进到下一首或回到 idle；重复/过期上报被忽略 |
 
+### screen（stage，W5）
+
+状态：`{ presenterId, presenterName, title?, startedAt }`；`presenterId == ""` 表示已挂载但尚无人共享。媒体流本身走 WebRTC P2P mesh，服务端只做单演示者约束与掉线清理。
+
+| action | 控制者 | data | 说明 |
+|---|---|---|---|
+| `start` | 是 | `{ title? }` | 登记当前控制者为演示者；已有演示者时返回 `screen_busy` |
+| `stop` | 是 | — | 清空演示者（无演示者时为 no-op）；前端停止共享时通常直接 `stage.set { kind: "" }` 结束该活动 |
+
+- 当演示者的最后一个 WebSocket 连接断开（`presence.left` 触发）时，服务端自动把舞台重置为空闲并广播 `activity.state`。
+- 切换舞台到其他活动（`stage.set`）会同时丢弃 screen 状态。
+
 ### 舞台切换
 
 `activity.action` 且 `channel = "stage"`、`action = "set"`、`data = { kind: "" | "watch" | ... }`（仅控制者）：为空字符串时清空舞台；切换到新活动时由插件 `NewState()` 初始化状态。
@@ -136,6 +150,20 @@
 | `GET` / `HEAD /api/v1/relay/{file}` | 仅该文件所属房间的成员可访问；基于 `http.ServeContent` 支持 `Range`（206 / Content-Range / Accept-Ranges）与条件请求；响应带 `Content-Type`、`Content-Disposition: inline`、`Cache-Control: private, max-age=3600`。 |
 
 生命周期：默认 TTL 6 小时（`RELAY_TTL`），后台每 10 分钟清理过期文件；房间被删除或最后一名成员离开时立即删除该房间全部中继文件；服务重启时清理超过 TTL 的残留文件。内容只做房间内临时中转，结束后即删。
+
+## WebRTC 语音与屏幕共享（W5）
+
+- **拓扑**：房间内全互联 P2P mesh（上限 8 人），媒体不经过服务端，只有信令走既有 WebSocket 的 `rtc.signal` 点对点转发。上线成员列表来自 `room.snapshot` 的 `onlineUserIds` 与 `presence.joined/left` 事件。
+- **发起方**：每当本地媒体集合变化（加入/退出语音、开始/停止屏幕共享），该客户端对当前在线其他成员**关闭旧连接并重新发起 offer**（携带本地麦克风音轨与/或屏幕视频轨+系统音频轨）。其余成员收到 offer 时新建连接、按需挂载自己的本地轨道（无麦克风时自动 recvonly），回 answer；不会产生 offer 冲突（glare）。
+- **被动观看**：未加入语音的成员也会回应 offer，因此无需麦克风权限即可接收屏幕画面与语音；加入语音时重新作为发起方 renegotiate。
+- **bye**：退出语音/停止共享且无剩余本地媒体时向各 peer 发送 `{type:"bye"}` 并关闭连接；对方关闭对应连接并清理远端音频元素与画面。
+- **ICE**：客户端从 `GET /api/v1/rtc/ice` 获取 `iceServers`（见下），包含 STUN 列表（可选）和带短期凭据的 TURN；TURN 使用 coturn REST API 约定：`username = "<过期 Unix 秒>:<userId>"`，`credential = base64(HMAC-SHA1(static-auth-secret, username))`。
+- **语音频道**：`getUserMedia({audio:{echoCancellation,noiseSuppression,autoGainControl,channelCount:1}})`；加入后默认静音（所有本地音轨 `enabled=false`，远端仍能收到静音轨），点击开麦/静音切换 `enabled`；“关闭所有人声音”将远端音频元素静音并停止语音活动检测；语音活动检测基于 WebAudio `AnalyserNode` RMS（本地与远端流各一个分析器，250ms 周期，阈值 0.03），用于成员列表“说话中”高亮。
+- **屏幕共享**：`getDisplayMedia({video:{width:1920,height:1080,frameRate:30}, audio:true})`；同一时间仅一位演示者；如果任意 peer 的 `outbound-rtp` 视频 `availableOutgoingBitrate < 1.2 Mbps`，演示者自动 `applyConstraints` 降级到 720p/15fps；浏览器“停止共享”栏触发视频轨 `onended` 时自动结束舞台活动。
+
+### ICE 配置 `GET /api/v1/rtc/ice`
+
+需登录。返回 `{ iceServers: [{ urls, username?, credential? }] }`：STUN 条目来自 `STUN_URLS`，TURN 条目来自 `TURN_URLS`（默认 `turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp`），`TURN_SECRET` 默认 `sharethefun-dev-secret`（与 `deploy/coturn/turnserver.conf` 一致，生产环境务必修改），凭据有效期 `TURN_TTL`（默认 1h）。开发环境 coturn 已包含在 `deploy/docker-compose.yml` 中。
 
 ## 时钟同步算法
 

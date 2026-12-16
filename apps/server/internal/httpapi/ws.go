@@ -118,6 +118,9 @@ func (s *Server) handleWS(c *gin.Context) {
 		conn.CloseNow()
 		if lastConnection {
 			_, _ = s.hub.Publish(r.ID, realtime.TypePresenceLeft, realtime.PresencePayload{UserID: user.ID.String()})
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			s.activity.HandleUserOffline(cleanupCtx, r.ID, user.ID.String())
+			cancel()
 		}
 	}()
 
@@ -262,6 +265,8 @@ func (s *Server) makeIntentHandler(r db.Room, user authedUser) intentHandler {
 			s.handleChatSend(ctx, client, env, r, user)
 		case realtime.TypeActivityAction:
 			s.handleActivityAction(ctx, client, env, r, user)
+		case realtime.TypeRTCSignal:
+			s.handleRTCSignal(r, env, user)
 		case realtime.TypeClockPing:
 			var p realtime.ClockPingPayload
 			if err := json.Unmarshal(env.Payload, &p); err != nil {
@@ -403,6 +408,36 @@ func (s *Server) handleActivityAction(ctx context.Context, client *realtime.Clie
 		return
 	}
 	client.SendJSON(realtime.TypeAck, env.AckID, realtime.AckPayload{Ok: true, ClientID: p.ClientID})
+}
+
+type wsRTCSignalPayload struct {
+	ToUserID string          `json:"toUserId"`
+	Signal   json.RawMessage `json:"signal"`
+}
+
+type wsRTCSignalRelay struct {
+	FromUserID string          `json:"fromUserId"`
+	Signal     json.RawMessage `json:"signal"`
+}
+
+// handleRTCSignal relays a WebRTC offer/answer/candidate to one target user.
+func (s *Server) handleRTCSignal(r db.Room, env realtime.Envelope, user authedUser) {
+	var p wsRTCSignalPayload
+	if err := json.Unmarshal(env.Payload, &p); err != nil {
+		return
+	}
+	target, err := uuid.Parse(p.ToUserID)
+	if err != nil || target == user.ID {
+		return
+	}
+	signal := p.Signal
+	if len(signal) == 0 {
+		signal = json.RawMessage("null")
+	}
+	s.hub.SendToUser(r.ID, target, realtime.TypeRTCSignalEvent, wsRTCSignalRelay{
+		FromUserID: user.ID.String(),
+		Signal:     signal,
+	})
 }
 
 func writeEnvelopeDirect(ctx context.Context, conn *websocket.Conn, env realtime.Envelope) error {

@@ -12,6 +12,7 @@ const (
 	TypeClockPing      = "clock.ping"
 	TypeResume         = "resume"
 	TypeActivityAction = "activity.action"
+	TypeRTCSignal      = "rtc.signal"
 )
 
 // Server → client event types.
@@ -26,6 +27,7 @@ const (
 	TypeRoomDeleted      = "room.deleted"
 	TypeChatNew          = "chat.new"
 	TypeActivityState    = "activity.state"
+	TypeRTCSignalEvent   = "rtc.signal"
 	TypeAck              = "ack"
 	TypeClockPong        = "clock.pong"
 	TypeError            = "error"

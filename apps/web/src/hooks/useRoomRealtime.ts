@@ -45,6 +45,7 @@ export function useRoomRealtime(code: string) {
   const [clockSynced, setClockSynced] = useState(false);
   const clientRef = useRef<RealtimeClient | null>(null);
   const openedOnceRef = useRef(false);
+  const rawListenersRef = useRef(new Set<(env: WsEnvelope) => void>());
   const clockRef = useRef<ClockSample>({ offset: 0, rtt: Number.POSITIVE_INFINITY, synced: false });
 
   const detailQuery = useQuery({
@@ -75,6 +76,13 @@ export function useRoomRealtime(code: string) {
   }, [messagesQuery.data]);
 
   const handleFrame = useCallback((env: WsEnvelope) => {
+    for (const listener of rawListenersRef.current) {
+      try {
+        listener(env);
+      } catch {
+        // ignore listener errors
+      }
+    }
     switch (env.type) {
       case WS_EVENT_TYPES.roomSnapshot: {
         const payload = env.payload as SnapshotPayload;
@@ -231,6 +239,18 @@ export function useRoomRealtime(code: string) {
     [],
   );
 
+  /** Subscribe to every raw WebSocket frame (used for WebRTC signaling). */
+  const subscribe = useCallback((fn: (env: WsEnvelope) => void) => {
+    rawListenersRef.current.add(fn);
+    return () => {
+      rawListenersRef.current.delete(fn);
+    };
+  }, []);
+
+  const sendSignal = useCallback((toUserId: string, signal: unknown) => {
+    clientRef.current?.send(WS_INTENT_TYPES.rtcSignal, { toUserId, signal });
+  }, []);
+
   return {
     state,
     status,
@@ -245,5 +265,7 @@ export function useRoomRealtime(code: string) {
     getServerNow,
     clockOffset,
     clockSynced,
+    subscribe,
+    sendSignal,
   };
 }

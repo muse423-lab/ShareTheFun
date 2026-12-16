@@ -18,6 +18,8 @@ export type Message = components["schemas"]["Message"];
 export type MessageKind = components["schemas"]["MessageKind"];
 export type MessageListResponse = components["schemas"]["MessageListResponse"];
 export type RelayFile = components["schemas"]["RelayFile"];
+export type IceConfigResponse = components["schemas"]["IceConfigResponse"];
+export type IceServer = components["schemas"]["IceServer"];
 
 /** Error thrown for non-2xx API responses, carrying the server error envelope. */
 export class ApiError extends Error {
@@ -105,6 +107,10 @@ export const api = {
       body: JSON.stringify(body),
     }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
+
+  rtc: {
+    ice: () => request<IceConfigResponse>("/rtc/ice"),
+  },
 
   rooms: {
     listPublic: (opts: { limit?: number; offset?: number } = {}) =>

@@ -352,11 +352,12 @@ func (s *Service) Apply(
 		oldKey = contentKeyOf(ch.state)
 
 		next, err := act.Apply(ch.state, Action{
-			Name:      actionName,
-			Payload:   data,
-			ActorID:   actor.ID,
-			ActorName: actor.DisplayName,
-			Now:       now,
+			Name:         actionName,
+			Payload:      data,
+			ActorID:      actor.ID,
+			ActorName:    actor.DisplayName,
+			IsController: isController,
+			Now:          now,
 		})
 		if err != nil {
 			s.mu.Unlock()
@@ -471,6 +472,41 @@ func (s *Service) MarkReady(ctx context.Context, roomID uuid.UUID, actor Actor, 
 
 	s.saveSnapshot(ctx, roomID, seq, snap, pubErr == nil)
 	return nil
+}
+
+// HandleUserOffline clears ephemeral stage state owned by a user who has no
+// live connections left (currently the screen-share presenter).
+func (s *Service) HandleUserOffline(ctx context.Context, roomID uuid.UUID, userID string) {
+	s.mu.Lock()
+	live, ok := s.rooms[roomID]
+	if !ok {
+		s.mu.Unlock()
+		return
+	}
+	changed := false
+	if live.stage.kind == KindScreen {
+		if st, ok := live.stage.state.(*ScreenState); ok && st.PresenterID == userID {
+			live.stage = channelState{kind: "", updatedBy: st.PresenterName, updatedAt: s.now().UnixMilli()}
+			s.cancelGateLocked(live, ChannelStage)
+			changed = true
+		}
+	}
+	if !changed {
+		s.mu.Unlock()
+		return
+	}
+	env := envelopeOf(ChannelStage, live.stage)
+	ev, pubErr := s.hub.Publish(roomID, realtime.TypeActivityState, env)
+	if pubErr != nil {
+		s.log.Warn("publish activity.state", "error", pubErr, "roomId", roomID)
+	}
+	var snap []byte
+	if s.store != nil {
+		snap, _ = json.Marshal(persistedLive{Stage: toPersisted(live.stage), Audio: toPersisted(live.audio)})
+	}
+	seq := ev.Seq
+	s.mu.Unlock()
+	s.saveSnapshot(ctx, roomID, seq, snap, pubErr == nil)
 }
 
 // DeleteRoom drops a room's live state and persisted snapshot.

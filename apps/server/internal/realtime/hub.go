@@ -246,6 +246,31 @@ func (h *Hub) EventsAfter(roomID uuid.UUID, afterSeq int64) (events []Event, ok 
 	return res, true
 }
 
+// SendToUser delivers an unsequenced envelope to every live connection a
+// specific user holds in the room. Used for point-to-point WebRTC signaling.
+func (h *Hub) SendToUser(roomID, userID uuid.UUID, eventType string, payload any) {
+	rs := h.getRoom(roomID)
+	if rs == nil {
+		return
+	}
+	env, err := newEnvelope(eventType, payload)
+	if err != nil {
+		return
+	}
+	env.V = ProtocolVersion
+	env.RoomID = roomID.String()
+	env.TS = time.Now().UnixMilli()
+	frame, err := json.Marshal(env)
+	if err != nil {
+		return
+	}
+	rs.mu.Lock()
+	for c := range rs.clients[userID] {
+		c.Send(frame)
+	}
+	rs.mu.Unlock()
+}
+
 // CurrentSeq returns the latest sequence number assigned in the room.
 func (h *Hub) CurrentSeq(roomID uuid.UUID) int64 {
 	rs := h.getRoom(roomID)

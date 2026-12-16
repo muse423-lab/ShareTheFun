@@ -3,6 +3,7 @@ import {
   Gamepad2,
   Loader2,
   MonitorPlay,
+  MonitorUp,
   Music2,
   Play,
   Sparkles,
@@ -14,6 +15,7 @@ import { getActivityPlugin, type ActivityActionSender } from "@/activities";
 import { AnimeMascot } from "@/components/AnimeMascot";
 import { MemberAvatar } from "@/components/room/MemberAvatar";
 import { Button } from "@/components/ui/button";
+import { useMediaMesh } from "@/hooks/useMediaMesh";
 import { t } from "@/i18n";
 import type { ChannelEnvelope } from "@/lib/activity-types";
 import type { RoomMember } from "@/lib/api";
@@ -32,7 +34,7 @@ interface StagePanelProps {
 
 interface IdleTile {
   icon: LucideIcon;
-  title: "feature.watch" | "feature.listen" | "feature.play";
+  title: "feature.watch" | "feature.listen" | "feature.play" | "feature.screen";
   desc: string;
   chip: string;
   rotate: string;
@@ -57,6 +59,14 @@ const IDLE_TILES: IdleTile[] = [
     badge: "BGM",
   },
   {
+    icon: MonitorUp,
+    title: "feature.screen",
+    desc: "一个屏幕，全房间实时观看",
+    chip: "bg-mint",
+    rotate: "rotate-1",
+    badge: "W5",
+  },
+  {
     icon: Gamepad2,
     title: "feature.play",
     desc: "五子棋、你画我猜，插件化活动",
@@ -78,6 +88,7 @@ export function StagePanel({
   sendAction,
 }: StagePanelProps) {
   const onlineCount = onlineMembers.length;
+  const mesh = useMediaMesh();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,6 +103,32 @@ export function StagePanel({
     setPending(false);
     if (!res.ok) setError(res.error ?? t("activity.error.generic"));
   }
+
+  async function handleStartShare() {
+    setPending(true);
+    setError(null);
+    const stream = await mesh.beginScreenShare();
+    if (!stream) {
+      setPending(false);
+      return;
+    }
+    // Screen sharing takes over the main stage as the active activity.
+    const setRes = await sendAction("stage", "set", { kind: "screen" });
+    if (!setRes.ok) {
+      mesh.endScreenShare();
+      setPending(false);
+      setError(setRes.error ?? t("activity.error.generic"));
+      return;
+    }
+    const startRes = await sendAction("stage", "start", {});
+    if (!startRes.ok) {
+      mesh.endScreenShare();
+      setError(startRes.error ?? t("activity.error.generic"));
+    }
+    setPending(false);
+  }
+
+  const shownError = error ?? mesh.screen.error;
 
   return (
     <section className="manga-panel relative flex flex-col overflow-hidden rounded-[2rem]">
@@ -161,24 +198,43 @@ export function StagePanel({
                 </span>
               )}
             </div>
-            {canControl && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void setStage("")}
-                disabled={pending}
-              >
-                {pending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <X className="h-3.5 w-3.5" />
-                )}
-                {t("activity.ending")}
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              {canControl && stage.kind !== "screen" && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleStartShare()}
+                  disabled={pending || mesh.screen.busy}
+                >
+                  {pending || mesh.screen.busy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <MonitorUp className="h-3.5 w-3.5" />
+                  )}
+                  {t("screen.start")}
+                </Button>
+              )}
+              {canControl && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void setStage("")}
+                  disabled={pending}
+                >
+                  {pending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <X className="h-3.5 w-3.5" />
+                  )}
+                  {t("activity.ending")}
+                </Button>
+              )}
+            </div>
           </div>
-          {error && (
-            <p className="px-5 pt-2 text-[11px] font-bold text-destructive sm:px-7">{error}</p>
+          {shownError && (
+            <p className="px-5 pt-2 text-[11px] font-bold text-destructive sm:px-7">
+              {shownError}
+            </p>
           )}
           <StageView
             envelope={stage}
@@ -195,18 +251,17 @@ export function StagePanel({
           <div aria-hidden className="dot-grid pointer-events-none absolute inset-0 opacity-40" />
           <div className="relative flex items-center justify-between gap-2">
             <p className="text-[11px] font-black tracking-[0.18em] text-muted-foreground">
-              {stageActive
-                ? t("activity.idleHint")
-                : canControl
-                  ? t("activity.choose")
-                  : t("activity.idleHint")}
+              {canControl ? t("activity.choose") : t("activity.idleHint")}
             </p>
-            {error && <p className="text-[11px] font-bold text-destructive">{error}</p>}
+            {shownError && (
+              <p className="text-[11px] font-bold text-destructive">{shownError}</p>
+            )}
           </div>
 
-          <div className="relative grid gap-3 sm:grid-cols-3">
+          <div className="relative grid gap-3 sm:grid-cols-2">
             {IDLE_TILES.map(({ icon: Icon, title, desc, chip, rotate, badge }) => {
               const isWatch = title === "feature.watch";
+              const isScreen = title === "feature.screen";
               return (
                 <div
                   key={title}
@@ -244,6 +299,27 @@ export function StagePanel({
                       )}
                       {t("activity.start.watch")}
                     </Button>
+                  )}
+                  {isScreen && canControl && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="mt-3 w-full"
+                      disabled={pending || mesh.screen.busy}
+                      onClick={() => void handleStartShare()}
+                    >
+                      {pending || mesh.screen.busy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <MonitorUp className="h-3.5 w-3.5" />
+                      )}
+                      {t("screen.start")}
+                    </Button>
+                  )}
+                  {isScreen && !canControl && (
+                    <p className="mt-2 text-[10px] font-bold text-muted-foreground">
+                      {t("activity.controlHint")}
+                    </p>
                   )}
                   {title === "feature.listen" && (
                     <p className="mt-2 text-[10px] font-bold text-primary">

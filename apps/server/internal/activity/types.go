@@ -27,6 +27,7 @@ const (
 const (
 	KindWatch  = "watch"
 	KindListen = "listen"
+	KindScreen = "screen"
 )
 
 // UserError is a client-safe error carrying a stable code and a zh-CN message.
@@ -117,10 +118,11 @@ func validPosition(pos float64) bool {
 
 // Action is one intent delivered to an activity's Apply method.
 type Action struct {
-	Name      string
-	Payload   json.RawMessage
-	ActorID   string
-	ActorName string
+	Name         string
+	Payload      json.RawMessage
+	ActorID      string
+	ActorName    string
+	IsController bool
 	// Now is the authoritative server time (Unix ms) at which the action is applied.
 	Now int64
 }

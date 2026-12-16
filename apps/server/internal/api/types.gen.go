@@ -110,6 +110,18 @@ type HealthResponse struct {
 	Status string `json:"status"`
 }
 
+// IceConfigResponse defines model for IceConfigResponse.
+type IceConfigResponse struct {
+	IceServers []IceServer `json:"iceServers"`
+}
+
+// IceServer defines model for IceServer.
+type IceServer struct {
+	Credential *string  `json:"credential,omitempty"`
+	Urls       []string `json:"urls"`
+	Username   *string  `json:"username,omitempty"`
+}
+
 // JoinRoomRequest defines model for JoinRoomRequest.
 type JoinRoomRequest struct {
 	Password *string `json:"password"`

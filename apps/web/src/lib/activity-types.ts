@@ -43,6 +43,13 @@ export interface WatchState {
   playback: Playback;
 }
 
+export interface ScreenState {
+  presenterId: string;
+  presenterName: string;
+  title?: string;
+  startedAt: number;
+}
+
 /** Envelope shared by `activity.state` events and room snapshots. */
 export interface ChannelEnvelope {
   channel: "stage" | "audio";
