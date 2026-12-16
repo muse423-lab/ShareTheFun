@@ -349,7 +349,7 @@ export const zhCN = {
   "activity.listen.add": "添加歌曲",
   "activity.watch.set": "添加视频",
   "activity.watch.dialogTitle": "添加视频",
-  "activity.watch.noSourceDesc": "在右侧「管理」→ 文件管理「一起看」点击「添加」添加视频或直播（链接 / 本地文件），再点「从文件管理选择」播放",
+  "activity.watch.noSourceDesc": "在右侧「管理」→ 文件管理「一起看」点击「添加」添加视频或直播（链接 / 本地文件），再点击文件行的「一起看」开始播放",
   "rooms.manage.activitiesDesc": "选择主舞台要进行的活动；切换活动会结束当前内容",
   "rooms.manage.roomInfo": "房间信息",
   "games.pick.title": "选择小游戏",

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Clock,
-  FolderOpen,
   ListMusic,
   Loader2,
   Music2,
@@ -13,7 +12,6 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { FilePickerDialog } from "@/components/room/FilePickerDialog";
 import { SeekSlider } from "@/components/room/SeekSlider";
 import { Button } from "@/components/ui/button";
 import { useMediaEngine } from "@/hooks/useMediaEngine";
@@ -64,7 +62,6 @@ export function ListenView({
   const { items: libraryFiles } = useRoomFiles(roomCode);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
 
   // ---- Lyrics: find a matching .lrc in the 一起听 file library ----
   const lyricFile = useMemo(
@@ -172,17 +169,6 @@ export function ListenView({
           <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
             {t("activity.listen.emptyDesc")}
           </p>
-          {canControl && (
-            <Button
-              variant="outline"
-              className="mt-2"
-              onClick={() => setPickerOpen(true)}
-              disabled={pending}
-            >
-              <FolderOpen className="h-4 w-4" />
-              {t("room.files.pickFromLibrary")}
-            </Button>
-          )}
           {shownError && (
             <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
               {shownError}
@@ -197,7 +183,7 @@ export function ListenView({
               aria-hidden
               className="pointer-events-none absolute -left-16 top-1/2 h-64 w-64 -translate-y-1/2 rounded-full bg-primary/10 blur-3xl"
             />
-            <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-6 sm:pt-5">
+            <div className="relative flex shrink-0 items-center justify-center gap-2 px-4 pt-4 sm:px-6 sm:pt-5">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary">
                 <span
                   className={cn(
@@ -207,18 +193,6 @@ export function ListenView({
                 />
                 {t("activity.audio.nowPlaying")}
               </span>
-              {canControl && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 gap-1.5"
-                  onClick={() => setPickerOpen(true)}
-                  disabled={pending}
-                >
-                  <FolderOpen className="h-3.5 w-3.5" />
-                  {t("room.files.switch")}
-                </Button>
-              )}
             </div>
 
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-4 py-4 sm:px-6">
@@ -494,20 +468,6 @@ export function ListenView({
         </div>
       )}
 
-      <FilePickerDialog
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-        roomCode={roomCode}
-        filter="audio"
-        pending={pending}
-        onPick={(file) =>
-          send("playNow", {
-            title: file.name,
-            url: file.url,
-            duration: file.duration || 0,
-          })
-        }
-      />
     </div>
   );
 }

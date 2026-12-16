@@ -8,7 +8,6 @@ import {
   createPublicRoom,
   joinRoom,
   newUserWithContext,
-  parseClockSeconds,
   registerUser,
   sendText,
   uniqueName,
@@ -51,8 +50,9 @@ test("account, room, chat, reactions, recall, P2P file and plaza search", async 
   ).toBeVisible();
 
   await alice.page.locator("[data-stf-activity-section]").getByRole("button", { name: "一起听", exact: true }).click();
-  // The stage no longer hosts add dialogs; adding is unified in the right-side file panel.
-  await expect(alice.page.getByRole("button", { name: "从文件管理选择" })).toBeVisible();
+  // The stage hosts no add or file-switch controls; content is added from the right file panel.
+  await expect(alice.page.getByRole("button", { name: "从文件管理选择" })).toHaveCount(0);
+  await expect(alice.page.getByText(/文件管理「一起听」/)).toBeVisible();
   await expect(alice.page.getByRole("button", { name: "添加歌曲" })).toHaveCount(0);
   await expect(alice.page.locator('input[placeholder="歌曲名称"]')).toHaveCount(0);
   await alice.page.getByRole("button", { name: "结束活动" }).click();
@@ -214,12 +214,11 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
 
   // Wait past the 3s ready-gate fallback so the timeline starts moving.
   const readClock = async (page: Page) =>
-    parseClockSeconds(
+    Number(
       await page
-        .locator("span.font-mono")
-        .filter({ hasText: "/ 02:00" })
-        .last()
-        .innerText(),
+        .locator("[data-stf-watch-pos]")
+        .first()
+        .getAttribute("data-stf-watch-pos"),
     );
   await expect
     .poll(async () => await readClock(alice.page), { timeout: 10_000 })
@@ -228,9 +227,10 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
   const b1 = await readClock(bob.page);
   expect(Math.abs(a1 - b1)).toBeLessThanOrEqual(2);
 
-  // Manual sync button is available to every viewer and gives feedback.
-  await expect(bob.page.getByRole("button", { name: "同步", exact: true })).toBeVisible();
-  await bob.page.getByRole("button", { name: "同步", exact: true }).click();
+  // Manual sync control lives inside the ArtPlayer control bar and is available to every viewer.
+  await expect(alice.page.locator("[data-stf-clock-offset]")).toBeVisible();
+  await expect(bob.page.locator(".art-control-sync")).toHaveCount(1);
+  await bob.page.locator(".art-control-sync").click();
   await expect(bob.page.getByText("已同步到当前进度")).toBeVisible();
 
   // Pause (ArtPlayer control) freezes both; seek +10s applies to everyone and stays paused.
@@ -464,16 +464,12 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(aliceStage).toContainText("Movie A");
   await expect(bobStage).toContainText("Movie A");
 
-  // Watch picker only sees the watch tree and switches within its folder.
-  await aliceStage.getByRole("button", { name: "切换文件" }).click();
-  dialog = alice.page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: /电影/ })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: /歌单/ })).toHaveCount(0);
-  await dialog.getByRole("button", { name: /电影/ }).click();
-  await expect(dialog.getByRole("button", { name: /Movie A/ })).toBeVisible();
-  await dialog.getByRole("button", { name: /Movie B/ }).click();
-  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  // The main stage no longer has a file-switch control; switch from the right file panel.
+  await expect(aliceStage.getByRole("button", { name: "切换文件" })).toHaveCount(0);
+  await filesSection
+    .locator("li", { hasText: "Movie B" })
+    .getByRole("button", { name: "一起看", exact: true })
+    .click();
   await expect(aliceStage).toContainText("Movie B");
   await expect(bobStage).toContainText("Movie B");
 
@@ -486,20 +482,18 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(aliceStage).toContainText("Movie B");
   await expect(bobStage).toContainText("Movie B");
 
-  // Play audio in listen from the file manager, then switch via the listen picker.
+  // Play audio in listen from the file manager, then switch from the file panel (no stage picker).
   await filesSection
     .locator("li", { hasText: "Song A" })
     .getByRole("button", { name: "一起听", exact: true })
     .click();
   await expect(aliceStage).toContainText("Song A");
   await expect(bobStage).toContainText("Song A");
-  await aliceStage.getByRole("button", { name: "切换文件" }).click();
-  dialog = alice.page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: /歌单/ }).click();
-  await expect(dialog.getByRole("button", { name: /电影/ })).toHaveCount(0);
-  await dialog.getByRole("button", { name: /Song B/ }).click();
-  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  await expect(aliceStage.getByRole("button", { name: "切换文件" })).toHaveCount(0);
+  await filesSection
+    .locator("li", { hasText: "Song B" })
+    .getByRole("button", { name: "一起听", exact: true })
+    .click();
   await expect(aliceStage).toContainText("Song B");
   await expect(bobStage).toContainText("Song B");
 

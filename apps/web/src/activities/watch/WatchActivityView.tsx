@@ -1,19 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import Artplayer from "artplayer";
+import Artplayer, { type Option } from "artplayer";
 import Hls from "hls.js";
 import mpegts from "mpegts.js";
 import {
   AlertCircle,
   Clock,
-  FolderOpen,
   Loader2,
   Play,
   Radio,
-  RefreshCw,
   Tv,
 } from "lucide-react";
 
-import { FilePickerDialog } from "@/components/room/FilePickerDialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { useArtPlayerSync, type ArtPlayerSyncControls } from "@/hooks/useArtPlayerSync";
@@ -21,7 +18,7 @@ import { useServerNowTicker } from "@/hooks/useServerNow";
 import { t } from "@/i18n";
 import type { WatchState } from "@/lib/activity-types";
 import { detectMediaFormat, proxiedMediaUrl } from "@/lib/media-source";
-import { formatClock, playbackPosition } from "@/lib/sync-engine";
+import { playbackPosition } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
 import type { ActivityViewProps } from "@/activities/types";
 
@@ -30,6 +27,7 @@ interface LocalControlHandlers {
   onPause: () => void;
   onSeek: (time: number) => void;
   onSeekBy: (delta: number) => void;
+  onSync: () => void;
 }
 
 /**
@@ -41,7 +39,6 @@ interface LocalControlHandlers {
  */
 export function WatchActivityView({
   envelope,
-  roomCode,
   canControl,
   serverNow,
   clockOffset,
@@ -57,8 +54,6 @@ export function WatchActivityView({
   const format = activeUrl ? detectMediaFormat(activeUrl, { live: isLive }) : "native";
 
   const { toast } = useToast();
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
 
@@ -223,24 +218,18 @@ export function WatchActivityView({
     void sendControl("seek", { position: clamped });
   }
 
-  controlRef.current = { onPlay: onLocalPlay, onPause: onLocalPause, onSeek: onLocalSeek, onSeekBy };
-
-  async function send(action: string, data?: Record<string, unknown>): Promise<boolean> {
-    setPending(true);
-    setError(null);
-    const res = await sendAction("stage", action, data);
-    setPending(false);
-    if (!res.ok) {
-      setError(res.error ?? t("activity.error.generic"));
-      return false;
-    }
-    return true;
-  }
-
   function handleSync() {
     sync.syncNow();
     toast(t("activity.sync.done"), "success");
   }
+
+  controlRef.current = {
+    onPlay: onLocalPlay,
+    onPause: onLocalPause,
+    onSeek: onLocalSeek,
+    onSeekBy: onSeekBy,
+    onSync: handleSync,
+  };
 
   // ---- ArtPlayer instance (recreated when the source / live mode changes) ----
   useEffect(() => {
@@ -259,6 +248,37 @@ export function WatchActivityView({
     };
     const proxied = proxiedMediaUrl(activeUrl);
     const type = format === "hls" ? "m3u8" : format === "flv" ? "flv" : "native";
+    const customControls: NonNullable<Option["controls"]> = [];
+    if (canControl && !isLive) {
+      customControls.push(
+        {
+          name: "back10",
+          position: "left",
+          index: 15,
+          html: '<span style="font-size:12px;font-weight:700;letter-spacing:-0.02em">-10s</span>',
+          tooltip: t("activity.control.back10"),
+          click: () => controlRef.current?.onSeekBy(-10),
+        },
+        {
+          name: "forward10",
+          position: "left",
+          index: 16,
+          html: '<span style="font-size:12px;font-weight:700;letter-spacing:-0.02em">+10s</span>',
+          tooltip: t("activity.control.forward10"),
+          click: () => controlRef.current?.onSeekBy(10),
+        },
+      );
+    }
+    if (!isLive) {
+      customControls.push({
+        name: "sync",
+        position: "right",
+        index: 5,
+        html: `<span role="button" aria-label="${t("activity.sync.button")}" style="display:inline-flex;align-items:center;gap:4px;padding:0 8px;font-size:12px;font-weight:600">${t("activity.sync.button")}</span>`,
+        tooltip: t("activity.sync.hint"),
+        click: () => controlRef.current?.onSync(),
+      });
+    }
 
     const art = new Artplayer({
       container,
@@ -346,27 +366,7 @@ export function WatchActivityView({
           media.load();
         },
       },
-      controls:
-        canControl && !isLive
-          ? [
-              {
-                name: "back10",
-                position: "left",
-                index: 15,
-                html: '<span style="font-size:12px;font-weight:700;letter-spacing:-0.02em">-10s</span>',
-                tooltip: t("activity.control.back10"),
-                click: () => controlRef.current?.onSeekBy(-10),
-              },
-              {
-                name: "forward10",
-                position: "left",
-                index: 16,
-                html: '<span style="font-size:12px;font-weight:700;letter-spacing:-0.02em">+10s</span>',
-                tooltip: t("activity.control.forward10"),
-                click: () => controlRef.current?.onSeekBy(10),
-              },
-            ]
-          : [],
+      controls: customControls,
     });
 
     art.on("play", () => controlRef.current?.onPlay());
@@ -415,15 +415,6 @@ export function WatchActivityView({
               <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
                 {t("activity.watch.noSourceDesc")}
               </p>
-              <Button
-                variant="outline"
-                className="mt-2"
-                onClick={() => setPickerOpen(true)}
-                disabled={pending}
-              >
-                <FolderOpen className="h-4 w-4" />
-                {t("room.files.pickFromLibrary")}
-              </Button>
             </>
           ) : (
             <p className="text-sm text-muted-foreground">{t("activity.watch.waiting")}</p>
@@ -431,17 +422,30 @@ export function WatchActivityView({
         </div>
       ) : (
         <>
-          <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/8 bg-black">
+          <div
+            data-stf-watch-pos={pos.toFixed(3)}
+            data-stf-watch-duration={dur}
+            className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/8 bg-black"
+          >
             <div
               ref={containerRef}
               data-stf-artplayer
               className={cn("absolute inset-0 h-full w-full", !canControl && "watch-player-locked")}
             />
 
-            <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-start gap-2">
+            <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-wrap items-start gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-sm">
                 {isLive ? <Radio className="h-3 w-3" /> : <Tv className="h-3 w-3" />}
                 {statusLabel}
+              </span>
+              <span
+                data-stf-clock-offset
+                className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/85 backdrop-blur-sm"
+              >
+                <Clock className="h-3 w-3" />
+                {clockSynced
+                  ? t("activity.clock", { offset: Math.round(clockOffset) })
+                  : t("activity.clock.unsynced")}
               </span>
             </div>
             <div className="pointer-events-none absolute right-3 top-3 z-10 max-w-[55%]">
@@ -469,77 +473,17 @@ export function WatchActivityView({
             )}
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {!isLive && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 gap-1.5"
-                onClick={handleSync}
-                title={t("activity.sync.hint")}
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                {t("activity.sync.button")}
-              </Button>
-            )}
-            {canControl ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 gap-1.5"
-                onClick={() => setPickerOpen(true)}
-                disabled={pending}
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-                {t("room.files.switch")}
-              </Button>
-            ) : (
-              <span className="text-xs text-muted-foreground">{t("activity.controlHint")}</span>
-            )}
-            {dur > 0 && !isLive && (
-              <span className="tabular ml-auto hidden font-mono text-xs text-muted-foreground sm:inline">
-                {formatClock(pos)} <span>/ {formatClock(dur)}</span>
-              </span>
-            )}
-          </div>
-
           {shownError && (
             <p
               role="alert"
-              className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#ffc3d2]"
+              className="mt-3 flex items-center gap-1.5 text-xs font-medium text-[#ffc3d2]"
             >
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
               {shownError}
             </p>
           )}
-
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <Clock className="h-3 w-3" />
-              {clockSynced
-                ? t("activity.clock", { offset: Math.round(clockOffset) })
-                : t("activity.clock.unsynced")}
-            </span>
-            <span className="lg:hidden">{t("common.desktopRecommended")}</span>
-          </div>
         </>
       )}
-
-      <FilePickerDialog
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-        roomCode={roomCode}
-        filter="video"
-        pending={pending}
-        onPick={(file) =>
-          send("source.set", {
-            url: file.url,
-            kind: file.mediaType === "live" ? "live" : "vod",
-            title: file.name,
-            duration: file.mediaType === "live" ? 0 : file.duration || 0,
-          })
-        }
-      />
     </div>
   );
 }
