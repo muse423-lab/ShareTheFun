@@ -6,6 +6,18 @@ export type LoginRequest = components["schemas"]["LoginRequest"];
 export type AuthResponse = components["schemas"]["AuthResponse"];
 export type ErrorResponse = components["schemas"]["ErrorResponse"];
 
+export type RoomVisibility = components["schemas"]["RoomVisibility"];
+export type Role = components["schemas"]["Role"];
+export type Room = components["schemas"]["Room"];
+export type RoomMember = components["schemas"]["RoomMember"];
+export type RoomDetail = components["schemas"]["RoomDetail"];
+export type RoomListResponse = components["schemas"]["RoomListResponse"];
+export type CreateRoomRequest = components["schemas"]["CreateRoomRequest"];
+export type UpdateRoomRequest = components["schemas"]["UpdateRoomRequest"];
+export type Message = components["schemas"]["Message"];
+export type MessageKind = components["schemas"]["MessageKind"];
+export type MessageListResponse = components["schemas"]["MessageListResponse"];
+
 /** Error thrown for non-2xx API responses, carrying the server error envelope. */
 export class ApiError extends Error {
   readonly status: number;
@@ -19,16 +31,33 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+interface RequestOptions extends RequestInit {
+  query?: Record<string, string | number | undefined | null>;
+}
+
+function buildQuery(query?: RequestOptions["query"]): string {
+  if (!query) return "";
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") {
+      params.set(key, String(value));
+    }
+  }
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
+async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
+  const { query, ...rest } = init;
   let res: Response;
   try {
-    res = await fetch(`/api/v1${path}`, {
+    res = await fetch(`/api/v1${path}${buildQuery(query)}`, {
       credentials: "include",
-      ...init,
+      ...rest,
       headers: {
         Accept: "application/json",
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
-        ...init.headers,
+        ...(rest.body ? { "Content-Type": "application/json" } : {}),
+        ...rest.headers,
       },
     });
   } catch {
@@ -75,4 +104,32 @@ export const api = {
       body: JSON.stringify(body),
     }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
+
+  rooms: {
+    listPublic: (opts: { limit?: number; offset?: number } = {}) =>
+      request<RoomListResponse>("/rooms", { query: opts }),
+    listMine: (opts: { limit?: number; offset?: number } = {}) =>
+      request<RoomListResponse>("/rooms/mine", { query: opts }),
+    create: (body: CreateRoomRequest) =>
+      request<RoomDetail>("/rooms", { method: "POST", body: JSON.stringify(body) }),
+    get: (code: string) => request<RoomDetail>(`/rooms/${encodeURIComponent(code)}`),
+    update: (code: string, body: UpdateRoomRequest) =>
+      request<RoomDetail>(`/rooms/${encodeURIComponent(code)}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    remove: (code: string) =>
+      request<void>(`/rooms/${encodeURIComponent(code)}`, { method: "DELETE" }),
+    join: (code: string, password?: string) =>
+      request<RoomDetail>(`/rooms/${encodeURIComponent(code)}/join`, {
+        method: "POST",
+        ...(password ? { body: JSON.stringify({ password }) } : {}),
+      }),
+    leave: (code: string) =>
+      request<void>(`/rooms/${encodeURIComponent(code)}/leave`, { method: "POST" }),
+    messages: (code: string, opts: { beforeId?: number; limit?: number } = {}) =>
+      request<MessageListResponse>(`/rooms/${encodeURIComponent(code)}/messages`, {
+        query: opts,
+      }),
+  },
 };

@@ -19,6 +19,7 @@ import (
 	"sharethefun/server/internal/config"
 	"sharethefun/server/internal/db"
 	"sharethefun/server/internal/httpapi"
+	"sharethefun/server/internal/realtime"
 	"sharethefun/server/internal/session"
 )
 
@@ -68,9 +69,10 @@ func run() error {
 	}
 
 	sessions := session.NewManager(rdb, cfg.SessionTTL)
+	hub := realtime.NewHub(log)
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewServer(cfg, log, queries, sessions, rdb).Router(),
+		Handler:           httpapi.NewServer(cfg, log, pool, queries, sessions, rdb, hub).Router(),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

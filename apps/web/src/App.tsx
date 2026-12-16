@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { ApiError, api } from "@/lib/api";
 import AuthPage from "@/pages/AuthPage";
 import HomePage from "@/pages/HomePage";
+import RoomPage from "@/pages/RoomPage";
 import { useAuthStore } from "@/stores/auth";
 
 function useSession() {
@@ -79,6 +80,14 @@ export default function App() {
         element={
           <RequireAuth>
             <HomePage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/rooms/:code"
+        element={
+          <RequireAuth>
+            <RoomPage />
           </RequireAuth>
         }
       />

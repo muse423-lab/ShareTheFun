@@ -3,6 +3,7 @@ module sharethefun/server
 go 1.26.5
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/gin-gonic/gin v1.12.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0

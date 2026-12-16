@@ -9,9 +9,85 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for MessageKind.
+const (
+	File   MessageKind = "file"
+	Image  MessageKind = "image"
+	System MessageKind = "system"
+	Text   MessageKind = "text"
+	Voice  MessageKind = "voice"
+)
+
+// Valid indicates whether the value is a known member of the MessageKind enum.
+func (e MessageKind) Valid() bool {
+	switch e {
+	case File:
+		return true
+	case Image:
+		return true
+	case System:
+		return true
+	case Text:
+		return true
+	case Voice:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Role.
+const (
+	Admin  Role = "admin"
+	Member Role = "member"
+	Owner  Role = "owner"
+)
+
+// Valid indicates whether the value is a known member of the Role enum.
+func (e Role) Valid() bool {
+	switch e {
+	case Admin:
+		return true
+	case Member:
+		return true
+	case Owner:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RoomVisibility.
+const (
+	Private RoomVisibility = "private"
+	Public  RoomVisibility = "public"
+)
+
+// Valid indicates whether the value is a known member of the RoomVisibility enum.
+func (e RoomVisibility) Valid() bool {
+	switch e {
+	case Private:
+		return true
+	case Public:
+		return true
+	default:
+		return false
+	}
+}
+
 // AuthResponse defines model for AuthResponse.
 type AuthResponse struct {
 	User User `json:"user"`
+}
+
+// CreateRoomRequest defines model for CreateRoomRequest.
+type CreateRoomRequest struct {
+	Description *string         `json:"description,omitempty"`
+	MaxMembers  *int            `json:"maxMembers,omitempty"`
+	Name        string          `json:"name"`
+	Password    *string         `json:"password"`
+	Tags        *[]string       `json:"tags,omitempty"`
+	Visibility  *RoomVisibility `json:"visibility,omitempty"`
 }
 
 // ErrorBody defines model for ErrorBody.
@@ -34,11 +110,37 @@ type HealthResponse struct {
 	Status string `json:"status"`
 }
 
+// JoinRoomRequest defines model for JoinRoomRequest.
+type JoinRoomRequest struct {
+	Password *string `json:"password"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	// Identifier Username or email
 	Identifier string `json:"identifier"`
 	Password   string `json:"password"`
+}
+
+// Message defines model for Message.
+type Message struct {
+	AvatarUrl   *string        `json:"avatarUrl"`
+	Content     map[string]any `json:"content"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	DisplayName *string        `json:"displayName"`
+	Id          int64          `json:"id"`
+	Kind        MessageKind    `json:"kind"`
+	RoomId      string         `json:"roomId"`
+	UserId      *string        `json:"userId"`
+	Username    *string        `json:"username"`
+}
+
+// MessageKind defines model for MessageKind.
+type MessageKind string
+
+// MessageListResponse defines model for MessageListResponse.
+type MessageListResponse struct {
+	Items []Message `json:"items"`
 }
 
 // RegisterRequest defines model for RegisterRequest.
@@ -48,6 +150,68 @@ type RegisterRequest struct {
 
 	// Username 3–24 chars, letters, digits or underscore
 	Username string `json:"username"`
+}
+
+// Role defines model for Role.
+type Role string
+
+// Room defines model for Room.
+type Room struct {
+	Code         string    `json:"code"`
+	CreatedAt    time.Time `json:"createdAt"`
+	Description  string    `json:"description"`
+	HasPassword  bool      `json:"hasPassword"`
+	Id           string    `json:"id"`
+	LastActiveAt time.Time `json:"lastActiveAt"`
+	MaxMembers   int       `json:"maxMembers"`
+	MemberCount  int       `json:"memberCount"`
+
+	// MyRole Present for rooms the viewer belongs to (owner / admin / member)
+	MyRole      *string        `json:"myRole"`
+	Name        string         `json:"name"`
+	OnlineCount int            `json:"onlineCount"`
+	OwnerId     string         `json:"ownerId"`
+	OwnerName   string         `json:"ownerName"`
+	Tags        []string       `json:"tags"`
+	Visibility  RoomVisibility `json:"visibility"`
+}
+
+// RoomDetail defines model for RoomDetail.
+type RoomDetail struct {
+	Members []RoomMember `json:"members"`
+	Room    Room         `json:"room"`
+}
+
+// RoomListResponse defines model for RoomListResponse.
+type RoomListResponse struct {
+	Items []Room `json:"items"`
+}
+
+// RoomMember defines model for RoomMember.
+type RoomMember struct {
+	AvatarUrl    *string   `json:"avatarUrl"`
+	DisplayName  string    `json:"displayName"`
+	IsController bool      `json:"isController"`
+	JoinedAt     time.Time `json:"joinedAt"`
+	Online       bool      `json:"online"`
+	Role         Role      `json:"role"`
+	UserId       string    `json:"userId"`
+	Username     string    `json:"username"`
+}
+
+// RoomVisibility defines model for RoomVisibility.
+type RoomVisibility string
+
+// UpdateRoomRequest defines model for UpdateRoomRequest.
+type UpdateRoomRequest struct {
+	Description *string `json:"description,omitempty"`
+	MaxMembers  *int    `json:"maxMembers,omitempty"`
+	Name        *string `json:"name,omitempty"`
+
+	// Password Omit to keep unchanged, null or empty string to remove
+	Password   *string         `json:"password"`
+	Tags       *[]string       `json:"tags,omitempty"`
+	Visibility *RoomVisibility `json:"visibility,omitempty"`
 }
 
 // User defines model for User.
@@ -61,8 +225,63 @@ type User struct {
 	Username     string    `json:"username"`
 }
 
+// Limit defines model for Limit.
+type Limit = int
+
+// Offset defines model for Offset.
+type Offset = int
+
+// RoomCode defines model for RoomCode.
+type RoomCode = string
+
+// BadRequest defines model for BadRequest.
+type BadRequest = ErrorResponse
+
+// Conflict defines model for Conflict.
+type Conflict = ErrorResponse
+
+// Forbidden defines model for Forbidden.
+type Forbidden = ErrorResponse
+
+// NotFound defines model for NotFound.
+type NotFound = ErrorResponse
+
+// TooManyRequests defines model for TooManyRequests.
+type TooManyRequests = ErrorResponse
+
+// Unauthorized defines model for Unauthorized.
+type Unauthorized = ErrorResponse
+
+// ListPublicRoomsParams defines parameters for ListPublicRooms.
+type ListPublicRoomsParams struct {
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// ListMyRoomsParams defines parameters for ListMyRooms.
+type ListMyRoomsParams struct {
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// ListMessagesParams defines parameters for ListMessages.
+type ListMessagesParams struct {
+	// BeforeId Return messages with id strictly less than this value
+	BeforeId *int64 `form:"beforeId,omitempty" json:"beforeId,omitempty"`
+	Limit    *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
+
+// CreateRoomJSONRequestBody defines body for CreateRoom for application/json ContentType.
+type CreateRoomJSONRequestBody = CreateRoomRequest
+
+// UpdateRoomJSONRequestBody defines body for UpdateRoom for application/json ContentType.
+type UpdateRoomJSONRequestBody = UpdateRoomRequest
+
+// JoinRoomJSONRequestBody defines body for JoinRoom for application/json ContentType.
+type JoinRoomJSONRequestBody = JoinRoomRequest

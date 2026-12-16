@@ -6,11 +6,13 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"sharethefun/server/internal/api"
 	"sharethefun/server/internal/config"
 	"sharethefun/server/internal/db"
+	"sharethefun/server/internal/realtime"
 	"sharethefun/server/internal/session"
 )
 
@@ -18,13 +20,23 @@ import (
 type Server struct {
 	cfg      config.Config
 	log      *slog.Logger
+	pool     *pgxpool.Pool
 	queries  *db.Queries
 	sessions *session.Manager
 	rdb      *redis.Client
+	hub      *realtime.Hub
 }
 
-func NewServer(cfg config.Config, log *slog.Logger, queries *db.Queries, sessions *session.Manager, rdb *redis.Client) *Server {
-	return &Server{cfg: cfg, log: log, queries: queries, sessions: sessions, rdb: rdb}
+func NewServer(
+	cfg config.Config,
+	log *slog.Logger,
+	pool *pgxpool.Pool,
+	queries *db.Queries,
+	sessions *session.Manager,
+	rdb *redis.Client,
+	hub *realtime.Hub,
+) *Server {
+	return &Server{cfg: cfg, log: log, pool: pool, queries: queries, sessions: sessions, rdb: rdb, hub: hub}
 }
 
 // Router builds the Gin engine with all routes registered.
@@ -51,6 +63,25 @@ func (s *Server) Router() *gin.Engine {
 			auth.POST("/login", s.handleLogin)
 			auth.POST("/logout", s.handleLogout)
 			auth.GET("/me", s.authRequired(), s.handleMe)
+		}
+
+		authed := v1.Group("")
+		authed.Use(s.authRequired())
+		{
+			authed.GET("/ws", s.handleWS)
+
+			rooms := authed.Group("/rooms")
+			{
+				rooms.GET("", s.handleListRooms)
+				rooms.POST("", s.rateLimit("room-create", 10, time.Minute), s.handleCreateRoom)
+				rooms.GET("/mine", s.handleListMyRooms)
+				rooms.GET("/:code", s.handleGetRoom)
+				rooms.PATCH("/:code", s.handleUpdateRoom)
+				rooms.DELETE("/:code", s.handleDeleteRoom)
+				rooms.POST("/:code/join", s.handleJoinRoom)
+				rooms.POST("/:code/leave", s.handleLeaveRoom)
+				rooms.GET("/:code/messages", s.handleListMessages)
+			}
 		}
 	}
 	return r

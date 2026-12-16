@@ -1,17 +1,13 @@
-import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  DoorOpen,
-  Hash,
-  LogOut,
-  Star,
-  UsersRound,
-  type LucideIcon,
-} from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Hash, LogOut, Plus, RefreshCw, Star } from "lucide-react";
 
 import { AnimeMascot } from "@/components/AnimeMascot";
 import { AnimeSky } from "@/components/AnimeSky";
 import { BrandLogo } from "@/components/BrandLogo";
+import { CreateRoomDialog } from "@/components/CreateRoomDialog";
+import { RoomCard } from "@/components/RoomCard";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,24 +23,66 @@ function greetingKeys(): { zh: MessageKey; jp: MessageKey } {
   return { zh: "home.greeting", jp: "home.jp.evening" };
 }
 
+const ROOM_CODE_RE = /^[A-Z0-9]{6}$/;
+
 export default function HomePage() {
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [code, setCode] = useState("");
+
+  const [tab, setTab] = useState<"plaza" | "mine">("plaza");
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [joinCode, setJoinCode] = useState("");
+  const [joinError, setJoinError] = useState<string | null>(null);
 
   const logout = useMutation({
     mutationFn: api.logout,
     onSuccess: () => {
       setUser(null);
       queryClient.setQueryData(["session"], null);
+      queryClient.removeQueries({ queryKey: ["rooms"] });
     },
+  });
+
+  const plazaQuery = useQuery({
+    queryKey: ["rooms", "public"],
+    queryFn: () => api.rooms.listPublic({ limit: 30 }),
+    refetchInterval: 15_000,
+  });
+  const mineQuery = useQuery({
+    queryKey: ["rooms", "mine"],
+    queryFn: () => api.rooms.listMine({ limit: 30 }),
+    refetchInterval: 15_000,
   });
 
   if (!user) return null;
 
   const initial = (user.displayName || user.username).slice(0, 1).toUpperCase();
   const greet = greetingKeys();
+  const activeQuery = tab === "plaza" ? plazaQuery : mineQuery;
+  const rooms = activeQuery.data?.items ?? [];
+
+  function handleJoin(e: FormEvent) {
+    e.preventDefault();
+    const code = joinCode.trim().toUpperCase();
+    if (!ROOM_CODE_RE.test(code)) {
+      setJoinError(t("home.join.invalid"));
+      return;
+    }
+    setJoinError(null);
+    navigate(`/rooms/${code}`);
+  }
+
+  function handleCreated(code: string) {
+    setDialogOpen(false);
+    void queryClient.invalidateQueries({ queryKey: ["rooms"] });
+    navigate(`/rooms/${code}`);
+  }
+
+  function refresh() {
+    void queryClient.invalidateQueries({ queryKey: ["rooms"] });
+  }
 
   return (
     <div className="anime-backdrop relative min-h-screen overflow-x-hidden">
@@ -123,154 +161,139 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Feature placeholders for W2 */}
-        <section className="mt-8 grid gap-6 md:grid-cols-3">
-          <FeatureCard
-            episode={1}
-            icon={UsersRound}
-            title={t("home.card.plaza.title")}
-            desc={t("home.card.plaza.desc")}
-            badge={t("home.card.plaza.badge")}
-            chip="bg-honey"
-            rotate="-rotate-[0.7deg]"
-            badgeRotate="rotate-3"
-          />
-          <FeatureCard
-            episode={2}
-            icon={DoorOpen}
-            title={t("home.card.my.title")}
-            desc={t("home.card.my.desc")}
-            badge={t("home.card.my.badge")}
-            chip="bg-sakura"
-            rotate="rotate-[0.5deg]"
-            badgeRotate="-rotate-2"
-          />
+        {/* Join by code + create room */}
+        <section className="mt-6 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <form onSubmit={handleJoin} className="flex w-full max-w-md items-start gap-2">
+            <div className="flex-1">
+              <div className="relative">
+                <Hash className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
+                <Input
+                  value={joinCode}
+                  onChange={(e) => {
+                    setJoinCode(e.target.value.toUpperCase());
+                    setJoinError(null);
+                  }}
+                  placeholder={t("home.card.join.placeholder")}
+                  maxLength={8}
+                  aria-label={t("home.card.join.title")}
+                  className="pl-10 font-black uppercase tracking-widest"
+                />
+              </div>
+              {joinError && (
+                <p className="mt-1 text-[11px] font-bold text-destructive">{joinError}</p>
+              )}
+            </div>
+            <Button type="submit" variant="secondary" className="shrink-0">
+              {t("home.card.join.button")}
+            </Button>
+          </form>
 
-          <Card className="relative flex rotate-[0.8deg] flex-col gap-3 overflow-hidden p-6 transition-all duration-200 hover:-translate-y-1.5 hover:rotate-0 hover:shadow-pop-lg">
-            <div
-              aria-hidden
-              className="halftone pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full opacity-30"
-            />
-            <span
-              aria-hidden
-              className="pointer-events-none absolute -bottom-5 right-2 text-7xl font-black leading-none text-ink/5"
-            >
-              3
-            </span>
-            <div className="relative flex items-start justify-between">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-ink bg-primary text-white shadow-pop-sm">
-                <Hash className="h-5 w-5" strokeWidth={2.5} />
-              </span>
-              <span className="-rotate-2 rounded-lg border-2 border-ink bg-honey px-2 py-0.5 text-[10px] font-black text-ink shadow-pop-sm">
-                {t("home.card.plaza.badge")}
-              </span>
+          <Button size="lg" onClick={() => setDialogOpen(true)} className="shrink-0">
+            <Plus className="h-5 w-5" />
+            {t("rooms.create")}
+          </Button>
+        </section>
+
+        {/* Tabs */}
+        <section className="mt-8 flex items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label={t("rooms.tab.plaza")}
+            className="flex rounded-2xl border-2 border-ink bg-secondary p-1 shadow-pop-sm"
+          >
+            {(["plaza", "mine"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className={cn(
+                  "flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border-2 px-4 text-sm font-black transition-all duration-150",
+                  tab === key
+                    ? "border-ink bg-card text-primary shadow-pop-sm"
+                    : "border-transparent text-secondary-foreground/70 hover:text-ink",
+                )}
+              >
+                {t(key === "plaza" ? "rooms.tab.plaza" : "rooms.tab.mine")}
+                {tab === key && (
+                  <span className="rounded-full bg-secondary px-1.5 text-[10px] font-black text-ink">
+                    {rooms.length}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={refresh}
+            title={t("rooms.refresh")}
+            aria-label={t("rooms.refresh")}
+          >
+            <RefreshCw className={cn("h-4 w-4", activeQuery.isFetching && "animate-spin")} />
+          </Button>
+        </section>
+        <p className="mt-2 text-xs font-semibold text-muted-foreground">
+          {t(tab === "plaza" ? "rooms.plaza.subtitle" : "rooms.mine.subtitle")}
+        </p>
+
+        {/* Room list */}
+        <section className="mt-5">
+          {activeQuery.isPending ? (
+            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {[0, 1, 2].map((i) => (
+                <Card key={i} className="h-48 animate-pulse bg-white/50" />
+              ))}
             </div>
-            <div className="relative">
-              <span className="text-[10px] font-black tracking-[0.2em] text-primary">
-                {t("home.card.episode", { num: 3 })}
-              </span>
-              <h3 className="mt-0.5 text-lg font-black">{t("home.card.join.title")}</h3>
-              <p className="mt-1.5 text-sm font-semibold leading-relaxed text-muted-foreground">
-                {t("home.card.join.desc")}
+          ) : activeQuery.isError ? (
+            <Card className="flex flex-col items-center gap-3 p-8 text-center">
+              <p className="text-sm font-bold text-muted-foreground">
+                {activeQuery.error instanceof Error
+                  ? activeQuery.error.message
+                  : t("common.error")}
               </p>
-            </div>
-            <div className="relative mt-auto flex gap-2 pt-1">
-              <Input
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder={t("home.card.join.placeholder")}
-                maxLength={8}
-                className="font-black uppercase tracking-widest"
-                disabled
-              />
-              <Button disabled className="shrink-0">
-                {t("home.card.join.button")}
+              <Button variant="outline" size="sm" onClick={refresh}>
+                <RefreshCw className="h-3.5 w-3.5" />
+                {t("common.retry")}
               </Button>
+            </Card>
+          ) : rooms.length === 0 ? (
+            <Card className="relative flex flex-col items-center gap-3 overflow-hidden border-dashed border-ink/30 p-10 text-center shadow-none">
+              <AnimeMascot className="h-24 w-24" />
+              <p className="text-sm font-bold text-muted-foreground">
+                {t(tab === "plaza" ? "rooms.plaza.empty" : "rooms.mine.empty")}
+              </p>
+              <Button size="sm" onClick={() => setDialogOpen(true)}>
+                <Plus className="h-4 w-4" />
+                {t("rooms.create")}
+              </Button>
+            </Card>
+          ) : (
+            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {rooms.map((room, i) => (
+                <RoomCard
+                  key={room.id}
+                  room={room}
+                  rotate={
+                    i % 3 === 0 ? "-rotate-[0.5deg]" : i % 3 === 1 ? "rotate-[0.4deg]" : ""
+                  }
+                />
+              ))}
             </div>
-          </Card>
+          )}
         </section>
 
         <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-muted-foreground">
           <span className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-card px-3 py-1 text-ink shadow-pop-sm">
             <span className="h-2 w-2 rounded-full bg-mint" />
-            {t("home.footer.status")}
+            {t("home.footer.status.w2")}
           </span>
           <span>ShareTheFun · Apache-2.0</span>
         </footer>
       </main>
+
+      <CreateRoomDialog open={dialogOpen} onOpenChange={setDialogOpen} onCreated={handleCreated} />
     </div>
-  );
-}
-
-interface FeatureCardProps {
-  episode: number;
-  icon: LucideIcon;
-  title: string;
-  desc: string;
-  badge: string;
-  chip: string;
-  rotate: string;
-  badgeRotate: string;
-}
-
-function FeatureCard({
-  episode,
-  icon: Icon,
-  title,
-  desc,
-  badge,
-  chip,
-  rotate,
-  badgeRotate,
-}: FeatureCardProps) {
-  return (
-    <Card
-      className={cn(
-        "relative flex flex-col gap-3 overflow-hidden p-6 transition-all duration-200 hover:-translate-y-1.5 hover:rotate-0 hover:shadow-pop-lg",
-        rotate,
-      )}
-    >
-      <div
-        aria-hidden
-        className="halftone pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full opacity-30"
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -bottom-5 right-2 text-7xl font-black leading-none text-ink/5"
-      >
-        {episode}
-      </span>
-      <div className="relative flex items-start justify-between">
-        <span
-          className={cn(
-            "flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-ink text-ink shadow-pop-sm",
-            chip,
-          )}
-        >
-          <Icon className="h-5 w-5" strokeWidth={2.5} />
-        </span>
-        <span
-          className={cn(
-            "rounded-lg border-2 border-ink bg-honey px-2 py-0.5 text-[10px] font-black text-ink shadow-pop-sm",
-            badgeRotate,
-          )}
-        >
-          {badge}
-        </span>
-      </div>
-      <div className="relative">
-        <span className="text-[10px] font-black tracking-[0.2em] text-primary">
-          {t("home.card.episode", { num: episode })}
-        </span>
-        <h3 className="mt-0.5 text-lg font-black">{title}</h3>
-        <p className="mt-1.5 text-sm font-semibold leading-relaxed text-muted-foreground">
-          {desc}
-        </p>
-      </div>
-      <div className="relative mt-auto flex items-center gap-1.5 pt-1 text-[11px] font-black text-primary">
-        <Star className="h-3.5 w-3.5 fill-honey text-ink" strokeWidth={2} />
-        {t("home.card.soon.jp")}
-      </div>
-    </Card>
   );
 }

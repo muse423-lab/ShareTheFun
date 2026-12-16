@@ -7,7 +7,7 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)
 ![React](https://img.shields.io/badge/React-19-61dafb.svg)
-![Status](https://img.shields.io/badge/status-W1%20scaffold-ff7a59.svg)
+![Status](https://img.shields.io/badge/status-W2%20rooms%20%2B%20realtime-ff7a59.svg)
 
 ## 与 ShareRoom 的差异
 
@@ -27,15 +27,22 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 **W1 已完成**
 
 - [x] Monorepo 脚手架（npm workspaces + Go module）
-- [x] `fetch` 已接入 API；Vite 代理 `/api` → `:8080`
 - [x] PostgreSQL / Redis Docker Compose 开发基础设施
 - [x] 账号系统：注册、登录（用户名或邮箱）、退出、`/auth/me`
   - Argon2id 密码哈希、Redis 不透明会话（httpOnly Cookie + 7 天滑动续期）、登录限流、封禁拦截、超管种子账号
 - [x] OpenAPI 契约 → 生成 TS 类型与 Go 模型（`npm run gen`）
-- [x] 前端：二次元暖色调设计系统（奶油底 / 珊瑚橙 / 樱粉）、登录注册页、已登录首页骨架、轻量 i18n 结构
+- [x] 前端：日漫二次元设计系统（墨色粗描边、漫画分镜、网点纸、速度线、原创看板娘）、登录注册页、轻量 i18n 结构
 - [x] 单元测试 + GitHub Actions CI
 
-**下一步（W2）**：房间创建/加入/广场、WebSocket 协议层（seq / ack / 重连）、文本聊天。
+**W2 已完成**
+
+- [x] 房间 REST API：创建（6 位房间码 / 公开或私密 / 密码 / 人数上限 2–8 / 标签）、公开房间广场、我的房间、详情预览、加入、退出（房主离开自动转让，唯一成员离开解散房间）、修改设置、删除
+- [x] 实时通道 `/api/v1/ws`（coder/websocket）：房间内单调 `seq` 事件日志、200 条环形缓冲、断线按 `afterSeq` 增量补发或回退快照、`ackId` 应答、`clock.ping/pong` 时钟探测、在线状态、慢消费者踢出、30s Ping
+- [x] 聊天：文本消息通过 WebSocket 发送与广播、落库 PostgreSQL、历史分页接口、失败回滚提示
+- [x] 前端：房间广场 / 我的房间 / 创建房间弹窗 / 房间码加入 / 房间页（主舞台 + 成员在线状态 + 实时聊天 + 重连状态 + 私密房与公开房加入页）
+- [x] 单元测试：Go（auth、room、realtime hub）+ Vitest（i18n、room 事件 reducer）+ 双浏览器 Playwright 手动 E2E 验证
+
+**下一步（W3）**：同步引擎（时钟 offset、时间轴锚点、事件日志+快照）、活动协议、主舞台 + 后台音频通道。
 
 ## 技术栈
 
@@ -89,6 +96,8 @@ npm run dev:web
 | `npm run gen` | 重新生成 TS + Go 类型（Go 侧需要 `oapi-codegen`） |
 | `cd apps/server && go test ./...` | 后端单测 |
 | `cd apps/server && sqlc generate` | 改动 SQL 查询后重新生成数据访问层 |
+
+实时协议细节见 [`docs/PROTOCOL.md`](docs/PROTOCOL.md)。
 
 ## 目录结构
 
