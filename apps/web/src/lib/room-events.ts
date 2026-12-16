@@ -7,6 +7,8 @@ import {
 import {
   WS_EVENT_TYPES,
   type ChatNewPayload,
+  type ChatReactionPayload,
+  type ChatRecalledPayload,
   type MemberLeftPayload,
   type MemberPayload,
   type PresencePayload,
@@ -86,6 +88,18 @@ export function applyEvent(state: RoomLiveState, event: RealtimeEvent): RoomLive
     case WS_EVENT_TYPES.chatNew: {
       const { message } = event.payload as ChatNewPayload;
       next.messages = mergeMessages(state.messages, [message]);
+      break;
+    }
+    case WS_EVENT_TYPES.chatReaction: {
+      const { messageId, reactions } = event.payload as ChatReactionPayload;
+      next.messages = state.messages.map((m) =>
+        m.id === messageId ? { ...m, reactions: reactions ?? [] } : m,
+      );
+      break;
+    }
+    case WS_EVENT_TYPES.chatRecalled: {
+      const { messageId } = event.payload as ChatRecalledPayload;
+      next.messages = state.messages.filter((m) => m.id !== messageId);
       break;
     }
     case WS_EVENT_TYPES.presenceJoined: {

@@ -34,7 +34,9 @@
 
 | type | payload | 说明 |
 |---|---|---|
-| `chat.send` | `{ clientId, kind: "text", text }` | 发送文本消息（1–2000 字符）。服务端落库后广播 `chat.new`，并回 `ack` |
+| `chat.send` | `{ clientId, kind, text?, file? }` | 发送消息。`kind = "text"` 时 `text` 为 1–2000 字符；`kind ∈ image/file/voice` 时 `file = { id, name, size, mime, sha256, durationMs? }` 为附件元数据（文件字节只走 P2P，服务端只落库元数据）。落库后广播 `chat.new` 并回 `ack` |
+| `chat.react` | `{ messageId, emoji }` | 切换当前用户对消息的 emoji 回应（已有则移除、无则添加）。广播 `chat.reaction` 并回 `ack` |
+| `chat.recall` | `{ messageId }` | 撤回自己 2 分钟内的消息（服务端校验发送者与时间窗口）。广播 `chat.recalled` 并回 `ack` |
 | `clock.ping` | `{ t0 }` | 时钟同步探测，`t0` 为客户端发送时刻（Unix ms） |
 | `resume` | `{ afterSeq }` | 主动请求补发事件；缺口过大时返回 `error{code:"resume_unavailable"}` |
 | `activity.action` | `{ channel: "stage" \| "audio", action, data, clientId? }` | 活动控制/交互意图。服务端校验成员与控制者权限，应用状态机后广播 `activity.state`，并回 `ack` |
@@ -47,7 +49,9 @@
 |---|---|---|---|
 | `room.snapshot` | 否（payload 内 `seq`） | `{ seq, roomId, serverTime, onlineUserIds, room, members, stage, audio }` | 全量快照（`stage`/`audio` 为活动通道状态） |
 | `resume.events` | 否（payload 内 `seq`） | `{ events: [{seq,type,roomId,ts,payload}], seq }` | 增量补发 |
-| `chat.new` | 是 | `{ message }` | 新消息（含发送者本人） |
+| `chat.new` | 是 | `{ message }` | 新消息（含发送者本人；`message.reactions` 初始为 `[]`） |
+| `chat.reaction` | 是 | `{ messageId, reactions: [{ emoji, userIds }] }` | 该消息最新的完整回应集合 |
+| `chat.recalled` | 是 | `{ messageId }` | 消息已撤回（客户端从列表移除） |
 | `activity.state` | 是 | `{ channel, kind, state, updatedBy, updatedAt }` | 某个活动通道的完整新状态 |
 | `rtc.signal` | 否 | `{ fromUserId, signal }` | 点对点转发的 WebRTC 信令（仅目标用户的连接会收到） |
 | `presence.joined` | 是 | `{ userId }` | 用户首个连接上线 |
@@ -164,6 +168,30 @@
 ### ICE 配置 `GET /api/v1/rtc/ice`
 
 需登录。返回 `{ iceServers: [{ urls, username?, credential? }] }`：STUN 条目来自 `STUN_URLS`，TURN 条目来自 `TURN_URLS`（默认 `turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp`），`TURN_SECRET` 默认 `sharethefun-dev-secret`（与 `deploy/coturn/turnserver.conf` 一致，生产环境务必修改），凭据有效期 `TURN_TTL`（默认 1h）。开发环境 coturn 已包含在 `deploy/docker-compose.yml` 中。
+
+## 消息扩展：附件、回应与撤回（W6）
+
+### 消息类型与附件元数据
+
+- `kind`: `text` | `image` | `file` | `voice` | `system`。附件消息的 `content.file` 字段：
+  `{ id, name, size, mime, sha256, durationMs? }`。
+- 校验规则：`id` 为 8–64 位 `[A-Za-z0-9_-]`（客户端生成 UUID）；`name` 1–200 字符；`size` 1 B–512 MiB；`mime` 非空且不含换行，`image` 必须以 `image/` 开头、`voice` 必须以 `audio/` 开头；`sha256` 为 64 位小写十六进制；`durationMs` 0–10 分钟（语音）。
+- 撤回：`messages.deleted_at` 软删除；仅发送者本人且 `created_at` 在 2 分钟内；历史接口与 `chat.new` 均不返回已撤回消息；`chat.recall` 返回 `recall_expired` / `forbidden` 等错误码。
+- 表情回应：`message_reactions(message_id, user_id, emoji)`，主键 `(message_id, user_id, emoji)`，同用户同表情再次点击即取消；emoji 去空白后 1–16 个字符且不超过 64 字节。历史消息接口按消息聚合返回 `reactions: [{ emoji, userIds }]`。
+
+### P2P 文件传输（WebRTC DataChannel）
+
+文件字节**从不经过服务端**，仅在成员浏览器之间通过独立的 DataChannel 传输（与语音/屏幕共享的媒体连接分开，信令复用 `rtc.signal`，但所有消息带 `ns: "data"`，媒体侧消息带 `ns: "media"`，互不干扰）：
+
+1. **按需建连**：需要向某成员发送或拉取文件时才建立数据连接。为避免 offer 冲突，按用户 ID 字典序决定发起方：较小 ID 的一方创建 `RTCPeerConnection`（ICE 配置来自 `/api/v1/rtc/ice`，TURN 兜底中继）与有序 DataChannel `stf-data` 并发送 `offer`；较大 ID 的一方若需要连接则发送 `{type:"request"}` 请对方发起，并等待 `ondatachannel`。连接/应答超时 12 秒。不再需要时发送 `{type:"bye"}` 关闭。
+2. **通道帧格式**：文本帧为 JSON 控制消息；二进制帧为文件分片（64 KiB）。每个 peer 同一方向同一时刻只传输一个文件，控制消息与分片按序发送；发送端 `bufferedAmount > 4 MiB` 时等待 `bufferedamountlow`（阈值 1 MiB）实现背压。
+3. **拉取流程**（接收方驱动，天然支持断点续传）：
+   - 接收方：`{t:"request", transferId, fileId, offset}` — `offset` 为本地已缓存的分片字节数；
+   - 发送方校验本地仍持有该文件（`localFiles`，页面刷新或离开后丢失）：成功回 `{t:"start", transferId, fileId, name, size, mime, sha256, offset}` 随后从 `offset` 开始顺序发送分片，结束发 `{t:"end", transferId}`；找不到文件回 `{t:"deny", transferId}`（对方显示“发送者不在线或文件已失效”）。
+   - 接收方按 `total = meta.size` 累计字节，达到后拼接、计算 SHA-256 与元数据比对，通过才生成 Blob URL（图片内联预览、语音内联播放、文件提供下载链接），并回 `{t:"done", transferId}`；校验失败报 `file.error.hash`。
+   - 连接中断时接收方按 `fileId` 保留已收分片；用户再次点击下载/重试会携带当前 `offset` 续传。
+4. **离线语义**：发送者离线、刷新或关闭页面后文件不可再下载；聊天记录仅保留元数据用于展示。接收方请求 12 秒无响应超时报错。
+5. 本地发送文件在发送前计算 SHA-256 并注册到内存 `localFiles`，发送者自己的消息直接使用本地 Blob URL 预览。
 
 ## 时钟同步算法
 

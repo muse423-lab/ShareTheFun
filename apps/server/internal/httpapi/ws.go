@@ -263,6 +263,10 @@ func (s *Server) makeIntentHandler(r db.Room, user authedUser) intentHandler {
 		switch env.Type {
 		case realtime.TypeChatSend:
 			s.handleChatSend(ctx, client, env, r, user)
+		case realtime.TypeChatReact:
+			s.handleChatReact(ctx, client, env, r, user)
+		case realtime.TypeChatRecall:
+			s.handleChatRecall(ctx, client, env, r, user)
 		case realtime.TypeActivityAction:
 			s.handleActivityAction(ctx, client, env, r, user)
 		case realtime.TypeRTCSignal:
@@ -316,20 +320,41 @@ func (s *Server) handleChatSend(ctx context.Context, client *realtime.Client, en
 	if kind == "" {
 		kind = "text"
 	}
-	if kind != "text" {
+
+	var content map[string]any
+	switch {
+	case kind == "text":
+		if strings.TrimSpace(p.Text) == "" {
+			ackFail("empty_message", "消息不能为空")
+			return
+		}
+		if utf8.RuneCountInString(p.Text) > maxChatRunes {
+			ackFail("message_too_long", "消息太长了，最多 2000 个字符")
+			return
+		}
+		content = map[string]any{"text": p.Text}
+	case fileKinds[kind]:
+		if fe := validateFileMeta(kind, p.File); fe != nil {
+			ackFail(fe.Code, fe.Message)
+			return
+		}
+		file := map[string]any{
+			"id":     p.File.ID,
+			"name":   strings.TrimSpace(p.File.Name),
+			"size":   p.File.Size,
+			"mime":   strings.ToLower(strings.TrimSpace(p.File.Mime)),
+			"sha256": p.File.SHA256,
+		}
+		if p.File.DurationMs > 0 {
+			file["durationMs"] = p.File.DurationMs
+		}
+		content = map[string]any{"file": file}
+	default:
 		ackFail("unsupported_kind", "暂不支持这种消息类型")
 		return
 	}
-	if strings.TrimSpace(p.Text) == "" {
-		ackFail("empty_message", "消息不能为空")
-		return
-	}
-	if utf8.RuneCountInString(p.Text) > maxChatRunes {
-		ackFail("message_too_long", "消息太长了，最多 2000 个字符")
-		return
-	}
 
-	content, err := json.Marshal(map[string]string{"text": p.Text})
+	contentBytes, err := json.Marshal(content)
 	if err != nil {
 		ackFail("internal_error", "发送失败，请重试")
 		return
@@ -338,8 +363,8 @@ func (s *Server) handleChatSend(ctx context.Context, client *realtime.Client, en
 	msg, err := s.queries.CreateMessage(ctx, db.CreateMessageParams{
 		RoomID:  r.ID,
 		UserID:  &uid,
-		Kind:    "text",
-		Content: content,
+		Kind:    kind,
+		Content: contentBytes,
 	})
 	if err != nil {
 		s.log.Error("create message", "error", err)
@@ -350,7 +375,7 @@ func (s *Server) handleChatSend(ctx context.Context, client *realtime.Client, en
 
 	username := user.Username
 	displayName := user.DisplayName
-	apiMsg := toAPIMessage(msg, &username, &displayName, user.AvatarURL)
+	apiMsg := toAPIMessage(msg, &username, &displayName, user.AvatarURL, []api.MessageReaction{})
 
 	if _, err := s.hub.Publish(r.ID, realtime.TypeChatNew, wsChatNewPayload{Message: apiMsg}); err != nil {
 		s.log.Error("publish chat.new", "error", err)

@@ -252,6 +252,26 @@ export const zhCN = {
   "voice.error.permission": "没有麦克风权限，请在浏览器地址栏允许后重试",
   "voice.error.notfound": "没有找到麦克风设备",
   "voice.error.generic": "无法加入语音，请稍后重试",
+
+  "chat.attachImage": "发送图片",
+  "chat.attachFile": "发送文件",
+  "chat.recordVoice": "录制语音消息",
+  "chat.recording": "正在录音",
+  "chat.recording.stop": "完成",
+  "chat.react": "表情回应",
+  "chat.recall": "撤回",
+  "file.download": "下载文件",
+  "file.loadImage": "加载图片",
+  "file.loadVoice": "加载语音",
+  "file.retry": "重试",
+  "file.voiceMessage": "语音消息",
+  "file.clickDownload": "点击下载",
+  "file.error.connect": "无法建立文件连接（对方可能已离线）",
+  "file.error.unavailable": "发送者不在线或文件已失效",
+  "file.error.interrupted": "传输中断，点击重试可断点续传",
+  "file.error.hash": "文件校验失败，可能传输损坏",
+  "file.error.generic": "传输失败",
+  "file.error.localLost": "本机文件缓存已清除，无法再次发送",
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

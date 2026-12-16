@@ -9,6 +9,8 @@ const ProtocolVersion = 1
 // Client → server intent types.
 const (
 	TypeChatSend       = "chat.send"
+	TypeChatReact      = "chat.react"
+	TypeChatRecall     = "chat.recall"
 	TypeClockPing      = "clock.ping"
 	TypeResume         = "resume"
 	TypeActivityAction = "activity.action"
@@ -26,6 +28,8 @@ const (
 	TypeRoomUpdated      = "room.updated"
 	TypeRoomDeleted      = "room.deleted"
 	TypeChatNew          = "chat.new"
+	TypeChatReaction     = "chat.reaction"
+	TypeChatRecalled     = "chat.recalled"
 	TypeActivityState    = "activity.state"
 	TypeRTCSignalEvent   = "rtc.signal"
 	TypeAck              = "ack"
@@ -74,10 +78,31 @@ type ErrorPayload struct {
 	Message string `json:"message"`
 }
 
+// FileMeta is the client-supplied metadata of a P2P-transferred attachment.
+// The bytes never touch the server; only this metadata is stored in the message.
+type FileMeta struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Size       int64  `json:"size"`
+	Mime       string `json:"mime"`
+	SHA256     string `json:"sha256"`
+	DurationMs int64  `json:"durationMs,omitempty"`
+}
+
 type ChatSendPayload struct {
-	ClientID string `json:"clientId"`
-	Kind     string `json:"kind"`
-	Text     string `json:"text"`
+	ClientID string    `json:"clientId"`
+	Kind     string    `json:"kind"`
+	Text     string    `json:"text"`
+	File     *FileMeta `json:"file,omitempty"`
+}
+
+type ChatReactPayload struct {
+	MessageID int64  `json:"messageId"`
+	Emoji     string `json:"emoji"`
+}
+
+type ChatRecallPayload struct {
+	MessageID int64 `json:"messageId"`
 }
 
 type ResumePayload struct {

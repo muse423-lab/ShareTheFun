@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FileMeshProvider } from "@/hooks/useFileMesh";
 import { MediaMeshProvider, useMediaMesh } from "@/hooks/useMediaMesh";
 import { useRoomRealtime } from "@/hooks/useRoomRealtime";
 import { t } from "@/i18n";
@@ -47,7 +48,9 @@ export default function RoomPage() {
     isMember,
     messagesLoading,
     refetchDetail,
-    sendChat,
+    sendChatMessage,
+    sendReaction,
+    sendRecall,
     sendAction,
     getServerNow,
     clockOffset,
@@ -212,6 +215,7 @@ export default function RoomPage() {
       sendSignal={sendSignal}
       subscribe={subscribe}
     >
+      <FileMeshProvider myUserId={user.id} sendSignal={sendSignal} subscribe={subscribe}>
       <MemberRoomView
         code={code}
         room={room}
@@ -225,7 +229,9 @@ export default function RoomPage() {
         messages={state.messages}
         status={status}
         messagesLoading={messagesLoading}
-        sendChat={sendChat}
+        sendChatMessage={sendChatMessage}
+        sendReaction={sendReaction}
+        sendRecall={sendRecall}
         sendAction={sendAction}
         serverNow={getServerNow}
         clockOffset={clockOffset}
@@ -236,6 +242,7 @@ export default function RoomPage() {
         leaving={leaveMutation.isPending}
         onBack={() => navigate("/")}
       />
+      </FileMeshProvider>
     </MediaMeshProvider>
   );
 }
@@ -253,7 +260,9 @@ interface MemberRoomViewProps {
   messages: RoomState["messages"];
   status: ReturnType<typeof useRoomRealtime>["status"];
   messagesLoading: boolean;
-  sendChat: ReturnType<typeof useRoomRealtime>["sendChat"];
+  sendChatMessage: ReturnType<typeof useRoomRealtime>["sendChatMessage"];
+  sendReaction: ReturnType<typeof useRoomRealtime>["sendReaction"];
+  sendRecall: ReturnType<typeof useRoomRealtime>["sendRecall"];
   sendAction: ReturnType<typeof useRoomRealtime>["sendAction"];
   serverNow: () => number;
   clockOffset: number;
@@ -280,7 +289,9 @@ function MemberRoomView({
   messages,
   status,
   messagesLoading,
-  sendChat,
+  sendChatMessage,
+  sendReaction,
+  sendRecall,
   sendAction,
   serverNow,
   clockOffset,
@@ -396,7 +407,9 @@ function MemberRoomView({
             currentUserId={user.id}
             status={status}
             loading={messagesLoading}
-            onSend={sendChat}
+            onSend={sendChatMessage}
+            onReact={sendReaction}
+            onRecall={sendRecall}
           />
         </aside>
       </main>

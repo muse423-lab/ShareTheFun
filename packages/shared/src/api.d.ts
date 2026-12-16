@@ -379,6 +379,10 @@ export interface components {
         };
         /** @enum {string} */
         MessageKind: "text" | "image" | "file" | "voice" | "system";
+        MessageReaction: {
+            emoji: string;
+            userIds: string[];
+        };
         Message: {
             /** Format: int64 */
             id: number;
@@ -393,6 +397,7 @@ export interface components {
             };
             /** Format: date-time */
             createdAt: string;
+            reactions: components["schemas"]["MessageReaction"][];
         };
         MessageListResponse: {
             items: components["schemas"]["Message"][];

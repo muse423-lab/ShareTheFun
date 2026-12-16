@@ -62,10 +62,10 @@ interface MediaMeshProviderProps {
 }
 
 type SignalMessage =
-  | { type: "offer"; sdp: RTCSessionDescriptionInit }
-  | { type: "answer"; sdp: RTCSessionDescriptionInit }
-  | { type: "candidate"; candidate: RTCIceCandidateInit }
-  | { type: "bye" };
+  | { ns?: "media"; type: "offer"; sdp: RTCSessionDescriptionInit }
+  | { ns?: "media"; type: "answer"; sdp: RTCSessionDescriptionInit }
+  | { ns?: "media"; type: "candidate"; candidate: RTCIceCandidateInit }
+  | { ns?: "media"; type: "bye" };
 
 const VAD_INTERVAL_MS = 250;
 const VAD_THRESHOLD = 0.03;
@@ -225,7 +225,7 @@ export function MediaMeshProvider({
   const closePeer = useCallback((peerId: string, notify: boolean) => {
     if (notify) {
       try {
-        sendSignalRef.current(peerId, { type: "bye" } satisfies SignalMessage);
+        sendSignalRef.current(peerId, { ns: "media", type: "bye" } satisfies SignalMessage);
       } catch {
         // ignore
       }
@@ -305,6 +305,7 @@ export function MediaMeshProvider({
       pc.onicecandidate = (event) => {
         if (event.candidate) {
           sendSignalRef.current(peerId, {
+            ns: "media",
             type: "candidate",
             candidate: event.candidate.toJSON(),
           } satisfies SignalMessage);
@@ -347,6 +348,7 @@ export function MediaMeshProvider({
           continue;
         }
         sendSignalRef.current(peerId, {
+          ns: "media",
           type: "offer",
           sdp: { type: local.type, sdp: local.sdp },
         } satisfies SignalMessage);
@@ -375,6 +377,7 @@ export function MediaMeshProvider({
           const local = pc.localDescription;
           if (local) {
             sendSignalRef.current(fromUserId, {
+              ns: "media",
               type: "answer",
               sdp: { type: local.type, sdp: local.sdp },
             } satisfies SignalMessage);
@@ -420,6 +423,8 @@ export function MediaMeshProvider({
       if (env.type !== WS_EVENT_TYPES.rtcSignal || !env.payload) return;
       const payload = env.payload as Partial<RTCSignalRelay>;
       if (!payload.fromUserId || payload.fromUserId === myIdRef.current) return;
+      const ns = (payload.signal as { ns?: string } | null)?.ns;
+      if (ns && ns !== "media") return;
       void handleSignal(payload.fromUserId, payload.signal);
     });
   }, [handleSignal, subscribe]);

@@ -1,4 +1,4 @@
-import type { Message, Room, RoomMember } from "@/lib/api";
+import type { Message, MessageReaction, Room, RoomMember } from "@/lib/api";
 import type { ChannelEnvelope } from "@/lib/activity-types";
 
 /** Wire envelope shared with apps/server/internal/realtime. */
@@ -84,10 +84,44 @@ export interface ClockPongPayload {
 
 // ---- Client → server payloads ----
 
+export interface FileMeta {
+  id: string;
+  name: string;
+  size: number;
+  mime: string;
+  sha256: string;
+  durationMs?: number;
+}
+
+export interface OutgoingChatMessage {
+  kind: "text" | "image" | "file" | "voice";
+  text?: string;
+  file?: FileMeta;
+}
+
 export interface ChatSendPayload {
   clientId: string;
-  kind: "text";
-  text: string;
+  kind: "text" | "image" | "file" | "voice";
+  text?: string;
+  file?: FileMeta;
+}
+
+export interface ChatReactPayload {
+  messageId: number;
+  emoji: string;
+}
+
+export interface ChatRecallPayload {
+  messageId: number;
+}
+
+export interface ChatReactionPayload {
+  messageId: number;
+  reactions: MessageReaction[];
+}
+
+export interface ChatRecalledPayload {
+  messageId: number;
 }
 
 export interface ClockPingPayload {
@@ -108,6 +142,8 @@ export const WS_EVENT_TYPES = {
   roomUpdated: "room.updated",
   roomDeleted: "room.deleted",
   chatNew: "chat.new",
+  chatReaction: "chat.reaction",
+  chatRecalled: "chat.recalled",
   activityState: "activity.state",
   rtcSignal: "rtc.signal",
   ack: "ack",
@@ -117,6 +153,8 @@ export const WS_EVENT_TYPES = {
 
 export const WS_INTENT_TYPES = {
   chatSend: "chat.send",
+  chatReact: "chat.react",
+  chatRecall: "chat.recall",
   clockPing: "clock.ping",
   resume: "resume",
   activityAction: "activity.action",

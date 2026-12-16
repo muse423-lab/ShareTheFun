@@ -10,6 +10,7 @@ import {
   type AckPayload,
   type ActivityActionPayload,
   type ClockPongPayload,
+  type OutgoingChatMessage,
   type RealtimeEvent,
   type ResumeEventsPayload,
   type SnapshotPayload,
@@ -184,7 +185,7 @@ export function useRoomRealtime(code: string) {
 
   const getServerNow = useCallback(() => Date.now() + clockRef.current.offset, []);
 
-  const sendChat = useCallback(async (text: string): Promise<SendChatResult> => {
+  const sendChatMessage = useCallback(async (input: OutgoingChatMessage): Promise<ActionResult> => {
     const client = clientRef.current;
     if (!client || client.status !== "open") {
       return { ok: false, error: "连接中，请稍候再试" };
@@ -192,8 +193,9 @@ export function useRoomRealtime(code: string) {
     try {
       const env = await client.sendWithAck(WS_INTENT_TYPES.chatSend, {
         clientId: crypto.randomUUID(),
-        kind: "text",
-        text,
+        kind: input.kind,
+        ...(input.text !== undefined ? { text: input.text } : {}),
+        ...(input.file ? { file: input.file } : {}),
       });
       const ack = env.payload as AckPayload | undefined;
       if (ack?.ok) return { ok: true };
@@ -204,6 +206,36 @@ export function useRoomRealtime(code: string) {
         ok: false,
         error: reason === "timeout" ? "发送超时，请重试" : "连接已断开，请稍候再试",
       };
+    }
+  }, []);
+
+  const sendReaction = useCallback(async (messageId: number, emoji: string): Promise<ActionResult> => {
+    const client = clientRef.current;
+    if (!client || client.status !== "open") {
+      return { ok: false, error: "连接中，请稍候再试" };
+    }
+    try {
+      const env = await client.sendWithAck(WS_INTENT_TYPES.chatReact, { messageId, emoji });
+      const ack = env.payload as AckPayload | undefined;
+      if (ack?.ok) return { ok: true };
+      return { ok: false, error: ack?.message ?? "操作失败，请重试" };
+    } catch {
+      return { ok: false, error: "连接已断开，请稍候再试" };
+    }
+  }, []);
+
+  const sendRecall = useCallback(async (messageId: number): Promise<ActionResult> => {
+    const client = clientRef.current;
+    if (!client || client.status !== "open") {
+      return { ok: false, error: "连接中，请稍候再试" };
+    }
+    try {
+      const env = await client.sendWithAck(WS_INTENT_TYPES.chatRecall, { messageId });
+      const ack = env.payload as AckPayload | undefined;
+      if (ack?.ok) return { ok: true };
+      return { ok: false, error: ack?.message ?? "操作失败，请重试" };
+    } catch {
+      return { ok: false, error: "连接已断开，请稍候再试" };
     }
   }, []);
 
@@ -260,7 +292,9 @@ export function useRoomRealtime(code: string) {
     isMember,
     messagesLoading: messagesQuery.isPending,
     refetchDetail: detailQuery.refetch,
-    sendChat,
+    sendChatMessage,
+    sendReaction,
+    sendRecall,
     sendAction,
     getServerNow,
     clockOffset,

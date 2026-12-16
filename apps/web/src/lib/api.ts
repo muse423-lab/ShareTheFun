@@ -16,6 +16,7 @@ export type CreateRoomRequest = components["schemas"]["CreateRoomRequest"];
 export type UpdateRoomRequest = components["schemas"]["UpdateRoomRequest"];
 export type Message = components["schemas"]["Message"];
 export type MessageKind = components["schemas"]["MessageKind"];
+export type MessageReaction = components["schemas"]["MessageReaction"];
 export type MessageListResponse = components["schemas"]["MessageListResponse"];
 export type RelayFile = components["schemas"]["RelayFile"];
 export type IceConfigResponse = components["schemas"]["IceConfigResponse"];

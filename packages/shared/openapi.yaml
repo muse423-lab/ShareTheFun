@@ -691,9 +691,19 @@ components:
     MessageKind:
       type: string
       enum: [text, image, file, voice, system]
+    MessageReaction:
+      type: object
+      required: [emoji, userIds]
+      properties:
+        emoji:
+          type: string
+        userIds:
+          type: array
+          items:
+            type: string
     Message:
       type: object
-      required: [id, roomId, kind, content, createdAt]
+      required: [id, roomId, kind, content, createdAt, reactions]
       properties:
         id:
           type: integer
@@ -720,6 +730,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        reactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageReaction"
     MessageListResponse:
       type: object
       required: [items]

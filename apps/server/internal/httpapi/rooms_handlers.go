@@ -694,18 +694,59 @@ func (s *Server) handleListMessages(c *gin.Context) {
 		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
 		return
 	}
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	reactions := map[int64][]api.MessageReaction{}
+	if len(ids) > 0 {
+		rRows, err := s.queries.ListReactionsForMessages(c.Request.Context(), ids)
+		if err != nil {
+			s.log.Error("list message reactions", "error", err)
+			abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
+			return
+		}
+		reactions = groupReactions(rRows)
+	}
 	items := make([]api.Message, 0, len(rows))
 	for i := len(rows) - 1; i >= 0; i-- {
 		row := rows[i]
 		items = append(items, toAPIMessage(db.Message{
 			ID: row.ID, RoomID: row.RoomID, UserID: row.UserID, Kind: row.Kind,
 			Content: row.Content, CreatedAt: row.CreatedAt,
-		}, row.Username, row.DisplayName, row.AvatarUrl))
+		}, row.Username, row.DisplayName, row.AvatarUrl, reactions[row.ID]))
 	}
 	c.JSON(http.StatusOK, api.MessageListResponse{Items: items})
 }
 
-func toAPIMessage(m db.Message, username, displayName, avatarURL *string) api.Message {
+// groupReactions folds reaction rows into per-message grouped emoji counts,
+// preserving first-seen order.
+func groupReactions(rows []db.ListReactionsForMessagesRow) map[int64][]api.MessageReaction {
+	out := map[int64][]api.MessageReaction{}
+	index := map[int64]map[string]int{}
+	for _, r := range rows {
+		if _, ok := out[r.MessageID]; !ok {
+			out[r.MessageID] = []api.MessageReaction{}
+			index[r.MessageID] = map[string]int{}
+		}
+		pos, ok := index[r.MessageID][r.Emoji]
+		if !ok {
+			pos = len(out[r.MessageID])
+			index[r.MessageID][r.Emoji] = pos
+			out[r.MessageID] = append(out[r.MessageID], api.MessageReaction{
+				Emoji:   r.Emoji,
+				UserIds: []string{},
+			})
+		}
+		out[r.MessageID][pos].UserIds = append(out[r.MessageID][pos].UserIds, r.UserID.String())
+	}
+	return out
+}
+
+func toAPIMessage(m db.Message, username, displayName, avatarURL *string, reactions []api.MessageReaction) api.Message {
+	if reactions == nil {
+		reactions = []api.MessageReaction{}
+	}
 	content := map[string]any{}
 	if len(m.Content) > 0 {
 		_ = json.Unmarshal(m.Content, &content)
@@ -725,5 +766,6 @@ func toAPIMessage(m db.Message, username, displayName, avatarURL *string) api.Me
 		Kind:        api.MessageKind(m.Kind),
 		Content:     content,
 		CreatedAt:   m.CreatedAt.UTC(),
+		Reactions:   reactions,
 	}
 }

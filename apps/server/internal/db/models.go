@@ -33,6 +33,13 @@ type Message struct {
 	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
 }
 
+type MessageReaction struct {
+	MessageID int64     `json:"message_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Emoji     string    `json:"emoji"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Room struct {
 	ID           uuid.UUID `json:"id"`
 	Code         string    `json:"code"`

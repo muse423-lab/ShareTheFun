@@ -13,6 +13,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addMessageReaction = `-- name: AddMessageReaction :exec
+INSERT INTO message_reactions (message_id, user_id, emoji)
+VALUES ($1, $2, $3)
+ON CONFLICT (message_id, user_id, emoji) DO NOTHING
+`
+
+type AddMessageReactionParams struct {
+	MessageID int64     `json:"message_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Emoji     string    `json:"emoji"`
+}
+
+func (q *Queries) AddMessageReaction(ctx context.Context, arg AddMessageReactionParams) error {
+	_, err := q.db.Exec(ctx, addMessageReaction, arg.MessageID, arg.UserID, arg.Emoji)
+	return err
+}
+
 const createMessage = `-- name: CreateMessage :one
 INSERT INTO messages (room_id, user_id, kind, content)
 VALUES (
@@ -45,6 +62,56 @@ func (q *Queries) CreateMessage(ctx context.Context, arg CreateMessageParams) (M
 		&i.UserID,
 		&i.Kind,
 		&i.Content,
+		&i.CreatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const deleteMessageReaction = `-- name: DeleteMessageReaction :execrows
+DELETE FROM message_reactions
+WHERE message_id = $1
+  AND user_id = $2
+  AND emoji = $3
+`
+
+type DeleteMessageReactionParams struct {
+	MessageID int64     `json:"message_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Emoji     string    `json:"emoji"`
+}
+
+func (q *Queries) DeleteMessageReaction(ctx context.Context, arg DeleteMessageReactionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMessageReaction, arg.MessageID, arg.UserID, arg.Emoji)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getMessageBasic = `-- name: GetMessageBasic :one
+SELECT id, room_id, user_id, kind, created_at, deleted_at
+FROM messages
+WHERE id = $1
+`
+
+type GetMessageBasicRow struct {
+	ID        int64              `json:"id"`
+	RoomID    uuid.UUID          `json:"room_id"`
+	UserID    *uuid.UUID         `json:"user_id"`
+	Kind      string             `json:"kind"`
+	CreatedAt time.Time          `json:"created_at"`
+	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
+}
+
+func (q *Queries) GetMessageBasic(ctx context.Context, id int64) (GetMessageBasicRow, error) {
+	row := q.db.QueryRow(ctx, getMessageBasic, id)
+	var i GetMessageBasicRow
+	err := row.Scan(
+		&i.ID,
+		&i.RoomID,
+		&i.UserID,
+		&i.Kind,
 		&i.CreatedAt,
 		&i.DeletedAt,
 	)
@@ -171,4 +238,61 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 		return nil, err
 	}
 	return items, nil
+}
+
+const listReactionsForMessages = `-- name: ListReactionsForMessages :many
+SELECT message_id, emoji, user_id
+FROM message_reactions
+WHERE message_id = ANY($1::bigint[])
+ORDER BY created_at ASC, emoji ASC
+`
+
+type ListReactionsForMessagesRow struct {
+	MessageID int64     `json:"message_id"`
+	Emoji     string    `json:"emoji"`
+	UserID    uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) ListReactionsForMessages(ctx context.Context, messageIds []int64) ([]ListReactionsForMessagesRow, error) {
+	rows, err := q.db.Query(ctx, listReactionsForMessages, messageIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReactionsForMessagesRow{}
+	for rows.Next() {
+		var i ListReactionsForMessagesRow
+		if err := rows.Scan(&i.MessageID, &i.Emoji, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recallMessage = `-- name: RecallMessage :execrows
+UPDATE messages
+SET deleted_at = now()
+WHERE id = $1
+  AND room_id = $2
+  AND user_id = $3
+  AND deleted_at IS NULL
+  AND created_at > now() - interval '2 minutes'
+`
+
+type RecallMessageParams struct {
+	ID     int64      `json:"id"`
+	RoomID uuid.UUID  `json:"room_id"`
+	UserID *uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) RecallMessage(ctx context.Context, arg RecallMessageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recallMessage, arg.ID, arg.RoomID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

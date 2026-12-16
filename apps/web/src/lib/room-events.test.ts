@@ -50,6 +50,7 @@ function message(id: number, text: string, userId = "u1"): Message {
     kind: "text",
     content: { text },
     createdAt: "2026-01-01T00:00:00Z",
+    reactions: [],
   };
 }
 
@@ -207,6 +208,34 @@ describe("roomLiveReducer", () => {
     });
     expect(state.stage.kind).toBe("watch");
     expect((state.audio.state as { queue: unknown[] }).queue).toHaveLength(1);
+  });
+
+  it("updates reactions and removes recalled messages", () => {
+    let state = baseState();
+    state = roomLiveReducer(state, {
+      type: "event",
+      event: event(1, "chat.new", { message: message(1, "hello") }),
+    });
+    state = roomLiveReducer(state, {
+      type: "event",
+      event: event(2, "chat.reaction", {
+        messageId: 1,
+        reactions: [{ emoji: "👍", userIds: ["u1", "u2"] }],
+      }),
+    });
+    expect(state.messages[0].reactions).toEqual([{ emoji: "👍", userIds: ["u1", "u2"] }]);
+    // Toggling off sends an empty reaction list.
+    state = roomLiveReducer(state, {
+      type: "event",
+      event: event(3, "chat.reaction", { messageId: 1, reactions: [] }),
+    });
+    expect(state.messages[0].reactions).toEqual([]);
+    // Recall removes the message.
+    state = roomLiveReducer(state, {
+      type: "event",
+      event: event(4, "chat.recalled", { messageId: 1 }),
+    });
+    expect(state.messages).toHaveLength(0);
   });
 
   it("merges fetched history without duplicating live messages", () => {

@@ -136,15 +136,16 @@ type LoginRequest struct {
 
 // Message defines model for Message.
 type Message struct {
-	AvatarUrl   *string        `json:"avatarUrl"`
-	Content     map[string]any `json:"content"`
-	CreatedAt   time.Time      `json:"createdAt"`
-	DisplayName *string        `json:"displayName"`
-	Id          int64          `json:"id"`
-	Kind        MessageKind    `json:"kind"`
-	RoomId      string         `json:"roomId"`
-	UserId      *string        `json:"userId"`
-	Username    *string        `json:"username"`
+	AvatarUrl   *string           `json:"avatarUrl"`
+	Content     map[string]any    `json:"content"`
+	CreatedAt   time.Time         `json:"createdAt"`
+	DisplayName *string           `json:"displayName"`
+	Id          int64             `json:"id"`
+	Kind        MessageKind       `json:"kind"`
+	Reactions   []MessageReaction `json:"reactions"`
+	RoomId      string            `json:"roomId"`
+	UserId      *string           `json:"userId"`
+	Username    *string           `json:"username"`
 }
 
 // MessageKind defines model for MessageKind.
@@ -153,6 +154,12 @@ type MessageKind string
 // MessageListResponse defines model for MessageListResponse.
 type MessageListResponse struct {
 	Items []Message `json:"items"`
+}
+
+// MessageReaction defines model for MessageReaction.
+type MessageReaction struct {
+	Emoji   string   `json:"emoji"`
+	UserIds []string `json:"userIds"`
 }
 
 // RegisterRequest defines model for RegisterRequest.

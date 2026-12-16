@@ -7,7 +7,7 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)
 ![React](https://img.shields.io/badge/React-19-61dafb.svg)
-![Status](https://img.shields.io/badge/status-W5%20voice%20%2B%20screen-ff7a59.svg)
+![Status](https://img.shields.io/badge/status-W6%20p2p%20chat-ff7a59.svg)
 
 ## 与 ShareRoom 的差异
 
@@ -68,7 +68,15 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 - [x] ICE 配置 `GET /api/v1/rtc/ice`：STUN/TURN 列表 + coturn REST API 短期 HMAC-SHA1 凭据；`deploy/docker-compose.yml` 加入 coturn 服务与 `deploy/coturn/turnserver.conf`
 - [x] 测试：Go（screen 单演示者/掉线清理、turn 凭据、hub 点对点转发）、Playwright 双浏览器 E2E（假麦克风加入静音、双端远端音轨建立、静音/闭麦联动、共享屏幕远端收到 640×360 视频、非控制者无操作权限、停止共享回到空闲舞台、演示者离线自动清场、远端音频清理）
 
-**下一步（W6）**：P2P 文件传输、图片、语音消息、表情回应、撤回。
+**W6 已完成**
+
+- [x] P2P 文件传输：独立的 `stf-data` DataChannel 文件网格（`ns:"data"` 信令与媒体网格隔离）、按用户 ID 决定发起方避免 glare、64 KiB 分片、背压控制、SHA-256 校验、内存分片断点续传、发送者离线/超时错误与重试；文件字节不落服务端
+- [x] 聊天扩展：图片消息（内联预览）、任意文件（下载卡片）、语音消息（`MediaRecorder` 录制 → P2P 内联 `<audio>` 播放）、附件元数据校验（类型/大小/哈希/时长）与落库（`kind ∈ image/file/voice`）
+- [x] 表情回应：`message_reactions` 表 + `chat.react` 切换 + `chat.reaction` 广播 + 历史聚合，消息下表情胶囊（自己回应高亮、可点击切换）
+- [x] 撤回：`chat.recall`（本人 2 分钟内，软删除 `deleted_at`）+ `chat.recalled` 广播 + 历史过滤；前端仅对自己 2 分钟内的消息显示撤回按钮
+- [x] 测试：Go（文件元数据/表情校验、reaction 聚合）、Vitest（reaction/recall reducer）、Playwright 双浏览器 E2E（表情增加/取消、307 KB 多分片文件传输 SHA-256 完全一致、图片远端预览 1440×1000、语音录制与远端内联播放、撤回双端消失）
+
+**下一步（W7）**：五子棋、你画我猜两个插件、广场完善。
 
 ## 技术栈
 
