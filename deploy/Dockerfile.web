@@ -1,0 +1,17 @@
+# syntax=docker/dockerfile:1
+# Builds the React SPA and serves it through Caddy, which also reverse-proxies
+# /api (including WebSocket upgrades) to the Go server. Context: repo root.
+FROM node:24-alpine AS build
+WORKDIR /src
+COPY package.json package-lock.json ./
+COPY apps/web/package.json apps/web/package.json
+COPY packages/shared/package.json packages/shared/package.json
+RUN npm ci
+COPY packages/shared packages/shared
+COPY apps/web apps/web
+RUN npm run build -w apps/web
+
+FROM caddy:2-alpine
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /src/apps/web/dist /srv
+EXPOSE 80 443

@@ -1,0 +1,241 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  FIXTURES,
+  createPublicRoom,
+  joinRoom,
+  newUserWithContext,
+  parseClockSeconds,
+  sendText,
+  uniqueName,
+} from "./helpers";
+
+const CHAT_INPUT = 'input[placeholder="说点什么吧…"]';
+
+test("account, room, chat, reactions, recall, P2P file and plaza search", async ({
+  browser,
+}) => {
+  const alice = await newUserWithContext(browser, "alice");
+  const bob = await newUserWithContext(browser, "bob");
+
+  const tag = `t${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 4)}`;
+  const roomName = uniqueName("Room");
+  const code = await createPublicRoom(alice.page, roomName, tag);
+  await joinRoom(bob.page, code);
+
+  // ---- Text chat + reaction ----
+  await sendText(alice.page, "hello smoke room");
+  await expect(bob.page.getByText("hello smoke room")).toBeVisible();
+
+  const bobRow = bob.page.locator("[data-stf-message-id]").last();
+  const msgId = await bobRow.getAttribute("data-stf-message-id");
+  await bobRow.getByRole("button", { name: "表情回应" }).click();
+  await bobRow.getByRole("button", { name: "👍", exact: true }).click();
+  const aliceRow = alice.page.locator(`[data-stf-message-id="${msgId}"]`);
+  await expect(aliceRow.getByRole("button", { name: /👍/ })).toBeVisible();
+
+  // ---- P2P file transfer: small text file ----
+  await bob.page.locator("[data-stf-file-input]").setInputFiles(resolve(FIXTURES, "hello.txt"));
+  await expect(alice.page.getByText("hello.txt")).toBeVisible();
+  const helloRow = alice.page.locator("[data-stf-message-id]").last();
+  await helloRow.locator("[data-stf-download]").click();
+  const helloLink = alice.page.locator('a[download="hello.txt"]');
+  await expect(helloLink).toBeVisible({ timeout: 20_000 });
+  const helloContent = await alice.page.evaluate(async () => {
+    const a = document.querySelector('a[download="hello.txt"]') as HTMLAnchorElement | null;
+    return a ? await (await fetch(a.href)).text() : "";
+  });
+  expect(helloContent).toBe("ShareTheFun smoke fixture ✓\n");
+
+  // ---- P2P file transfer: multi-chunk binary, SHA-256 verified ----
+  const expectedSha = createHash("sha256")
+    .update(readFileSync(resolve(FIXTURES, "payload.bin")))
+    .digest("hex");
+  await bob.page.locator("[data-stf-file-input]").setInputFiles(resolve(FIXTURES, "payload.bin"));
+  await expect(alice.page.getByText("payload.bin")).toBeVisible();
+  await alice.page.locator("[data-stf-message-id]").last().locator("[data-stf-download]").click();
+  const payloadLink = alice.page.locator('a[download="payload.bin"]');
+  await expect(payloadLink).toBeVisible({ timeout: 25_000 });
+  const receivedSha = await alice.page.evaluate(async () => {
+    const a = document.querySelector('a[download="payload.bin"]') as HTMLAnchorElement | null;
+    if (!a) return "";
+    const buf = await (await fetch(a.href)).arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", buf);
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  });
+  expect(receivedSha).toBe(expectedSha);
+
+  // ---- Recall within 2 minutes ----
+  await sendText(alice.page, "message to recall");
+  await expect(bob.page.getByText("message to recall")).toBeVisible();
+  await alice.page
+    .locator("[data-stf-message-id]")
+    .last()
+    .getByRole("button", { name: "撤回" })
+    .click();
+  await expect(bob.page.getByText("message to recall")).toHaveCount(0);
+  await expect(alice.page.getByText("message to recall")).toHaveCount(0);
+
+  // ---- Plaza search by unique tag, then empty state ----
+  await alice.page.goto("/");
+  const search = alice.page.locator('input[aria-label="搜索房间名称、简介或标签…"]');
+  await search.fill(tag);
+  await expect(alice.page.getByText(roomName)).toBeVisible();
+  await search.fill("zzz-nothing-here-xyz");
+  await expect(alice.page.getByText(/没有找到和/)).toBeVisible();
+
+  await alice.context.close();
+  await bob.context.close();
+});
+
+test("synced watch timeline and gomoku game", async ({ browser }) => {
+  const alice = await newUserWithContext(browser, "alice");
+  const bob = await newUserWithContext(browser, "bob");
+  const code = await createPublicRoom(alice.page, uniqueName("Watch"));
+  await joinRoom(bob.page, code);
+
+  // ---- Watch: shared timeline driven by the sync engine ----
+  await alice.page.getByRole("button", { name: "开始一起看" }).click();
+  await alice.page.fill("#watch-url", "https://example.com/smoke.mp4");
+  await alice.page.fill("#watch-title", "Smoke Movie");
+  await alice.page.fill("#watch-duration", "120");
+  await alice.page.getByRole("button", { name: "开始播放" }).click();
+
+  await expect(bob.page.getByText("Smoke Movie").first()).toBeVisible();
+  await expect(alice.page.getByText("播放中").first()).toBeVisible();
+  await expect(bob.page.getByText("播放中").first()).toBeVisible();
+
+  // Wait past the 3s ready-gate fallback so the timeline starts moving.
+  const readClock = async (page: Page) =>
+    parseClockSeconds(
+      await page
+        .locator("span.font-mono")
+        .filter({ hasText: "/ 02:00" })
+        .last()
+        .innerText(),
+    );
+  await expect
+    .poll(async () => await readClock(alice.page), { timeout: 10_000 })
+    .toBeGreaterThan(1);
+  const a1 = await readClock(alice.page);
+  const b1 = await readClock(bob.page);
+  expect(Math.abs(a1 - b1)).toBeLessThanOrEqual(2);
+
+  // Pause freezes both, seek +10s applies to everyone.
+  await alice.page.getByRole("button", { name: "暂停" }).click();
+  await expect(bob.page.getByText("已暂停").first()).toBeVisible();
+  const pausedAt = await readClock(bob.page);
+  await alice.page.getByRole("button", { name: "前进 10 秒" }).click();
+  await expect
+    .poll(async () => await readClock(bob.page), { timeout: 8000 })
+    .toBeGreaterThanOrEqual(pausedAt + 9);
+
+  await alice.page.getByRole("button", { name: "结束活动" }).click();
+  await expect(bob.page.getByText("主舞台正在搭建中")).toBeVisible();
+
+  // ---- Gomoku: seats, alternating moves, win detection ----
+  await alice.page.getByRole("button", { name: "五子棋" }).click();
+  await expect(bob.page.locator("[data-stf-gomoku-board]")).toBeVisible();
+  await alice.page.getByRole("button", { name: "选黑棋" }).click();
+  await bob.page.getByRole("button", { name: "选白棋" }).click();
+  await expect(alice.page.getByText("轮到黑棋落子").first()).toBeVisible();
+
+  const clickCell = async (page: Page, rc: string) => {
+    await page.locator(`[data-stf-cell="${rc}"]`).click();
+    await page.waitForTimeout(180);
+  };
+  // Black builds row 7 cols 5..9; white answers on row 0 cols 0..3.
+  await clickCell(alice.page, "7-5");
+  await clickCell(bob.page, "0-0");
+  await clickCell(alice.page, "7-6");
+  await clickCell(bob.page, "0-1");
+  await clickCell(alice.page, "7-7");
+  await clickCell(bob.page, "0-2");
+  await clickCell(alice.page, "7-8");
+  await clickCell(bob.page, "0-3");
+  await clickCell(alice.page, "7-9");
+
+  await expect(bob.page.getByText("黑棋获胜！").first()).toBeVisible();
+  await expect(alice.page.getByText("黑棋获胜！").first()).toBeVisible();
+
+  // Seated player can restart.
+  await bob.page.getByRole("button", { name: "重新开局" }).click();
+  await expect
+    .poll(async () => (await bob.page.locator("main").innerText()).includes("0 / 225"))
+    .toBe(true);
+
+  await alice.context.close();
+  await bob.context.close();
+});
+
+test("draw and guess keeps the secret word private and syncs strokes", async ({
+  browser,
+}) => {
+  const alice = await newUserWithContext(browser, "alice");
+  const bob = await newUserWithContext(browser, "bob");
+  const code = await createPublicRoom(alice.page, uniqueName("Draw"));
+  await joinRoom(bob.page, code);
+
+  await alice.page.getByRole("button", { name: "你画我猜" }).click();
+  await expect(bob.page.getByRole("button", { name: "加入游戏" })).toBeVisible();
+  await alice.page.getByRole("button", { name: "加入游戏" }).click();
+  await bob.page.getByRole("button", { name: "加入游戏" }).click();
+  await expect(alice.page.getByRole("button", { name: "开始游戏" })).toBeEnabled();
+  await alice.page.getByRole("button", { name: "开始游戏" }).click();
+
+  // Only the drawer receives the candidate words.
+  await expect(alice.page.locator("[data-stf-word-candidate]")).toHaveCount(3);
+  await expect(bob.page.locator("[data-stf-word-candidate]")).toHaveCount(0);
+  const word = (await alice.page.locator("[data-stf-word-candidate]").first().innerText()).trim();
+  await alice.page.locator("[data-stf-word-candidate]").first().click();
+
+  await expect(alice.page.locator("[data-stf-secret-word]")).toHaveAttribute(
+    "data-stf-secret-word",
+    word,
+  );
+  await expect(bob.page.locator("[data-stf-guess-input]")).toBeVisible();
+  expect(await bob.page.evaluate((w) => document.body.innerText.includes(w), word)).toBe(false);
+
+  // Draw a stroke; both canvases must end up pixel-identical.
+  const box = await alice.page.locator("[data-stf-canvas]").boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+  await alice.page.mouse.move(box.x + 80, box.y + 80);
+  await alice.page.mouse.down();
+  await alice.page.mouse.move(box.x + 220, box.y + 160, { steps: 6 });
+  await alice.page.mouse.up();
+  await expect
+    .poll(
+      async () => {
+        const a = await alice.page.evaluate(
+          () => (document.querySelector("[data-stf-canvas]") as HTMLCanvasElement).toDataURL(),
+        );
+        const b = await bob.page.evaluate(
+          () => (document.querySelector("[data-stf-canvas]") as HTMLCanvasElement).toDataURL(),
+        );
+        return a === b && a.length > 3000;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+
+  // Wrong guess gives feedback; correct guess ends the round and reveals the word.
+  await bob.page.fill("[data-stf-guess-input]", "肯定不对");
+  await bob.page.getByRole("button", { name: "猜一猜" }).click();
+  await expect(bob.page.getByText("不对哦，再想想！")).toBeVisible();
+  await bob.page.fill("[data-stf-guess-input]", word);
+  await bob.page.getByRole("button", { name: "猜一猜" }).click();
+  await expect(bob.page.getByText(`答案：${word}`)).toBeVisible();
+  await expect(alice.page.getByText(`答案：${word}`)).toBeVisible();
+
+  // Next round rotates the drawer to bob.
+  await alice.page.getByRole("button", { name: "下一轮" }).click();
+  await expect(bob.page.locator("[data-stf-word-candidate]")).toHaveCount(3);
+  await expect(alice.page.locator("[data-stf-word-candidate]")).toHaveCount(0);
+
+  await alice.context.close();
+  await bob.context.close();
+});

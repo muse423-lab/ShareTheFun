@@ -17,9 +17,13 @@
     "gen:go": "node scripts/gen-go-types.mjs",
     "gen": "npm run gen:ts && npm run gen:go",
     "infra:up": "docker compose -f deploy/docker-compose.yml up -d",
-    "infra:down": "docker compose -f deploy/docker-compose.yml down"
+    "infra:down": "docker compose -f deploy/docker-compose.yml down",
+    "test:e2e": "playwright test",
+    "test:e2e:edge": "playwright test --project=chromium",
+    "deploy:prod": "bash deploy/deploy.sh"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "playwright-core": "^1.66.0"
   }
 }

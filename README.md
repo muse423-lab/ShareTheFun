@@ -2,166 +2,179 @@
 
 > 和喜欢的人，在同一个房间里——一起看、一起听、一起玩、一起聊。
 
-ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任何事”抽象为**同步引擎 + 插件化活动**，文件默认 P2P 直传不落盘，前后端分离，Go 后端 + React 前端。
+ShareTheFun 是一个可自部署的多人实时共享房间：把“一起做任何事”抽象为**同步引擎 + 插件化活动**，前后端分离，Go 后端 + React 前端，文件默认 P2P 直传不落盘，界面采用日漫二次元暖色调。
 
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)
 ![React](https://img.shields.io/badge/React-19-61dafb.svg)
-![Status](https://img.shields.io/badge/status-W7%20games%20%2B%20plaza-ff7a59.svg)
+![Tests](https://img.shields.io/badge/tests-Go%20%2B%20Vitest%20%2B%20Playwright-2ea44f.svg)
+![Status](https://img.shields.io/badge/status-MVP%20complete-ff7a59.svg)
+
+## 界面预览
+
+| 登录 / 注册 | 房间广场搜索 |
+|---|---|
+| ![登录页](docs/screenshots/auth.png) | ![房间广场](docs/screenshots/plaza-search.png) |
+
+| 一起看（服务器同步时间轴） | 屏幕共享 + 语音频道 |
+|---|---|
+| ![一起看](docs/screenshots/watch-sync.png) | ![屏幕共享](docs/screenshots/screen-share.png) |
+
+| 聊天 / 图片 / 文件 / 语音消息 | 五子棋 | 你画我猜 |
+|---|---|---|
+| ![聊天](docs/screenshots/chat-files.png) | ![五子棋](docs/screenshots/gomoku.png) | ![你画我猜](docs/screenshots/draw-guess.png) |
+
+## 功能一览
+
+- **账号与房间**：用户名/邮箱注册登录（Argon2id + Redis 不透明会话 Cookie）、公开/私密房间与密码、6 位房间码、人数上限 2–8、标签、广场搜索、我的房间、房主自动转让、解散清理；房间内房主/管理员/成员 + 控制者授权
+- **实时协议**：`/api/v1/ws` 房间单调 `seq` 事件日志 + 200 条环形缓冲 + 快照、`afterSeq` 断线增量补发/快照回退、`ackId` 应答、NTP 式时钟探测、在线状态、慢消费者踢出
+- **同步引擎**：服务器权威状态机；时间轴锚点 `{pos, serverTime, rate}`；漂移校正（≤80ms 忽略 / 80–300ms ±3% 调速最长 5s / >300ms 硬跳转）；起播 ready 门控（全员就绪提前开始，3 秒兜底）；活动快照落库、重启恢复
+- **一起看 / 一起听 / 直播**：直链与本地文件（临时中继），`<video>`/`<audio>` + hls.js（HLS、直播）/ mpegts.js（FLV 直播）/ 原生元素；媒体代理带 SSRF 防护、Range 透传、m3u8 全量 URI 改写；后台音乐队列独立于舞台；点歌/切歌/进度等由控制者操作
+- **语音与屏幕共享**：WebRTC P2P mesh（≤8 人）；语音频道默认静音、开麦/闭麦/关闭所有人声音、WebAudio RMS 说话高亮；屏幕共享单演示者约束、演示者掉线自动清场、上行不足自动降 720p/15fps；coturn REST API 短期 TURN 凭据
+- **聊天与 P2P 文件**：文本/emoji、图片、任意文件、语音消息（MediaRecorder 录制 + 内联播放）、表情回应、2 分钟内撤回；文件/图片/语音字节走独立 DataChannel 网格（64 KiB 分片、背压、SHA-256 校验、内存断点续传、发送者离线失效），服务端只存元数据
+- **游戏插件**：五子棋（选座、回合、五连判胜、认输、重开）与你画我猜（3 轮轮换、三选一词、**谜底仅通过私有消息下发给画手**、画布逐笔同步、猜词计分、超时/全员猜中结算）
+- **部署**：开发基础设施 Compose；生产 Compose 一键起 PostgreSQL + Redis + coturn + Go 服务 + Caddy（静态资源、反代、可选自动 HTTPS）
 
 ## 与 ShareRoom 的差异
 
 | 维度 | ShareRoom | ShareTheFun |
 |---|---|---|
-| 同步 | 功能各自同步 | 统一同步引擎：服务器权威状态机 + `seq` 事件日志 + 快照 + NTP 式时钟 offset + 时间轴锚点 + 漂移校正 |
-| 活动 | 功能写死在页面 | 活动插件协议（协议先行、编译期注册），主舞台 + 后台音频通道 |
-| 身份 | 匿名房间 | 账号体系、公开/私密房间、房间广场、三级角色 + 控制者授权 |
-| 文件 | 服务端上传存储 | WebRTC DataChannel P2P 直传不落盘；媒体代理只转发不缓存 |
-| 后端 | Node 单进程（Express + Socket.IO） | Go 模块化单体（Gin + coder/websocket + pgx/sqlc + go-redis） |
-| 工程 | 前后端同仓无契约 | Monorepo + OpenAPI 唯一事实来源，生成 TS/Go 类型，分层测试 + CI |
+| 同步模型 | 各功能各自同步 | **统一同步引擎**：服务器权威状态机 + `seq` 事件日志 + 快照 + NTP 式时钟 offset + 时间轴锚点 + 漂移校正 + ready 门控 |
+| 活动扩展 | 功能写死在页面 | **活动插件协议**：服务端 `Activity` 接口（`NewState / Apply / ControlActions / PrivateStateProvider`）+ 前端 `ActivityPlugin` 注册表，统一 `activity.state` / `activity.private` 事件；主舞台 + 后台音频通道 |
+| 身份与房间 | 匿名房间、管理员开关 | 账号体系、公开/私密房间与密码、房间广场与搜索、房主/管理员/成员 + 控制者授权、房主离线/退出自动转让、超管最小后台接口 |
+| 文件与隐私 | 服务端上传存储 | WebRTC DataChannel P2P 直传不落盘（分片/背压/哈希/断点续传）；媒体代理仅流式转发并做 SSRF 防护与 m3u8 改写；本地上传仅临时中继，结束后即删 |
+| 一起看 / 听 | 页面内嵌播放 | 独立同步引擎驱动真实播放器（hls.js / mpegts.js / 原生）+ 本地文件临时中继 + 后台音乐与舞台解耦 |
+| 游戏 | 五子棋、斗地主 | 五子棋、你画我猜，均为插件样例；你画我猜实现**服务端私有消息（谜底不下发公开状态）** |
+| 后端 | Node 单进程（Express + Socket.IO） | Go 模块化单体：Gin + coder/websocket + pgx/sqlc + go-redis + slog；Redis 会话/限流；PostgreSQL 持久化 |
+| 工程化 | 前后端同仓无契约 | Monorepo + OpenAPI 唯一事实来源（生成 TS/Go 类型）；Go 单测、Vitest、Playwright 双浏览器冒烟、GitHub Actions CI；Dockerfile + 生产 Compose + Caddy |
+| 视觉 | 通用管理风格 | 日漫二次元暖色调：墨色描边、硬边漫画阴影、网点纸、速度线、原创看板娘、日文装饰字，完整响应式 |
 
-完整设计决策见 [`docs/DESIGN.md`](docs/DESIGN.md)。
+## 架构总览
 
-## 当前进度
-
-**W1 已完成**
-
-- [x] Monorepo 脚手架（npm workspaces + Go module）
-- [x] PostgreSQL / Redis Docker Compose 开发基础设施
-- [x] 账号系统：注册、登录（用户名或邮箱）、退出、`/auth/me`
-  - Argon2id 密码哈希、Redis 不透明会话（httpOnly Cookie + 7 天滑动续期）、登录限流、封禁拦截、超管种子账号
-- [x] OpenAPI 契约 → 生成 TS 类型与 Go 模型（`npm run gen`）
-- [x] 前端：日漫二次元设计系统（墨色粗描边、漫画分镜、网点纸、速度线、原创看板娘）、登录注册页、轻量 i18n 结构
-- [x] 单元测试 + GitHub Actions CI
-
-**W2 已完成**
-
-- [x] 房间 REST API：创建（6 位房间码 / 公开或私密 / 密码 / 人数上限 2–8 / 标签）、公开房间广场、我的房间、详情预览、加入、退出（房主离开自动转让，唯一成员离开解散房间）、修改设置、删除
-- [x] 实时通道 `/api/v1/ws`（coder/websocket）：房间内单调 `seq` 事件日志、200 条环形缓冲、断线按 `afterSeq` 增量补发或回退快照、`ackId` 应答、`clock.ping/pong` 时钟探测、在线状态、慢消费者踢出、30s Ping
-- [x] 聊天：文本消息通过 WebSocket 发送与广播、落库 PostgreSQL、历史分页接口、失败回滚提示
-- [x] 前端：房间广场 / 我的房间 / 创建房间弹窗 / 房间码加入 / 房间页（主舞台 + 成员在线状态 + 实时聊天 + 重连状态 + 私密房与公开房加入页）
-- [x] 单元测试：Go（auth、room、realtime hub）+ Vitest（i18n、room 事件 reducer）+ 双浏览器 Playwright 手动 E2E 验证
-
-**W3 已完成**
-
-- [x] 同步引擎：WS 时钟探测（四时间戳 NTP 式估计 offset + 最小 RTT 采样）、服务端权威时间轴锚点 `{ pos, serverTime, rate }`（暂停 rate=0 冻结）、客户端漂移校正算法（≤80ms 忽略 / 80–300ms ±3% 调速最多 5s / >300ms 硬跳转）
-- [x] 活动协议：`activity.action` 意图 → 控制者校验 → `Apply(state, action)` 状态机 → 带 `seq` 的 `activity.state` 广播 → PG 快照持久化/重启恢复；内置插件编译期注册（服务端 `internal/activity`，前端 `src/activities`）
-- [x] 主舞台 + 后台音频通道：`stage`（watch 插件：设置点播/直播源、播放/暂停/±10s/进度条/直播模式、双端同步时间轴读数）与常驻 `audio`（listen 插件：队列增删清、播放/暂停/切歌/seek、空队列自动起播、`track.ended` 自动切歌）
-- [x] 权限：房主/管理员/被授权控制者可操作，普通成员只读；`ended`/`track.ended` 允许任意成员上报
-- [x] 前端插件注册表（`ActivityPlugin`）、共享 `anchor` 投影函数与漂移决策库、`useRoomRealtime` 暴露 `sendAction / getServerNow / clockOffset`
-- [x] 测试：Go（watch/listen 状态机、service 权限/持久化/事件序号）、Vitest（漂移阈值边界、reducer 活动通道）、双浏览器 Playwright E2E（双端读数同步、暂停冻结、seek +10s、重连恢复）
-
-**W4 已完成**
-
-- [x] 真实媒体播放：watch 插件接入 `<video>` + hls.js（HLS/VOD/直播）/ mpegts.js（FLV 直播）/ 原生元素；listen 插件接入 `<audio>`；支持直链 URL 与本地文件上传临时中继
-- [x] 本地媒体临时中继：`POST /api/v1/rooms/{code}/relay` 流式落盘到临时目录（类型/大小校验、上传进度），`GET/HEAD /api/v1/relay/{file}` 成员鉴权 + Range/206；TTL 6h 定时清理、房间删除/最后成员离开立即删除
-- [x] 媒体代理 `/api/v1/proxy/media`：SSRF 防护（解析 + 拨号双重校验、禁内网/CGNAT/链路本地/组播、逐跳重定向校验、不带凭据）、Range 透传、流式 flush、拒绝 HTML、HLS m3u8 内相对/绝对 URI 与 `URI="..."` 属性全量改写走代理
-- [x] 起播门控（ready gate）：起播/切源/切歌时锚点暂存 `now+3000ms`，客户端 `media.ready` 上报，全员就绪提前到 `now+150ms` 并广播，3 秒兜底自然开播；暂停/恢复不重建门控
-- [x] 客户端媒体引擎 `hooks/useMediaEngine.ts`：未来锚点暂停等待、`canplay` 上报 ready、400ms 漂移校正循环（死区/±3% 调速/硬跳转）、自动播放被拦截时的点击开启提示、`ended`/`track.ended` 上报
-- [x] 测试：Go（relay 保存/过期/清理、mediaproxy IP 封禁/URL 校验/播放列表改写、ready 门控时序）、Vitest（格式识别/代理 URL 构造）、Playwright 双浏览器真实 WAV 播放 E2E（双端偏差 ≤0.02s、暂停冻结、seek +10s、后台音乐与主舞台并行、重连恢复）
-
-**W5 已完成**
-
-- [x] WebRTC P2P mesh（≤8 人）：信令复用房间 WebSocket（`rtc.signal` 点对点转发，无 `seq` 事件日志），全互联、本地媒体变化时发起方重协商（无 glare），支持 bye 清理；被动成员无需麦克风也能接收画面
-- [x] 语音频道：加入后默认静音、开麦/静音、关闭/恢复所有人声音、退出语音、麦克风权限/设备错误提示；WebAudio RMS 语音活动检测（本地 + 远端），成员列表“说话中”高亮
-- [x] 屏幕共享：`screen` 舞台活动（服务端单演示者约束 + 演示者掉线自动清理）、主持人本地预览与远端观看、浏览器停止共享栏联动结束活动、上行不足（<1.2 Mbps）自动降级 720p/15fps
-- [x] ICE 配置 `GET /api/v1/rtc/ice`：STUN/TURN 列表 + coturn REST API 短期 HMAC-SHA1 凭据；`deploy/docker-compose.yml` 加入 coturn 服务与 `deploy/coturn/turnserver.conf`
-- [x] 测试：Go（screen 单演示者/掉线清理、turn 凭据、hub 点对点转发）、Playwright 双浏览器 E2E（假麦克风加入静音、双端远端音轨建立、静音/闭麦联动、共享屏幕远端收到 640×360 视频、非控制者无操作权限、停止共享回到空闲舞台、演示者离线自动清场、远端音频清理）
-
-**W6 已完成**
-
-- [x] P2P 文件传输：独立的 `stf-data` DataChannel 文件网格（`ns:"data"` 信令与媒体网格隔离）、按用户 ID 决定发起方避免 glare、64 KiB 分片、背压控制、SHA-256 校验、内存分片断点续传、发送者离线/超时错误与重试；文件字节不落服务端
-- [x] 聊天扩展：图片消息（内联预览）、任意文件（下载卡片）、语音消息（`MediaRecorder` 录制 → P2P 内联 `<audio>` 播放）、附件元数据校验（类型/大小/哈希/时长）与落库（`kind ∈ image/file/voice`）
-- [x] 表情回应：`message_reactions` 表 + `chat.react` 切换 + `chat.reaction` 广播 + 历史聚合，消息下表情胶囊（自己回应高亮、可点击切换）
-- [x] 撤回：`chat.recall`（本人 2 分钟内，软删除 `deleted_at`）+ `chat.recalled` 广播 + 历史过滤；前端仅对自己 2 分钟内的消息显示撤回按钮
-- [x] 测试：Go（文件元数据/表情校验、reaction 聚合）、Vitest（reaction/recall reducer）、Playwright 双浏览器 E2E（表情增加/取消、307 KB 多分片文件传输 SHA-256 完全一致、图片远端预览 1440×1000、语音录制与远端内联播放、撤回双端消失）
-
-**W7 已完成**
-
-- [x] 五子棋插件（服务端状态机 + 前端 SVG 棋盘视图）：选座/换座、回合校验、15×15 五连判胜与高亮、平局、认输、重新开局（控制者或对局玩家），观战只读
-- [x] 你画我猜插件（服务端状态机 + 前端 Canvas 视图）：加入/积分榜、3 轮轮换画手、服务端随机分类与三选一词、**私有消息 `activity.private` 仅向画手下发候选词/谜底**（公开状态与快照零泄露）、90 秒倒计时与任意成员触发 `timeout`、笔画同步（整笔提交，撤销/清空/画笔颜色粗细/橡皮）、猜词校验与计分（猜中 100+剩余秒数、画手+50）、全员猜中提前结束、轮次切换与结算
-- [x] 活动框架扩展：`PrivateStateProvider` 接口 + 点对点私有数据投递，快照/续传后自动重发；`ControlActions` 全关闭以支持游戏内自定义规则（落座/回合/猜词）
-- [x] 广场完善：公开房间接口支持 `q` 搜索（名称/简介/标签，ILIKE 转义通配符，OpenAPI 参数 + 前端 250ms 防抖搜索框、清除按钮与搜索空态）
-- [x] 测试：Go（五子棋规则/胜负/认输/重开、你画我猜完整 3 轮/计分/超时/私有消息不泄露、service 私有投递隔离）、Playwright 双浏览器 E2E（五子棋双端落子判胜与重开、画手候选词仅画手可见、远端页面不含谜底、画布像素级一致、错误猜测提示、猜中结算与下一轮画手轮换、广场按标签/简介搜索与空态）
-
-**下一步（W8）**：Playwright 冒烟固化、CI、生产部署（Dockerfile / Compose 全栈 / Caddy）、文档与演示。
-
-## 技术栈
+```text
+Browser (React 19 SPA)                      Caddy (:80/:443, static + /api proxy)
+ ├─ OpenAPI-generated TS types ──┐              │
+ ├─ Room WebSocket /api/v1/ws  ──┼──────────────┤   ┌──────────────────────────────┐
+ │   (seq events, ack, clock,   │              ├──▶│ Go API server (Gin)           │
+ │    activity.action, rtc.signal)              │   │  auth · rooms · chat          │
+ ├─ WebRTC media mesh (voice/screen)           │   │  realtime hub (seq/buffer)    │
+ ├─ WebRTC data mesh (P2P files)               │   │  activity engine (watch/... ) │
+ └─ REST (rooms/chat history/relay/proxy/ice) ─┘   │  media proxy · relay · turn   │
+        │ P2P media/data (STUN/TURN)              └───────┬──────────┬────────────┘
+        ▼                                                  │          │
+   Other browsers                                    PostgreSQL     Redis        coturn
+```
 
 | 层 | 选型 |
 |---|---|
-| 前端 | React 19 · TypeScript · Vite · Tailwind CSS v4 · Radix 原语 · lucide-react · Motion · Zustand · TanStack Query |
-| 后端 | Go · Gin · coder/websocket · pgx/v5 + sqlc · go-redis · slog |
-| 数据 | PostgreSQL 17 · Redis 7 |
-| 实时媒体（W5） | WebRTC P2P Mesh + coturn；信令与 SFU 解耦 |
-| 部署（W8） | Docker Compose + Caddy 自动 HTTPS |
+| 前端 | React 19 · TypeScript · Vite · Tailwind CSS v4 · Radix 原语 · lucide-react · Motion · Zustand · TanStack Query · hls.js · mpegts.js |
+| 后端 | Go · Gin · coder/websocket · pgx/v5 + sqlc · go-redis · Argon2id · slog |
+| 数据 | PostgreSQL 17（账号、房间、消息、表情、快照）· Redis 7（会话、限流） |
+| 媒体 | WebRTC P2P mesh + DataChannel 文件网格 + coturn（短期 HMAC 凭据） |
+| 部署 | Docker Compose + Caddy 自动 HTTPS |
 
-## 快速开始
+## 快速开始（本机开发）
 
-**环境要求**：Go 1.26+、Node.js 24+、Docker Desktop（或任意 Docker + Compose）。
+**环境要求**：Go 1.24+（开发使用 1.26）、Node.js 24+、Docker Desktop（或任意 Docker + Compose）。
 
 ```bash
-# 1. 安装前端依赖并生成类型
+# 1. 安装依赖并生成 TypeScript 类型
 npm install
 npm run gen:ts
 
-# 2. 启动 PostgreSQL + Redis
+# 2. 启动 PostgreSQL + Redis + coturn
 docker compose -f deploy/docker-compose.yml up -d
 
-# 3. 启动 Go API（:8080，自动执行数据库迁移）
+# 3. 启动 Go API（:8080，首次启动自动建表与迁移）
 cd apps/server && go run ./cmd/server
 
-# 4. 另开终端启动前端（:5173）
+# 4. 另开终端启动前端（:5173，已代理 /api 与 WebSocket 到 :8080）
 npm run dev:web
 ```
 
-打开 <http://localhost:5173> 注册账号即可进入。
-
-可选环境变量（完整列表见 `apps/server/.env.example`）：
+打开 <http://localhost:5173>，注册账号即可使用。可选环境变量（完整列表见 `apps/server/.env.example`）：
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `PORT` | `8080` | API 端口 |
 | `DATABASE_URL` | `postgres://sharethefun:sharethefun@localhost:5432/sharethefun?sslmode=disable` | PostgreSQL 连接串 |
 | `REDIS_ADDR` | `localhost:6379` | Redis 地址 |
-| `WEB_ORIGIN` | `http://localhost:5173` | CORS / Cookie 允许的前端来源 |
+| `WEB_ORIGIN` | `http://localhost:5173` | CORS / WebSocket Origin 允许来源 |
 | `COOKIE_SECURE` | `false` | HTTPS 部署时设为 `true` |
-| `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` | 空 | 启动时创建或提升平台超管 |
+| `RELAY_TTL` / `RELAY_MAX_BYTES` | `6h` / `1 GiB` | 本地临时中继过期时间与上限 |
+| `TURN_URLS` / `TURN_SECRET` / `TURN_TTL` / `STUN_URLS` | 本地 coturn | WebRTC ICE 配置（与 `deploy/coturn/turnserver.conf` 对应） |
+| `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` | 空 | 启动时创建/提升平台超管 |
+
+## 生产部署（一键 Compose）
+
+```bash
+cp deploy/.env.example deploy/.env   # 修改密码、TURN_SECRET、SITE_ADDRESS 等
+./deploy/deploy.sh                   # 构建并启动 postgres / redis / coturn / server / web(Caddy)
+```
+
+设置 `SITE_ADDRESS=你的域名` 后 Caddy 自动申请并续期 Let's Encrypt 证书。完整说明（HTTPS、TURN/NAT、备份升级、排障）见 [`docs/DEPLOY.md`](docs/DEPLOY.md)。
+
+## 测试与验证
+
+| 命令 | 覆盖 |
+|---|---|
+| `cd apps/server && go test ./...` | 鉴权/密码、房间校验、实时 hub 缓冲与点对点转发、watch/listen/screen 状态机、ready 门控、relay、mediaproxy（SSRF/播放列表改写）、TURN 凭据、五子棋与你画我猜规则、活动私有投递、聊天附件/表情校验 |
+| `npm run test:web` | i18n、房间事件 reducer（聊天/活动/回应/撤回/私有数据）、漂移校正阈值、媒体格式与代理 URL |
+| `PW_CHANNEL=msedge npx playwright test`（本地复用 Edge）或 `npx playwright test`（CI Chromium） | 3 条双浏览器冒烟：账号/房间/聊天/回应/撤回/P2P 文件（含 70 KB 分片 SHA-256）/广场搜索；同步时间轴暂停与 seek + 五子棋对局；你画我猜私有谜底/画布像素级同步/猜词结算/画手轮换 |
+| `npm run typecheck:web`、`npm run build:web`、`cd apps/server && go vet ./... && go build ./...` | 类型与构建检查（GitHub Actions CI 全量执行含 E2E） |
 
 ## 常用命令
 
 | 命令 | 说明 |
 |---|---|
-| `npm run infra:up` / `npm run infra:down` | 启动 / 停止开发基础设施 |
-| `npm run dev:web` | 启动前端开发服务器 |
+| `npm run infra:up` / `npm run infra:down` | 启动/停止开发基础设施（PostgreSQL、Redis、coturn） |
+| `npm run dev:web` | 前端开发服务器 |
 | `npm run build:web` / `npm run typecheck:web` / `npm run test:web` | 前端构建 / 类型检查 / 单测 |
-| `npm run gen` | 重新生成 TS + Go 类型（Go 侧需要 `oapi-codegen`） |
-| `cd apps/server && go test ./...` | 后端单测 |
-| `cd apps/server && sqlc generate` | 改动 SQL 查询后重新生成数据访问层 |
-
-实时协议细节见 [`docs/PROTOCOL.md`](docs/PROTOCOL.md)。
+| `npm run test:e2e` | Playwright 冒烟（需先启动基础设施；设置 `PW_CHANNEL=msedge` 可复用本机 Edge） |
+| `npm run gen` | 由 `packages/shared/openapi.yaml` 重新生成 TS + Go 类型（Go 侧需 `oapi-codegen`） |
+| `cd apps/server && sqlc generate` | 修改 SQL 后重新生成数据访问层 |
+| `./deploy/deploy.sh` | 生产一键部署/更新 |
 
 ## 目录结构
 
 ```text
 ├── apps/
-│   ├── web/                 # React + TS + Vite 前端
-│   └── server/              # Go 后端（模块化单体）
-│       ├── cmd/server/      # 入口
+│   ├── web/                       # React + TS + Vite 前端
+│   │   └── src/
+│   │       ├── activities/        # 前端活动插件：watch / listen / screen / gomoku / draw
+│   │       ├── components/        # UI 原语、房间组件（聊天/舞台/成员/语音/音频条）
+│   │       ├── hooks/             # useRoomRealtime / useMediaMesh / useFileMesh / useMediaEngine
+│   │       ├── lib/               # api、realtime、room-events reducer、sync-engine、媒体源
+│   │       └── pages/             # Auth / Home / Room
+│   └── server/                    # Go 模块化单体
+│       ├── cmd/server/            # 入口（配置、迁移、依赖装配、优雅退出）
 │       └── internal/
-│           ├── api/         # OpenAPI 生成的 Go 模型
-│           ├── auth/        # Argon2id、校验规则
-│           ├── config/      # 环境变量配置
-│           ├── db/          # pgx/sqlc、迁移
-│           ├── httpapi/     # Gin 路由、中间件、处理器
-│           └── session/     # Redis 会话
-├── packages/shared/         # openapi.yaml（唯一契约）+ 生成的 TS 类型
-├── deploy/                  # docker-compose.yml 等部署文件
-├── docs/                    # 设计文档
-├── scripts/                 # 代码生成脚本
-├── tests/e2e/               # Playwright 冒烟（W8）
-└── .github/workflows/       # CI
+│           ├── activity/          # 活动框架与插件：watch/listen/screen/gomoku/draw
+│           ├── api/               # OpenAPI 生成的 Go 模型
+│           ├── auth/ config/ db/  # 密码与校验、配置、迁移与 sqlc 查询
+│           ├── httpapi/           # Gin 路由、鉴权中间件、房间/聊天/WS/媒体/中继/ICE 处理器
+│           ├── mediaproxy/ relay/ turn/ realtime/ room/ session/
+├── packages/shared/               # openapi.yaml（唯一契约）+ 生成的 TS 类型
+├── deploy/                        # 开发 Compose、生产 Compose、Dockerfile、Caddyfile、coturn、deploy.sh
+├── docs/                          # DESIGN.md（设计共识）、PROTOCOL.md（HTTP/WS/活动/文件协议）、DEPLOY.md、DEMO.md、screenshots/
+├── tests/e2e/                     # Playwright 冒烟用例与 fixtures
+├── scripts/                       # 代码生成脚本
+└── .github/workflows/ci.yml       # Server / Web / E2E 三作业 CI
 ```
+
+## 文档
+
+- [`docs/DESIGN.md`](docs/DESIGN.md) — 产品定位、范围边界与全部设计决策
+- [`docs/PROTOCOL.md`](docs/PROTOCOL.md) — WebSocket 信封、事件、活动协议与游戏规则、媒体代理/中继、P2P 文件与 WebRTC mesh 信令
+- [`docs/DEPLOY.md`](docs/DEPLOY.md) — 生产部署、HTTPS、TURN/NAT、备份升级与排障
+- [`docs/DEMO.md`](docs/DEMO.md) — 5–8 分钟演示/录屏脚本
+- [`packages/shared/openapi.yaml`](packages/shared/openapi.yaml) — HTTP 契约（唯一事实来源）
+
+## 路线图
+
+W1 脚手架与账号 → W2 房间/实时协议/文本聊天 → W3 同步引擎/活动协议/舞台与后台音乐 → W4 真实同步播放/中继/媒体代理/ready 门控 → W5 P2P 语音/屏幕共享/coturn → W6 P2P 文件/图片/语音消息/回应/撤回 → W7 五子棋/你画我猜/广场搜索 → **W8 冒烟测试/CI/一键部署/文档（MVP 完成）**。
+
+后续可演进方向：第三方插件沙箱与动态加载、更多内置活动（白板、UNO、谁是卧底）、房间空闲回收与多实例水平扩展、P2P 多源种子下载、可选接入 LiveKit SFU 支持更大房间、AI 字幕/总结。
 
 ## 开源协议
 
