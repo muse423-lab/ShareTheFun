@@ -183,6 +183,24 @@ func (q *Queries) GetRoomMember(ctx context.Context, arg GetRoomMemberParams) (R
 	return i, err
 }
 
+const getRoomSnapshot = `-- name: GetRoomSnapshot :one
+SELECT room_id, seq, state, updated_at
+FROM room_snapshots
+WHERE room_id = $1
+`
+
+func (q *Queries) GetRoomSnapshot(ctx context.Context, roomID uuid.UUID) (RoomSnapshot, error) {
+	row := q.db.QueryRow(ctx, getRoomSnapshot, roomID)
+	var i RoomSnapshot
+	err := row.Scan(
+		&i.RoomID,
+		&i.Seq,
+		&i.State,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listPublicRooms = `-- name: ListPublicRooms :many
 SELECT r.id, r.code, r.name, r.description, r.owner_id, r.visibility, r.password_hash, r.max_members, r.tags, r.last_active_at, r.created_at, r.updated_at,
        u.display_name AS owner_name,
@@ -488,5 +506,23 @@ type UpdateRoomOwnerParams struct {
 
 func (q *Queries) UpdateRoomOwner(ctx context.Context, arg UpdateRoomOwnerParams) error {
 	_, err := q.db.Exec(ctx, updateRoomOwner, arg.OwnerID, arg.ID)
+	return err
+}
+
+const upsertRoomSnapshot = `-- name: UpsertRoomSnapshot :exec
+INSERT INTO room_snapshots (room_id, seq, state, updated_at)
+VALUES ($1, $2, $3::jsonb, now())
+ON CONFLICT (room_id) DO UPDATE
+SET seq = EXCLUDED.seq, state = EXCLUDED.state, updated_at = now()
+`
+
+type UpsertRoomSnapshotParams struct {
+	RoomID uuid.UUID `json:"room_id"`
+	Seq    int64     `json:"seq"`
+	State  []byte    `json:"state"`
+}
+
+func (q *Queries) UpsertRoomSnapshot(ctx context.Context, arg UpsertRoomSnapshotParams) error {
+	_, err := q.db.Exec(ctx, upsertRoomSnapshot, arg.RoomID, arg.Seq, arg.State)
 	return err
 }

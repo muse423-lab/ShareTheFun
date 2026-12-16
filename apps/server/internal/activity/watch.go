@@ -1,0 +1,142 @@
+package activity
+
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+// WatchSource describes the media shown on the main stage.
+type WatchSource struct {
+	// Kind is "vod" (seekable) or "live" (no pause/seek).
+	Kind string `json:"kind"`
+	URL  string `json:"url"`
+	// Title is an optional display name.
+	Title string `json:"title,omitempty"`
+	// Duration in seconds; 0 means unknown.
+	Duration float64 `json:"duration,omitempty"`
+}
+
+// WatchState is the authoritative state of the "watch" stage activity.
+type WatchState struct {
+	Source   WatchSource `json:"source"`
+	Playback Playback    `json:"playback"`
+}
+
+// WatchActivity syncs a shared video timeline on the main stage.
+type WatchActivity struct{}
+
+func (WatchActivity) Kind() string { return KindWatch }
+
+func (WatchActivity) NewState() any {
+	return &WatchState{Playback: Playback{Status: StatusIdle, Anchor: Anchor{Rate: 1}}}
+}
+
+func (WatchActivity) ControlActions() map[string]bool {
+	return map[string]bool{
+		"source.set": true,
+		"play":       true,
+		"pause":      true,
+		"seek":       true,
+		"ended":      false,
+	}
+}
+
+func (WatchActivity) Apply(state any, act Action) (any, error) {
+	st, ok := state.(*WatchState)
+	if !ok {
+		return nil, userErr("invalid_state", "活动状态异常")
+	}
+
+	switch act.Name {
+	case "source.set":
+		var p struct {
+			URL      string  `json:"url"`
+			Kind     string  `json:"kind"`
+			Title    string  `json:"title"`
+			Duration float64 `json:"duration"`
+		}
+		if err := decodePayload(act.Payload, &p); err != nil {
+			return nil, err
+		}
+		urlVal, err := validateMediaURL(p.URL)
+		if err != nil {
+			return nil, err
+		}
+		kind := p.Kind
+		if kind == "" {
+			kind = "vod"
+		}
+		if kind != "vod" && kind != "live" {
+			return nil, userErr("invalid_kind", "不支持的视频类型")
+		}
+		title := strings.TrimSpace(p.Title)
+		if utf8.RuneCountInString(title) > 100 {
+			return nil, userErr("invalid_title", "标题不能超过 100 个字符")
+		}
+		if p.Duration < 0 || p.Duration > 24*3600 {
+			return nil, userErr("invalid_duration", "时长参数不正确")
+		}
+		duration := p.Duration
+		if kind == "live" {
+			duration = 0
+		}
+		st.Source = WatchSource{Kind: kind, URL: urlVal, Title: title, Duration: duration}
+		st.Playback = playingAt(0, act.Now)
+		return st, nil
+
+	case "play":
+		if st.Source.URL == "" {
+			return nil, userErr("no_source", "还没有设置视频")
+		}
+		if st.Playback.Status == StatusPlaying {
+			return st, nil
+		}
+		pos := 0.0
+		if st.Playback.Status == StatusPaused {
+			pos = clampPos(st.Playback.Anchor.Pos, st.Source.Duration)
+		}
+		st.Playback = playingAt(pos, act.Now)
+		return st, nil
+
+	case "pause":
+		if st.Playback.Status != StatusPlaying {
+			return st, nil
+		}
+		if st.Source.Kind == "live" {
+			return nil, userErr("live_not_supported", "直播中不支持暂停")
+		}
+		pos := clampPos(st.Playback.Anchor.Target(act.Now), st.Source.Duration)
+		st.Playback = pausedAt(pos, act.Now)
+		return st, nil
+
+	case "seek":
+		if st.Source.URL == "" {
+			return nil, userErr("no_source", "还没有设置视频")
+		}
+		if st.Source.Kind == "live" {
+			return nil, userErr("live_not_supported", "直播中不支持拖动进度")
+		}
+		var p struct {
+			Position float64 `json:"position"`
+		}
+		if err := decodePayload(act.Payload, &p); err != nil {
+			return nil, err
+		}
+		if !validPosition(p.Position) {
+			return nil, userErr("invalid_position", "进度参数不正确")
+		}
+		pos := clampPos(p.Position, st.Source.Duration)
+		st.Playback.Anchor = Anchor{Pos: pos, ServerTime: act.Now, Rate: 1}
+		return st, nil
+
+	case "ended":
+		if st.Source.URL == "" || st.Source.Kind == "live" {
+			return st, nil
+		}
+		st.Playback = idleAt(act.Now)
+		return st, nil
+
+	default:
+		return nil, userErr("unknown_action", "未知操作")
+	}
+}

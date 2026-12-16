@@ -1,5 +1,10 @@
 import type { Message, Room, RoomMember } from "@/lib/api";
 import {
+  emptyAudioEnvelope,
+  emptyStageEnvelope,
+  type ChannelEnvelope,
+} from "@/lib/activity-types";
+import {
   WS_EVENT_TYPES,
   type ChatNewPayload,
   type MemberLeftPayload,
@@ -22,6 +27,10 @@ export interface RoomLiveState {
   members: RoomMember[];
   online: Record<string, true>;
   messages: Message[];
+  /** Foreground stage activity state (empty kind = idle stage). */
+  stage: ChannelEnvelope;
+  /** Background audio channel state (always "listen"). */
+  audio: ChannelEnvelope;
   deleted: boolean;
   hydrated: boolean;
 }
@@ -32,6 +41,8 @@ export const initialRoomLiveState: RoomLiveState = {
   members: [],
   online: {},
   messages: [],
+  stage: emptyStageEnvelope,
+  audio: emptyAudioEnvelope,
   deleted: false,
   hydrated: false,
 };
@@ -128,6 +139,15 @@ export function applyEvent(state: RoomLiveState, event: RealtimeEvent): RoomLive
       next.deleted = true;
       break;
     }
+    case WS_EVENT_TYPES.activityState: {
+      const envelope = event.payload as ChannelEnvelope;
+      if (envelope.channel === "stage") {
+        next.stage = envelope;
+      } else if (envelope.channel === "audio") {
+        next.audio = envelope;
+      }
+      break;
+    }
     default:
       // Unknown/newer event types still advance seq so replay stays in sync.
       break;
@@ -165,6 +185,8 @@ export function roomLiveReducer(state: RoomLiveState, action: RoomLiveAction): R
         room: p.room,
         members: p.members,
         online,
+        stage: p.stage ?? state.stage,
+        audio: p.audio ?? state.audio,
         deleted: false,
         hydrated: true,
       };

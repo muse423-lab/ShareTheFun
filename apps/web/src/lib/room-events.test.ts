@@ -163,6 +163,52 @@ describe("roomLiveReducer", () => {
     expect(state.deleted).toBe(true);
   });
 
+  it("applies activity.state events and snapshot activity channels", () => {
+    let state = baseState();
+    // Snapshot carries initial stage/audio state.
+    state = roomLiveReducer(state, {
+      type: "snapshot",
+      payload: {
+        seq: 2,
+        roomId: room.id,
+        serverTime: 0,
+        onlineUserIds: ["u1"],
+        room,
+        members: state.members,
+        stage: { channel: "stage", kind: "", state: null, updatedAt: 0 },
+        audio: { channel: "audio", kind: "listen", state: { queue: [], currentIndex: -1 }, updatedAt: 0 },
+      },
+    });
+    expect(state.audio.kind).toBe("listen");
+
+    // Stage switches to watch.
+    state = roomLiveReducer(state, {
+      type: "event",
+      event: event(3, "activity.state", {
+        channel: "stage",
+        kind: "watch",
+        state: { source: { kind: "vod", url: "https://example.com/a.mp4" }, playback: { status: "playing", anchor: { pos: 0, serverTime: 1, rate: 1 } } },
+        updatedBy: "alice",
+        updatedAt: 1,
+      }),
+    });
+    expect(state.stage.kind).toBe("watch");
+    expect((state.stage.state as { source: { url: string } }).source.url).toBe("https://example.com/a.mp4");
+
+    // Audio channel updates independently of the stage.
+    state = roomLiveReducer(state, {
+      type: "event",
+      event: event(4, "activity.state", {
+        channel: "audio",
+        kind: "listen",
+        state: { queue: [{ id: "t1", title: "Song", url: "https://example.com/a.mp3" }], currentIndex: 0 },
+        updatedAt: 2,
+      }),
+    });
+    expect(state.stage.kind).toBe("watch");
+    expect((state.audio.state as { queue: unknown[] }).queue).toHaveLength(1);
+  });
+
   it("merges fetched history without duplicating live messages", () => {
     const merged = mergeMessages([message(2, "b"), message(3, "c")], [message(1, "a"), message(3, "c")]);
     expect(merged.map((m) => m.id)).toEqual([1, 2, 3]);

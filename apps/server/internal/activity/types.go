@@ -1,0 +1,156 @@
+// Package activity implements the room activity protocol: a compiled-in
+// plugin registry plus server-authoritative state machines for the built-in
+// "watch" (stage) and "listen" (background audio) activities.
+package activity
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+)
+
+// Playback status values.
+const (
+	StatusIdle    = "idle"
+	StatusPlaying = "playing"
+	StatusPaused  = "paused"
+)
+
+// Channel names.
+const (
+	ChannelStage = "stage"
+	ChannelAudio = "audio"
+)
+
+// Activity kinds.
+const (
+	KindWatch  = "watch"
+	KindListen = "listen"
+)
+
+// UserError is a client-safe error carrying a stable code and a zh-CN message.
+type UserError struct {
+	Code    string
+	Message string
+}
+
+func (e *UserError) Error() string { return e.Message }
+
+func userErr(code, message string) error { return &UserError{Code: code, Message: message} }
+
+// AsUserError reports whether err is a UserError.
+func AsUserError(err error) (*UserError, bool) {
+	var ue *UserError
+	if errors.As(err, &ue) {
+		return ue, true
+	}
+	return nil, false
+}
+
+// Anchor is the shared timeline anchor of an activity's playback:
+// position at server time serverTime, moving at rate seconds per second.
+type Anchor struct {
+	Pos        float64 `json:"pos"`
+	ServerTime int64   `json:"serverTime"`
+	Rate       float64 `json:"rate"`
+}
+
+// Target returns the projected media position (seconds) at server time nowMs.
+func (a Anchor) Target(nowMs int64) float64 {
+	if a.ServerTime <= 0 || a.Rate == 0 {
+		if a.Pos < 0 {
+			return 0
+		}
+		return a.Pos
+	}
+	elapsed := float64(nowMs-a.ServerTime) / 1000
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	pos := a.Pos + elapsed*a.Rate
+	if pos < 0 {
+		return 0
+	}
+	return pos
+}
+
+// Playback is the state of a timeline-driven player.
+type Playback struct {
+	Status string `json:"status"`
+	Anchor Anchor `json:"anchor"`
+}
+
+func playingAt(pos float64, nowMs int64) Playback {
+	return Playback{Status: StatusPlaying, Anchor: Anchor{Pos: pos, ServerTime: nowMs, Rate: 1}}
+}
+
+// pausedAt freezes the anchor with rate 0 so Anchor.Target returns a constant
+// position regardless of when it is evaluated.
+func pausedAt(pos float64, nowMs int64) Playback {
+	return Playback{Status: StatusPaused, Anchor: Anchor{Pos: pos, ServerTime: nowMs, Rate: 0}}
+}
+
+func idleAt(nowMs int64) Playback {
+	return Playback{Status: StatusIdle, Anchor: Anchor{Pos: 0, ServerTime: nowMs, Rate: 0}}
+}
+
+func clampPos(pos, duration float64) float64 {
+	if pos < 0 || math.IsNaN(pos) {
+		return 0
+	}
+	if math.IsInf(pos, 1) {
+		if duration > 0 {
+			return duration
+		}
+		return 0
+	}
+	if duration > 0 && pos > duration {
+		return duration
+	}
+	return pos
+}
+
+func validPosition(pos float64) bool {
+	return !math.IsNaN(pos) && !math.IsInf(pos, 0) && pos >= 0
+}
+
+// Action is one intent delivered to an activity's Apply method.
+type Action struct {
+	Name      string
+	Payload   json.RawMessage
+	ActorID   string
+	ActorName string
+	// Now is the authoritative server time (Unix ms) at which the action is applied.
+	Now int64
+}
+
+// Activity is the server-side contract every built-in activity implements.
+type Activity interface {
+	Kind() string
+	// NewState returns a pointer to a fresh initial state value.
+	NewState() any
+	// ControlActions maps action names to whether they require a controller.
+	ControlActions() map[string]bool
+	// Apply validates the action and returns the next state. It must not
+	// mutate state before validation has succeeded.
+	Apply(state any, action Action) (any, error)
+}
+
+func decodePayload(raw json.RawMessage, dst any) error {
+	if len(raw) == 0 {
+		raw = []byte("{}")
+	}
+	if err := json.Unmarshal(raw, dst); err != nil {
+		return userErr("invalid_payload", "参数格式不正确")
+	}
+	return nil
+}
+
+func requireControl(activity Activity, action string) (bool, error) {
+	allowed, ok := activity.ControlActions()[action]
+	if !ok {
+		return false, userErr("unknown_action", fmt.Sprintf("未知操作：%s", action))
+	}
+	return allowed, nil
+}

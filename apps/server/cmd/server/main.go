@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"sharethefun/server/internal/activity"
 	"sharethefun/server/internal/auth"
 	"sharethefun/server/internal/config"
 	"sharethefun/server/internal/db"
@@ -70,9 +71,10 @@ func run() error {
 
 	sessions := session.NewManager(rdb, cfg.SessionTTL)
 	hub := realtime.NewHub(log)
+	activitySvc := activity.NewService(hub, httpapi.NewSnapshotStore(queries), log)
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewServer(cfg, log, pool, queries, sessions, rdb, hub).Router(),
+		Handler:           httpapi.NewServer(cfg, log, pool, queries, sessions, rdb, hub, activitySvc).Router(),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

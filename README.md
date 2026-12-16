@@ -7,7 +7,7 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)
 ![React](https://img.shields.io/badge/React-19-61dafb.svg)
-![Status](https://img.shields.io/badge/status-W2%20rooms%20%2B%20realtime-ff7a59.svg)
+![Status](https://img.shields.io/badge/status-W3%20sync%20engine-ff7a59.svg)
 
 ## 与 ShareRoom 的差异
 
@@ -42,7 +42,16 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 - [x] 前端：房间广场 / 我的房间 / 创建房间弹窗 / 房间码加入 / 房间页（主舞台 + 成员在线状态 + 实时聊天 + 重连状态 + 私密房与公开房加入页）
 - [x] 单元测试：Go（auth、room、realtime hub）+ Vitest（i18n、room 事件 reducer）+ 双浏览器 Playwright 手动 E2E 验证
 
-**下一步（W3）**：同步引擎（时钟 offset、时间轴锚点、事件日志+快照）、活动协议、主舞台 + 后台音频通道。
+**W3 已完成**
+
+- [x] 同步引擎：WS 时钟探测（四时间戳 NTP 式估计 offset + 最小 RTT 采样）、服务端权威时间轴锚点 `{ pos, serverTime, rate }`（暂停 rate=0 冻结）、客户端漂移校正算法（≤80ms 忽略 / 80–300ms ±3% 调速最多 5s / >300ms 硬跳转）
+- [x] 活动协议：`activity.action` 意图 → 控制者校验 → `Apply(state, action)` 状态机 → 带 `seq` 的 `activity.state` 广播 → PG 快照持久化/重启恢复；内置插件编译期注册（服务端 `internal/activity`，前端 `src/activities`）
+- [x] 主舞台 + 后台音频通道：`stage`（watch 插件：设置点播/直播源、播放/暂停/±10s/进度条/直播模式、双端同步时间轴读数）与常驻 `audio`（listen 插件：队列增删清、播放/暂停/切歌/seek、空队列自动起播、`track.ended` 自动切歌）
+- [x] 权限：房主/管理员/被授权控制者可操作，普通成员只读；`ended`/`track.ended` 允许任意成员上报
+- [x] 前端插件注册表（`ActivityPlugin`）、共享 `anchor` 投影函数与漂移决策库、`useRoomRealtime` 暴露 `sendAction / getServerNow / clockOffset`
+- [x] 测试：Go（watch/listen 状态机、service 权限/持久化/事件序号）、Vitest（漂移阈值边界、reducer 活动通道）、双浏览器 Playwright E2E（双端读数同步、暂停冻结、seek +10s、重连恢复）
+
+**下一步（W4）**：一起听/一起看真实媒体播放（直链 + 本地上传临时中继）、HLS/FLV 代理、播放器接入漂移校正与 ready 门控。
 
 ## 技术栈
 

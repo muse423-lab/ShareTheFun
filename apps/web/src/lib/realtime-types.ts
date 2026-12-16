@@ -1,4 +1,5 @@
 import type { Message, Room, RoomMember } from "@/lib/api";
+import type { ChannelEnvelope } from "@/lib/activity-types";
 
 /** Wire envelope shared with apps/server/internal/realtime. */
 export interface WsEnvelope {
@@ -29,6 +30,8 @@ export interface SnapshotPayload {
   onlineUserIds: string[];
   room: Room;
   members: RoomMember[];
+  stage?: ChannelEnvelope;
+  audio?: ChannelEnvelope;
 }
 
 export interface ResumeEventsPayload {
@@ -105,6 +108,7 @@ export const WS_EVENT_TYPES = {
   roomUpdated: "room.updated",
   roomDeleted: "room.deleted",
   chatNew: "chat.new",
+  activityState: "activity.state",
   ack: "ack",
   clockPong: "clock.pong",
   error: "error",
@@ -114,4 +118,12 @@ export const WS_INTENT_TYPES = {
   chatSend: "chat.send",
   clockPing: "clock.ping",
   resume: "resume",
+  activityAction: "activity.action",
 } as const;
+
+export interface ActivityActionPayload {
+  channel: "stage" | "audio";
+  action: string;
+  data?: Record<string, unknown>;
+  clientId?: string;
+}

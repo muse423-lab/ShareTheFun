@@ -106,3 +106,14 @@ WHERE room_id = sqlc.arg(room_id) AND user_id = sqlc.arg(user_id);
 UPDATE room_members
 SET role = sqlc.arg(role)
 WHERE room_id = sqlc.arg(room_id) AND user_id = sqlc.arg(user_id);
+
+-- name: UpsertRoomSnapshot :exec
+INSERT INTO room_snapshots (room_id, seq, state, updated_at)
+VALUES (sqlc.arg(room_id), sqlc.arg(seq), sqlc.arg(state)::jsonb, now())
+ON CONFLICT (room_id) DO UPDATE
+SET seq = EXCLUDED.seq, state = EXCLUDED.state, updated_at = now();
+
+-- name: GetRoomSnapshot :one
+SELECT *
+FROM room_snapshots
+WHERE room_id = sqlc.arg(room_id);

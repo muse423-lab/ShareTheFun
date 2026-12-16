@@ -16,6 +16,7 @@ import {
 import { AnimeMascot } from "@/components/AnimeMascot";
 import { AnimeSky } from "@/components/AnimeSky";
 import { BrandLogo } from "@/components/BrandLogo";
+import { AudioBar } from "@/components/room/AudioBar";
 import { ChatPanel, StatusPill } from "@/components/room/ChatPanel";
 import { MembersPanel } from "@/components/room/MembersPanel";
 import { StagePanel } from "@/components/room/StagePanel";
@@ -45,6 +46,10 @@ export default function RoomPage() {
     messagesLoading,
     refetchDetail,
     sendChat,
+    sendAction,
+    getServerNow,
+    clockOffset,
+    clockSynced,
   } = useRoomRealtime(code);
 
   const [copied, setCopied] = useState(false);
@@ -184,6 +189,9 @@ export default function RoomPage() {
         detail.members.filter((m) => m.online).map((m) => [m.userId, true as const]),
       );
   const onlineList = members.filter((m) => online[m.userId]);
+  const myMember = members.find((m) => m.userId === user.id);
+  const canControl =
+    room.myRole === "owner" || room.myRole === "admin" || Boolean(myMember?.isController);
 
   function handleLeave() {
     const isOwner = room.myRole === "owner";
@@ -254,7 +262,26 @@ export default function RoomPage() {
       </header>
 
       <main className="relative z-10 mx-auto grid max-w-7xl gap-5 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <StagePanel code={code} onlineMembers={onlineList} />
+        <div className="flex min-w-0 flex-col gap-5">
+          <StagePanel
+            code={code}
+            onlineMembers={onlineList}
+            stage={state.stage}
+            canControl={canControl}
+            serverNow={getServerNow}
+            clockOffset={clockOffset}
+            clockSynced={clockSynced}
+            sendAction={sendAction}
+          />
+          <AudioBar
+            envelope={state.audio}
+            canControl={canControl}
+            serverNow={getServerNow}
+            clockOffset={clockOffset}
+            clockSynced={clockSynced}
+            sendAction={sendAction}
+          />
+        </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)]">
           <MembersPanel members={members} online={online} currentUserId={user.id} />

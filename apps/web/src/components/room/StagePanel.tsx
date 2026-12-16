@@ -1,49 +1,97 @@
-import { Gamepad2, MonitorPlay, Music2, Sparkles, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import {
+  Gamepad2,
+  Loader2,
+  MonitorPlay,
+  Music2,
+  Play,
+  Sparkles,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 
+import { getActivityPlugin, type ActivityActionSender } from "@/activities";
 import { AnimeMascot } from "@/components/AnimeMascot";
 import { MemberAvatar } from "@/components/room/MemberAvatar";
-import { t, type MessageKey } from "@/i18n";
+import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
+import type { ChannelEnvelope } from "@/lib/activity-types";
 import type { RoomMember } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 interface StagePanelProps {
   code: string;
   onlineMembers: RoomMember[];
+  stage: ChannelEnvelope;
+  canControl: boolean;
+  serverNow: () => number;
+  clockOffset: number;
+  clockSynced: boolean;
+  sendAction: ActivityActionSender;
 }
 
-const UPCOMING: {
+interface IdleTile {
   icon: LucideIcon;
-  title: MessageKey;
-  desc: MessageKey;
+  title: "feature.watch" | "feature.listen" | "feature.play";
+  desc: string;
   chip: string;
   rotate: string;
-}[] = [
+  badge: string;
+}
+
+const IDLE_TILES: IdleTile[] = [
   {
     icon: MonitorPlay,
     title: "feature.watch",
-    desc: "feature.watch.desc",
+    desc: "视频、直播、本地影片，进度毫秒级同步",
     chip: "bg-honey",
     rotate: "-rotate-1",
+    badge: "W4",
   },
   {
     icon: Music2,
     title: "feature.listen",
-    desc: "feature.listen.desc",
+    desc: "后台歌单不停播，边玩边听",
     chip: "bg-sakura",
     rotate: "rotate-1",
+    badge: "BGM",
   },
   {
     icon: Gamepad2,
     title: "feature.play",
-    desc: "feature.play.desc",
+    desc: "五子棋、你画我猜，插件化活动",
     chip: "bg-sky",
     rotate: "-rotate-1",
+    badge: "W7",
   },
 ];
 
-/** Main stage placeholder for W2; activities land here in W3+. */
-export function StagePanel({ code, onlineMembers }: StagePanelProps) {
+/** Main stage: renders the foreground activity plugin or an idle activity picker. */
+export function StagePanel({
+  code,
+  onlineMembers,
+  stage,
+  canControl,
+  serverNow,
+  clockOffset,
+  clockSynced,
+  sendAction,
+}: StagePanelProps) {
   const onlineCount = onlineMembers.length;
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const plugin = stage.kind ? getActivityPlugin(stage.kind) : undefined;
+  const StageView = plugin?.StageView;
+  const stageActive = Boolean(StageView && stage.kind && stage.state != null);
+
+  async function setStage(kind: string) {
+    setPending(true);
+    setError(null);
+    const res = await sendAction("stage", "set", { kind });
+    setPending(false);
+    if (!res.ok) setError(res.error ?? t("activity.error.generic"));
+  }
 
   return (
     <section className="manga-panel relative flex flex-col overflow-hidden rounded-[2rem]">
@@ -57,7 +105,13 @@ export function StagePanel({ code, onlineMembers }: StagePanelProps) {
               {t("room.stage.title")}
             </span>
             <h2 className="title-pop mt-3 text-2xl font-black sm:text-3xl">
-              {t("room.stage.placeholder")}
+              {stageActive && plugin ? (
+                <>
+                  {t(plugin.titleKey)} — {stage.updatedBy ?? t("brand.name")}
+                </>
+              ) : (
+                t("room.stage.placeholder")
+              )}
             </h2>
             <p className="mt-2 max-w-md text-xs font-bold text-white [text-shadow:1px_1px_0_rgba(59,35,40,0.5)] sm:text-sm">
               {t("room.stage.placeholderDesc")}
@@ -94,39 +148,113 @@ export function StagePanel({ code, onlineMembers }: StagePanelProps) {
         </div>
       </div>
 
-      <div className="relative flex flex-1 flex-col justify-center gap-3 bg-card p-5 sm:p-7">
-        <div aria-hidden className="dot-grid pointer-events-none absolute inset-0 opacity-40" />
-        <p className="relative text-[11px] font-black tracking-[0.18em] text-muted-foreground">
-          {t("room.stage.upcoming")}
-        </p>
-        <div className="relative grid gap-3 sm:grid-cols-3">
-          {UPCOMING.map(({ icon: Icon, title, desc, chip, rotate }) => (
-            <div
-              key={title}
-              className={cn(
-                "relative rounded-2xl border-2 border-ink/80 bg-white/90 p-3.5 opacity-90 shadow-pop-sm",
-                rotate,
+      {stageActive && StageView && plugin ? (
+        <div className="relative flex flex-1 flex-col bg-card">
+          <div className="relative flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink/10 px-5 pt-4 sm:px-7">
+            <div className="flex items-center gap-2">
+              <span className="rounded-lg border-2 border-ink bg-honey px-2 py-0.5 text-[10px] font-black text-ink shadow-pop-sm">
+                {t(plugin.titleKey)}
+              </span>
+              {stage.updatedBy && (
+                <span className="text-[11px] font-bold text-muted-foreground">
+                  {t("activity.updatedBy", { name: stage.updatedBy })}
+                </span>
               )}
-            >
-              <span className="absolute right-2.5 top-2.5 rounded-md border-2 border-ink bg-honey px-1.5 py-0.5 text-[9px] font-black text-ink">
-                W3
-              </span>
-              <span
-                className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-xl border-2 border-ink text-ink",
-                  chip,
-                )}
-              >
-                <Icon className="h-4 w-4" strokeWidth={2.5} />
-              </span>
-              <p className="mt-2 text-sm font-black">{t(title)}</p>
-              <p className="mt-0.5 text-[10px] font-semibold leading-relaxed text-muted-foreground">
-                {t(desc)}
-              </p>
             </div>
-          ))}
+            {canControl && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void setStage("")}
+                disabled={pending}
+              >
+                {pending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <X className="h-3.5 w-3.5" />
+                )}
+                {t("activity.ending")}
+              </Button>
+            )}
+          </div>
+          {error && (
+            <p className="px-5 pt-2 text-[11px] font-bold text-destructive sm:px-7">{error}</p>
+          )}
+          <StageView
+            envelope={stage}
+            canControl={canControl}
+            serverNow={serverNow}
+            clockOffset={clockOffset}
+            clockSynced={clockSynced}
+            sendAction={sendAction}
+          />
         </div>
-      </div>
+      ) : (
+        <div className="relative flex flex-1 flex-col justify-center gap-3 bg-card p-5 sm:p-7">
+          <div aria-hidden className="dot-grid pointer-events-none absolute inset-0 opacity-40" />
+          <div className="relative flex items-center justify-between gap-2">
+            <p className="text-[11px] font-black tracking-[0.18em] text-muted-foreground">
+              {stageActive
+                ? t("activity.idleHint")
+                : canControl
+                  ? t("activity.choose")
+                  : t("activity.idleHint")}
+            </p>
+            {error && <p className="text-[11px] font-bold text-destructive">{error}</p>}
+          </div>
+
+          <div className="relative grid gap-3 sm:grid-cols-3">
+            {IDLE_TILES.map(({ icon: Icon, title, desc, chip, rotate, badge }) => {
+              const isWatch = title === "feature.watch";
+              return (
+                <div
+                  key={title}
+                  className={cn(
+                    "relative flex flex-col rounded-2xl border-2 border-ink/80 bg-white/90 p-3.5 shadow-pop-sm",
+                    rotate,
+                  )}
+                >
+                  <span className="absolute right-2.5 top-2.5 rounded-md border-2 border-ink bg-honey px-1.5 py-0.5 text-[9px] font-black text-ink">
+                    {badge}
+                  </span>
+                  <span
+                    className={cn(
+                      "flex h-9 w-9 items-center justify-center rounded-xl border-2 border-ink text-ink",
+                      chip,
+                    )}
+                  >
+                    <Icon className="h-4 w-4" strokeWidth={2.5} />
+                  </span>
+                  <p className="mt-2 text-sm font-black">{t(title)}</p>
+                  <p className="mt-0.5 text-[10px] font-semibold leading-relaxed text-muted-foreground">
+                    {desc}
+                  </p>
+                  {isWatch && canControl && (
+                    <Button
+                      size="sm"
+                      className="mt-3 w-full"
+                      disabled={pending}
+                      onClick={() => void setStage("watch")}
+                    >
+                      {pending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5" />
+                      )}
+                      {t("activity.start.watch")}
+                    </Button>
+                  )}
+                  {title === "feature.listen" && (
+                    <p className="mt-2 text-[10px] font-bold text-primary">
+                      {t("activity.audio.keepPlaying")}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

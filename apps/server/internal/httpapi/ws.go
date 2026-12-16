@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"sharethefun/server/internal/activity"
 	"sharethefun/server/internal/api"
 	"sharethefun/server/internal/db"
 	"sharethefun/server/internal/realtime"
@@ -30,12 +31,14 @@ const (
 )
 
 type wsSnapshotPayload struct {
-	Seq           int64            `json:"seq"`
-	RoomID        string           `json:"roomId"`
-	ServerTime    int64            `json:"serverTime"`
-	OnlineUserIDs []string         `json:"onlineUserIds"`
-	Room          api.Room         `json:"room"`
-	Members       []api.RoomMember `json:"members"`
+	Seq           int64                    `json:"seq"`
+	RoomID        string                   `json:"roomId"`
+	ServerTime    int64                    `json:"serverTime"`
+	OnlineUserIDs []string                 `json:"onlineUserIds"`
+	Room          api.Room                 `json:"room"`
+	Members       []api.RoomMember         `json:"members"`
+	Stage         activity.ChannelEnvelope `json:"stage"`
+	Audio         activity.ChannelEnvelope `json:"audio"`
 }
 
 type wsChatNewPayload struct {
@@ -144,6 +147,7 @@ func (s *Server) handleWS(c *gin.Context) {
 		_ = conn.Close(websocket.StatusInternalError, "snapshot failed")
 		return
 	}
+	stageEnv, audioEnv := s.activity.Snapshot(ctx, r.ID)
 	snap := wsSnapshotPayload{
 		Seq:           s.hub.CurrentSeq(r.ID),
 		RoomID:        r.ID.String(),
@@ -151,6 +155,8 @@ func (s *Server) handleWS(c *gin.Context) {
 		OnlineUserIDs: s.hub.OnlineUserIDs(r.ID),
 		Room:          detail.Room,
 		Members:       detail.Members,
+		Stage:         stageEnv,
+		Audio:         audioEnv,
 	}
 	if err := writeEnvelopeDirect(ctx, conn, realtime.Envelope{
 		Type:    realtime.TypeRoomSnapshot,
@@ -254,6 +260,8 @@ func (s *Server) makeIntentHandler(r db.Room, user authedUser) intentHandler {
 		switch env.Type {
 		case realtime.TypeChatSend:
 			s.handleChatSend(ctx, client, env, r, user)
+		case realtime.TypeActivityAction:
+			s.handleActivityAction(ctx, client, env, r, user)
 		case realtime.TypeClockPing:
 			var p realtime.ClockPingPayload
 			if err := json.Unmarshal(env.Payload, &p); err != nil {
@@ -342,6 +350,44 @@ func (s *Server) handleChatSend(ctx context.Context, client *realtime.Client, en
 	if _, err := s.hub.Publish(r.ID, realtime.TypeChatNew, wsChatNewPayload{Message: apiMsg}); err != nil {
 		s.log.Error("publish chat.new", "error", err)
 		ackFail("internal_error", "发送失败，请重试")
+		return
+	}
+	client.SendJSON(realtime.TypeAck, env.AckID, realtime.AckPayload{Ok: true, ClientID: p.ClientID})
+}
+
+func (s *Server) handleActivityAction(ctx context.Context, client *realtime.Client, env realtime.Envelope, r db.Room, user authedUser) {
+	ackFail := func(code, message string) {
+		client.SendJSON(realtime.TypeAck, env.AckID, realtime.AckPayload{Ok: false, Code: code, Message: message})
+	}
+
+	var p realtime.ActivityActionPayload
+	if err := json.Unmarshal(env.Payload, &p); err != nil {
+		ackFail("invalid_payload", "参数格式不正确")
+		return
+	}
+
+	member, ok, err := s.membership(ctx, r.ID, user.ID)
+	if err != nil {
+		s.log.Error("activity membership check", "error", err)
+		ackFail("internal_error", "操作失败，请重试")
+		return
+	}
+	if !ok {
+		ackFail("not_member", "你已不在这个房间")
+		return
+	}
+	isController := member.Role == "owner" || member.Role == "admin" || member.IsController
+
+	if _, err := s.activity.Apply(ctx, r.ID, activity.Actor{
+		ID:          user.ID.String(),
+		DisplayName: user.DisplayName,
+	}, p.Channel, p.Action, p.Data, isController); err != nil {
+		if ue, ok := activity.AsUserError(err); ok {
+			ackFail(ue.Code, ue.Message)
+			return
+		}
+		s.log.Error("activity apply", "error", err)
+		ackFail("internal_error", "操作失败，请重试")
 		return
 	}
 	client.SendJSON(realtime.TypeAck, env.AckID, realtime.AckPayload{Ok: true, ClientID: p.ClientID})

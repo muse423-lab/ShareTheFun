@@ -8,9 +8,10 @@ const ProtocolVersion = 1
 
 // Client → server intent types.
 const (
-	TypeChatSend  = "chat.send"
-	TypeClockPing = "clock.ping"
-	TypeResume    = "resume"
+	TypeChatSend       = "chat.send"
+	TypeClockPing      = "clock.ping"
+	TypeResume         = "resume"
+	TypeActivityAction = "activity.action"
 )
 
 // Server → client event types.
@@ -24,6 +25,7 @@ const (
 	TypeRoomUpdated      = "room.updated"
 	TypeRoomDeleted      = "room.deleted"
 	TypeChatNew          = "chat.new"
+	TypeActivityState    = "activity.state"
 	TypeAck              = "ack"
 	TypeClockPong        = "clock.pong"
 	TypeError            = "error"
@@ -78,6 +80,13 @@ type ChatSendPayload struct {
 
 type ResumePayload struct {
 	AfterSeq int64 `json:"afterSeq"`
+}
+
+type ActivityActionPayload struct {
+	Channel  string          `json:"channel"`
+	Action   string          `json:"action"`
+	Data     json.RawMessage `json:"data,omitempty"`
+	ClientID string          `json:"clientId,omitempty"`
 }
 
 type ClockPingPayload struct {

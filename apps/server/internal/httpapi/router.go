@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"sharethefun/server/internal/activity"
 	"sharethefun/server/internal/api"
 	"sharethefun/server/internal/config"
 	"sharethefun/server/internal/db"
@@ -25,6 +26,7 @@ type Server struct {
 	sessions *session.Manager
 	rdb      *redis.Client
 	hub      *realtime.Hub
+	activity *activity.Service
 }
 
 func NewServer(
@@ -35,8 +37,9 @@ func NewServer(
 	sessions *session.Manager,
 	rdb *redis.Client,
 	hub *realtime.Hub,
+	activitySvc *activity.Service,
 ) *Server {
-	return &Server{cfg: cfg, log: log, pool: pool, queries: queries, sessions: sessions, rdb: rdb, hub: hub}
+	return &Server{cfg: cfg, log: log, pool: pool, queries: queries, sessions: sessions, rdb: rdb, hub: hub, activity: activitySvc}
 }
 
 // Router builds the Gin engine with all routes registered.
