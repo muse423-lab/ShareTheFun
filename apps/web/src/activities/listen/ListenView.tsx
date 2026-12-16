@@ -129,7 +129,7 @@ export function ListenView({
             </Button>
           )}
           {shownError && (
-            <p role="alert" className="text-xs font-medium text-[#ffb4b4]">
+            <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
               {shownError}
             </p>
           )}
@@ -138,7 +138,7 @@ export function ListenView({
         <>
           <div className="relative overflow-hidden rounded-2xl border border-white/8 bg-gradient-to-br from-white/[0.07] to-white/[0.02] p-4 sm:p-5">
             <div className="flex items-start gap-4">
-              <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-gradient-to-br from-primary via-[#ff9a7b] to-sakura text-[#1a1216] shadow-glow">
+              <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-gradient-to-br from-primary via-[#9be7ff] to-sakura text-[#081226] shadow-glow">
                 <Music2 className={cn("h-8 w-8", isPlaying && "animate-soft-pulse")} />
               </span>
               <div className="min-w-0 flex-1">
@@ -312,7 +312,7 @@ export function ListenView({
       )}
 
       {shownError && current && (
-        <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-[#ffb4b4]">
+        <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-[#ffc3d2]">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           {shownError}
         </p>
@@ -520,7 +520,7 @@ function AddTrackDialog({
             {shownError && (
               <p
                 role="alert"
-                className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffb4b4]"
+                className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
               >
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                 {shownError}

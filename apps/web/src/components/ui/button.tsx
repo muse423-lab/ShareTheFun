@@ -12,7 +12,7 @@ const buttonVariants = cva(
         default:
           "bg-primary text-primary-foreground shadow-glow hover:bg-primary-hover active:translate-y-px",
         secondary:
-          "border border-white/10 bg-elevated text-foreground hover:border-white/20 hover:bg-[#2a3142]",
+          "border border-white/10 bg-elevated text-foreground hover:border-white/20 hover:bg-[#24315c]",
         outline:
           "border border-white/12 bg-transparent text-foreground hover:border-white/25 hover:bg-white/[0.06]",
         ghost: "text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",

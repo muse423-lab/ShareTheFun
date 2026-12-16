@@ -651,6 +651,7 @@ components:
           nullable: true
           minLength: 4
           maxLength: 64
+          description: Required for private rooms (min 4 chars); must be omitted or null for public rooms
         maxMembers:
           type: integer
           minimum: 2
@@ -678,7 +679,7 @@ components:
           nullable: true
           minLength: 4
           maxLength: 64
-          description: Omit to keep unchanged, null or empty string to remove
+          description: For private rooms only. Omit to keep the current password; provide a new value to change it. Public rooms never keep a password (switching to public clears it; setting one on a public room is rejected)
         maxMembers:
           type: integer
           minimum: 2

@@ -7,7 +7,6 @@ import {
   Loader2,
   MonitorPlay,
   MonitorUp,
-  Pencil,
   Settings2,
   Trash2,
   X,
@@ -16,6 +15,7 @@ import {
 
 import type { ActivityActionSender } from "@/activities";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { GamePickerDialog } from "@/components/room/GamePickerDialog";
 import { RoomSettingsDialog } from "@/components/room/RoomSettingsDialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -34,7 +34,7 @@ interface RoomManagePanelProps {
 }
 
 interface ActivityChoice {
-  kind: "watch" | "listen" | "draw" | "gomoku";
+  kind: "watch" | "listen" | "play";
   labelKey: MessageKey;
   icon: LucideIcon;
 }
@@ -42,8 +42,7 @@ interface ActivityChoice {
 const ACTIVITY_CHOICES: ActivityChoice[] = [
   { kind: "watch", labelKey: "feature.watch", icon: MonitorPlay },
   { kind: "listen", labelKey: "feature.listen", icon: Headphones },
-  { kind: "draw", labelKey: "feature.draw", icon: Pencil },
-  { kind: "gomoku", labelKey: "feature.gomoku", icon: Gamepad2 },
+  { kind: "play", labelKey: "feature.play", icon: Gamepad2 },
 ];
 
 /**
@@ -67,10 +66,12 @@ export function RoomManagePanel({
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [gamePickerOpen, setGamePickerOpen] = useState(false);
 
   const isOwner = room.myRole === "owner";
   const canManageRoom = room.myRole === "owner" || room.myRole === "admin";
   const stageActive = stage.kind !== "";
+  const gameActive = stage.kind === "gomoku" || stage.kind === "draw";
 
   const deleteMutation = useMutation({
     mutationFn: () => api.rooms.remove(code),
@@ -160,7 +161,8 @@ export function RoomManagePanel({
             </p>
             <div className="grid grid-cols-2 gap-2">
               {ACTIVITY_CHOICES.map(({ kind, labelKey, icon: Icon }) => {
-                const active = stage.kind === kind;
+                const isPlay = kind === "play";
+                const active = isPlay ? gameActive : stage.kind === kind;
                 return (
                   <Button
                     key={kind}
@@ -169,17 +171,32 @@ export function RoomManagePanel({
                     variant="outline"
                     className={cn(
                       "h-9 justify-start gap-2 px-3 text-[13px]",
+                      isPlay && "col-span-2",
                       active &&
                         "border-primary/50 bg-primary/15 text-primary hover:bg-primary/20",
                     )}
-                    disabled={pending || active}
-                    onClick={() => void setStage(kind)}
+                    disabled={pending || (!isPlay && active)}
+                    onClick={() => {
+                      if (isPlay) {
+                        setGamePickerOpen(true);
+                      } else {
+                        void setStage(kind);
+                      }
+                    }}
                   >
                     <Icon className="h-4 w-4" />
                     {t(labelKey)}
                   </Button>
                 );
               })}
+              {gameActive && (
+                <p className="col-span-2 -mt-0.5 text-[11px] text-muted-foreground">
+                  {t("games.current", {
+                    name:
+                      stage.kind === "gomoku" ? t("feature.gomoku") : t("feature.draw"),
+                  })}
+                </p>
+              )}
               <Button
                 type="button"
                 size="sm"
@@ -224,7 +241,7 @@ export function RoomManagePanel({
           </p>
         )}
         {shownError && (
-          <p role="alert" className="text-xs font-medium text-[#ffb4b4]">
+          <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
             {shownError}
           </p>
         )}
@@ -263,6 +280,16 @@ export function RoomManagePanel({
       )}
 
       <RoomSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} room={room} />
+      <GamePickerDialog
+        open={gamePickerOpen}
+        onOpenChange={setGamePickerOpen}
+        pending={pending}
+        currentKind={gameActive ? stage.kind : undefined}
+        onPick={(kind) => {
+          setGamePickerOpen(false);
+          void setStage(kind);
+        }}
+      />
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

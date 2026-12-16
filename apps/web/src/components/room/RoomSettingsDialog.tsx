@@ -28,7 +28,6 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
   const [visibility, setVisibility] = useState<RoomVisibility>(room.visibility);
   const [maxMembers, setMaxMembers] = useState(room.maxMembers);
   const [password, setPassword] = useState("");
-  const [removePassword, setRemovePassword] = useState(false);
   const [tagsInput, setTagsInput] = useState(room.tags.join(" "));
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +38,6 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
     setVisibility(room.visibility);
     setMaxMembers(room.maxMembers);
     setPassword("");
-    setRemovePassword(false);
     setTagsInput(room.tags.join(" "));
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -58,9 +56,7 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
           .filter(Boolean)
           .slice(0, 5),
       };
-      if (room.hasPassword && removePassword) {
-        body.password = "";
-      } else if (password.trim()) {
+      if (visibility === "private" && password.trim()) {
         body.password = password;
       }
       return api.rooms.update(room.code, body);
@@ -81,9 +77,19 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
     onOpenChange(next);
   }
 
+  function chooseVisibility(next: RoomVisibility) {
+    setVisibility(next);
+    setError(null);
+    if (next === "public") setPassword("");
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (visibility === "private" && !room.hasPassword && !password.trim()) {
+      setError(t("rooms.error.privatePasswordRequired"));
+      return;
+    }
     mutation.mutate();
   }
 
@@ -138,19 +144,26 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
               <div className="grid grid-cols-2 gap-2.5">
                 <VisibilityOption
                   active={visibility === "public"}
-                  onClick={() => setVisibility("public")}
+                  onClick={() => chooseVisibility("public")}
                   icon={<Globe className="h-4 w-4" />}
                   title={t("rooms.field.visibility.public")}
                   desc={t("rooms.field.visibility.public.desc")}
                 />
                 <VisibilityOption
                   active={visibility === "private"}
-                  onClick={() => setVisibility("private")}
+                  onClick={() => chooseVisibility("private")}
                   icon={<Lock className="h-4 w-4" />}
                   title={t("rooms.field.visibility.private")}
                   desc={t("rooms.field.visibility.private.desc")}
                 />
               </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                {t(
+                  visibility === "public"
+                    ? "rooms.password.rulePublic"
+                    : "rooms.password.rulePrivate",
+                )}
+              </p>
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -179,23 +192,28 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="edit-room-password" label={t("rooms.field.password")}>
-                <Input
-                  id="edit-room-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={
-                    room.hasPassword
-                      ? t("rooms.settings.passwordKeep")
-                      : t("rooms.field.password.placeholder")
-                  }
-                  maxLength={64}
-                  autoComplete="new-password"
-                  disabled={removePassword}
-                />
-              </Field>
-              <Field id="edit-room-tags" label={t("rooms.field.tags")}>
+              {visibility === "private" && (
+                <Field id="edit-room-password" label={t("rooms.field.password")}>
+                  <Input
+                    id="edit-room-password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      room.hasPassword
+                        ? t("rooms.settings.passwordKeep")
+                        : t("rooms.field.password.requiredPlaceholder")
+                    }
+                    maxLength={64}
+                    autoComplete="new-password"
+                  />
+                </Field>
+              )}
+              <Field
+                id="edit-room-tags"
+                label={t("rooms.field.tags")}
+                className={visibility === "public" ? "sm:col-span-2" : undefined}
+              >
                 <Input
                   id="edit-room-tags"
                   value={tagsInput}
@@ -205,22 +223,10 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
               </Field>
             </div>
 
-            {room.hasPassword && (
-              <label className="flex w-fit cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={removePassword}
-                  onChange={(e) => setRemovePassword(e.target.checked)}
-                  className="h-4 w-4 accent-primary"
-                />
-                {t("rooms.settings.removePassword")}
-              </label>
-            )}
-
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-[#ffb4b4]"
+                className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-[#ffc3d2]"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                 <span>{error}</span>
@@ -251,9 +257,19 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
   );
 }
 
-function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+function Field({
+  id,
+  label,
+  children,
+  className,
+}: {
+  id: string;
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={cn("flex flex-col gap-1.5", className)}>
       <Label htmlFor={id}>{label}</Label>
       {children}
     </div>

@@ -9,6 +9,7 @@ import {
   joinRoom,
   newUserWithContext,
   parseClockSeconds,
+  registerUser,
   sendText,
   uniqueName,
 } from "./helpers";
@@ -123,6 +124,55 @@ test("account, room, chat, reactions, recall, P2P file and plaza search", async 
   await bob.context.close();
 });
 
+
+test("room visibility password policy: public forbids, private requires", async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  const page = await registerUser(ctx, uniqueName("policy"));
+  const roomName = uniqueName("Policy");
+
+  // Default is private; submitting without a password is rejected client-side.
+  await page.getByRole("button", { name: /创建房间/ }).first().click();
+  await page.fill("#room-name", roomName);
+  await expect(page.locator("#room-password")).toBeVisible();
+  const createDialog = page.getByRole("dialog");
+  await createDialog.getByRole("button", { name: /创建并进入/ }).click();
+  await expect(createDialog.getByRole("alert")).toContainText("私密房间必须设置密码");
+
+  // Public hides the password field; private shows it again.
+  await createDialog.getByRole("button", { name: /公开/ }).click();
+  await expect(page.locator("#room-password")).toHaveCount(0);
+  await createDialog.getByRole("button", { name: /私密/ }).click();
+  await expect(page.locator("#room-password")).toBeVisible();
+  await page.fill("#room-password", "secret12");
+  await createDialog.getByRole("button", { name: /创建并进入/ }).click();
+  await page.waitForURL(/\/rooms\/[A-Z0-9]{6}$/, { timeout: 10_000 });
+
+  // Settings: switching to public removes the password (field hidden, save ok).
+  await page.getByRole("tab", { name: "管理" }).click();
+  await page.getByRole("button", { name: "编辑房间设置" }).click();
+  const settings = page.getByRole("dialog");
+  await expect(settings.locator("#edit-room-password")).toBeVisible();
+  await settings.getByRole("button", { name: /公开/ }).click();
+  await expect(settings.locator("#edit-room-password")).toHaveCount(0);
+  await settings.getByRole("button", { name: "保存修改" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Switching back to private now requires a new password.
+  await page.getByRole("button", { name: "编辑房间设置" }).click();
+  const settings2 = page.getByRole("dialog");
+  await settings2.getByRole("button", { name: /私密/ }).click();
+  await expect(settings2.locator("#edit-room-password")).toBeVisible();
+  await settings2.getByRole("button", { name: "保存修改" }).click();
+  await expect(settings2.getByRole("alert")).toContainText("私密房间必须设置密码");
+  await settings2.locator("#edit-room-password").fill("secret34");
+  await settings2.getByRole("button", { name: "保存修改" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await ctx.close();
+});
+
 test("synced watch timeline and gomoku game", async ({ browser }) => {
   const alice = await newUserWithContext(browser, "alice");
   const bob = await newUserWithContext(browser, "bob");
@@ -170,8 +220,11 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
   await alice.page.getByRole("button", { name: "结束活动" }).click();
   await expect(bob.page.getByText("主舞台空闲中").first()).toBeVisible();
 
-  // ---- Gomoku: seats, alternating moves, win detection ----
-  await alice.page.getByRole("button", { name: "五子棋" }).click();
+  // ---- Gomoku: pick via 一起玩, then seats, alternating moves, win detection ----
+  await alice.page.getByRole("button", { name: "一起玩", exact: true }).click();
+  const gomokuPicker = alice.page.getByRole("dialog");
+  await expect(gomokuPicker).toBeVisible();
+  await gomokuPicker.getByRole("button", { name: "五子棋", exact: true }).click();
   await expect(bob.page.locator("[data-stf-gomoku-board]")).toBeVisible();
   await alice.page.getByRole("button", { name: "选黑棋" }).click();
   await bob.page.getByRole("button", { name: "选白棋" }).click();
@@ -214,7 +267,10 @@ test("draw and guess keeps the secret word private and syncs strokes", async ({
   await joinRoom(bob.page, code);
 
   await alice.page.getByRole("tab", { name: "管理" }).click();
-  await alice.page.getByRole("button", { name: "你画我猜", exact: true }).click();
+  await alice.page.getByRole("button", { name: "一起玩", exact: true }).click();
+  const drawPicker = alice.page.getByRole("dialog");
+  await expect(drawPicker).toBeVisible();
+  await drawPicker.getByRole("button", { name: "你画我猜", exact: true }).click();
   await expect(bob.page.getByRole("button", { name: "加入游戏" })).toBeVisible();
   await alice.page.getByRole("button", { name: "加入游戏" }).click();
   await bob.page.getByRole("button", { name: "加入游戏" }).click();

@@ -82,12 +82,14 @@ type AuthResponse struct {
 
 // CreateRoomRequest defines model for CreateRoomRequest.
 type CreateRoomRequest struct {
-	Description *string         `json:"description,omitempty"`
-	MaxMembers  *int            `json:"maxMembers,omitempty"`
-	Name        string          `json:"name"`
-	Password    *string         `json:"password"`
-	Tags        *[]string       `json:"tags,omitempty"`
-	Visibility  *RoomVisibility `json:"visibility,omitempty"`
+	Description *string `json:"description,omitempty"`
+	MaxMembers  *int    `json:"maxMembers,omitempty"`
+	Name        string  `json:"name"`
+
+	// Password Required for private rooms (min 4 chars); must be omitted or null for public rooms
+	Password   *string         `json:"password"`
+	Tags       *[]string       `json:"tags,omitempty"`
+	Visibility *RoomVisibility `json:"visibility,omitempty"`
 }
 
 // ErrorBody defines model for ErrorBody.
@@ -237,7 +239,7 @@ type UpdateRoomRequest struct {
 	MaxMembers  *int    `json:"maxMembers,omitempty"`
 	Name        *string `json:"name,omitempty"`
 
-	// Password Omit to keep unchanged, null or empty string to remove
+	// Password For private rooms only. Omit to keep the current password; provide a new value to change it. Public rooms never keep a password (switching to public clears it; setting one on a public room is rejected)
 	Password   *string         `json:"password"`
 	Tags       *[]string       `json:"tags,omitempty"`
 	Visibility *RoomVisibility `json:"visibility,omitempty"`

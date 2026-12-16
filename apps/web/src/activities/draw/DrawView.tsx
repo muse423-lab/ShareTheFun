@@ -28,7 +28,7 @@ import type { ActivityViewProps } from "@/activities/types";
 
 const CANVAS_W = 1000;
 const CANVAS_H = 750;
-const PALETTE = ["#1b1f27", "#ff7a59", "#ffc857", "#7fd1ae", "#7db8e8", "#ff8fa3", "#a78bfa"];
+const PALETTE = ["#0f1730", "#6ea8ff", "#9be7ff", "#c4b5fd", "#ff9ed2", "#7ce8d5", "#8fb8ff"];
 const WIDTHS = [4, 8, 16, 28];
 const ERASER_WIDTH = 28;
 
@@ -271,7 +271,7 @@ export function DrawView({
                 className={cn(
                   "tabular inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold",
                   remainingSec <= 15
-                    ? "border-destructive/40 bg-destructive/10 text-[#ffb4b4]"
+                    ? "border-destructive/40 bg-destructive/10 text-[#ffc3d2]"
                     : "border-white/8 bg-white/[0.04] text-foreground",
                 )}
               >
@@ -418,8 +418,8 @@ export function DrawView({
                   onPointerCancel={handlePointerUp}
                 />
                 {phase === "roundEnd" && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0e1014]/70 p-4 text-center backdrop-blur-[2px]">
-                    <p className="rounded-xl border border-primary/40 bg-[#151922] px-5 py-2 text-xl font-bold text-foreground shadow-float">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0b1020]/75 p-4 text-center backdrop-blur-[2px]">
+                    <p className="rounded-xl border border-primary/40 bg-[#111831] px-5 py-2 text-xl font-bold text-foreground shadow-float">
                       {t("draw.answer", { word: state.revealedWord ?? "" })}
                     </p>
                     {canControl && (
@@ -558,7 +558,7 @@ export function DrawView({
           )}
 
           {error && (
-            <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-[#ffb4b4]">
+            <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-[#ffc3d2]">
               {error}
             </p>
           )}

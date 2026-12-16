@@ -257,13 +257,27 @@ func (s *Server) handleCreateRoom(c *gin.Context) {
 			return
 		}
 	}
+	// Visibility/password invariant: public rooms have no password, private
+	// rooms must be password protected.
+	rawPassword := ""
+	if req.Password != nil {
+		rawPassword = *req.Password
+	}
+	if visibility == "public" && rawPassword != "" {
+		abortError(c, http.StatusBadRequest, "public_room_no_password", "公开房间不能设置密码")
+		return
+	}
+	if visibility == "private" && rawPassword == "" {
+		abortError(c, http.StatusBadRequest, "private_room_password_required", "私密房间必须设置密码")
+		return
+	}
 	var passwordHash *string
-	if req.Password != nil && *req.Password != "" {
-		if err := room.ValidateRoomPassword(*req.Password); err != nil {
+	if rawPassword != "" {
+		if err := room.ValidateRoomPassword(rawPassword); err != nil {
 			abortError(c, http.StatusBadRequest, "invalid_password", err.Error())
 			return
 		}
-		h, err := auth.HashPassword(*req.Password)
+		h, err := auth.HashPassword(rawPassword)
 		if err != nil {
 			s.log.Error("hash room password", "error", err)
 			abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
@@ -439,6 +453,10 @@ func (s *Server) handleUpdateRoom(c *gin.Context) {
 		if *req.Password == "" {
 			passwordHash = nil
 		} else {
+			if visibility == "public" {
+				abortError(c, http.StatusBadRequest, "public_room_no_password", "公开房间不能设置密码")
+				return
+			}
 			if err := room.ValidateRoomPassword(*req.Password); err != nil {
 				abortError(c, http.StatusBadRequest, "invalid_password", err.Error())
 				return
@@ -451,6 +469,20 @@ func (s *Server) handleUpdateRoom(c *gin.Context) {
 			}
 			passwordHash = &h
 		}
+	}
+	if visibility == "public" {
+		// Public rooms never keep a password (switching public -> clears it).
+		passwordHash = nil
+	}
+	if err := room.CheckPasswordPolicy(visibility, passwordHash != nil); err != nil {
+		code := "invalid_room_policy"
+		if errors.Is(err, room.ErrPublicRoomHasPassword) {
+			code = "public_room_no_password"
+		} else if errors.Is(err, room.ErrPrivateRoomNeedsPassword) {
+			code = "private_room_password_required"
+		}
+		abortError(c, http.StatusBadRequest, code, err.Error())
+		return
 	}
 	if tags == nil {
 		tags = []string{}

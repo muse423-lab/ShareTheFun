@@ -688,7 +688,7 @@ function RoomEntryCard({ room, title, desc, pending, error, onSubmit }: RoomEntr
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-[#ffb4b4]"
+              className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-[#ffc3d2]"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
               <span>{error}</span>

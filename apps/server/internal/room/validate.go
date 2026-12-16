@@ -25,6 +25,9 @@ var (
 	ErrInvalidPassword    = errors.New("房间密码长度需为 4–64 个字符")
 	ErrInvalidMaxMembers  = errors.New("房间人数上限需为 2–8 人")
 	ErrInvalidVisibility  = errors.New("房间可见性只能是 public 或 private")
+
+	ErrPublicRoomHasPassword    = errors.New("公开房间不能设置密码")
+	ErrPrivateRoomNeedsPassword = errors.New("私密房间必须设置密码")
 )
 
 // NormalizeName trims and collapses internal whitespace.
@@ -96,6 +99,22 @@ func ValidateMaxMembers(n int) error {
 func ValidateVisibility(v string) error {
 	if v != "public" && v != "private" {
 		return ErrInvalidVisibility
+	}
+	return nil
+}
+
+// CheckPasswordPolicy enforces the room visibility/password invariant:
+// public rooms must not have a password; private rooms must have one.
+func CheckPasswordPolicy(visibility string, hasPassword bool) error {
+	switch visibility {
+	case "public":
+		if hasPassword {
+			return ErrPublicRoomHasPassword
+		}
+	case "private":
+		if !hasPassword {
+			return ErrPrivateRoomNeedsPassword
+		}
 	}
 	return nil
 }

@@ -11,12 +11,12 @@ interface RoomCardProps {
 }
 
 const COVERS = [
-  "from-[#ff7a59] via-[#ff8f74] to-[#ffc857]",
-  "from-[#ff8fa3] via-[#e879a0] to-[#ffb38a]",
-  "from-[#7db8e8] via-[#7f9be8] to-[#a78bfa]",
-  "from-[#7fd1ae] via-[#5fb9c7] to-[#7db8e8]",
-  "from-[#ffc857] via-[#ff9f59] to-[#ff7a59]",
-  "from-[#a78bfa] via-[#c084fc] to-[#ff8fa3]",
+  "from-[#3b6fe0] via-[#5b8cff] to-[#9be7ff]",
+  "from-[#7b6cf6] via-[#a78bfa] to-[#ff9ed2]",
+  "from-[#1e88e5] via-[#4cc9f0] to-[#7ce8d5]",
+  "from-[#5b8cff] via-[#7dd3fc] to-[#c4b5fd]",
+  "from-[#6d5efc] via-[#9b7bff] to-[#6ea8ff]",
+  "from-[#ff9ed2] via-[#c4b5fd] to-[#7dd3fc]",
 ];
 
 function coverGradient(seed: string): string {

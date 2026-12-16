@@ -85,3 +85,18 @@ func TestValidateRoomPasswordAndMembers(t *testing.T) {
 		t.Error("1 member should fail")
 	}
 }
+
+func TestCheckPasswordPolicy(t *testing.T) {
+	if err := CheckPasswordPolicy("public", false); err != nil {
+		t.Errorf("public without password should be allowed: %v", err)
+	}
+	if !errors.Is(CheckPasswordPolicy("public", true), ErrPublicRoomHasPassword) {
+		t.Error("public with password should fail")
+	}
+	if err := CheckPasswordPolicy("private", true); err != nil {
+		t.Errorf("private with password should be allowed: %v", err)
+	}
+	if !errors.Is(CheckPasswordPolicy("private", false), ErrPrivateRoomNeedsPassword) {
+		t.Error("private without password should fail")
+	}
+}

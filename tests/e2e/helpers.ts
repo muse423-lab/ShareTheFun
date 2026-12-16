@@ -45,6 +45,8 @@ export async function createPublicRoom(
   await page.getByRole("button", { name: /创建房间/ }).first().click();
   await page.fill("#room-name", name);
   await page.getByRole("button", { name: /公开/ }).click();
+  // Public rooms never expose a password field.
+  await expect(page.locator("#room-password")).toHaveCount(0);
   if (tags) await page.fill("#room-tags", tags);
   await page.getByRole("button", { name: /创建并进入/ }).click();
   await page.waitForURL(/\/rooms\/[A-Z0-9]{6}$/);

@@ -49,7 +49,7 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
         description: description.trim(),
         visibility,
         maxMembers,
-        password: password.trim() ? password : null,
+        password: visibility === "private" ? password : null,
         tags,
       });
     },
@@ -68,9 +68,19 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
     onOpenChange(next);
   }
 
+  function chooseVisibility(next: RoomVisibility) {
+    setVisibility(next);
+    setError(null);
+    if (next === "public") setPassword("");
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (visibility === "private" && !password.trim()) {
+      setError(t("rooms.error.privatePasswordRequired"));
+      return;
+    }
     mutation.mutate();
   }
 
@@ -126,19 +136,26 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
               <div className="grid grid-cols-2 gap-2.5">
                 <VisibilityOption
                   active={visibility === "public"}
-                  onClick={() => setVisibility("public")}
+                  onClick={() => chooseVisibility("public")}
                   icon={<Globe className="h-4 w-4" />}
                   title={t("rooms.field.visibility.public")}
                   desc={t("rooms.field.visibility.public.desc")}
                 />
                 <VisibilityOption
                   active={visibility === "private"}
-                  onClick={() => setVisibility("private")}
+                  onClick={() => chooseVisibility("private")}
                   icon={<Lock className="h-4 w-4" />}
                   title={t("rooms.field.visibility.private")}
                   desc={t("rooms.field.visibility.private.desc")}
                 />
               </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                {t(
+                  visibility === "public"
+                    ? "rooms.password.rulePublic"
+                    : "rooms.password.rulePrivate",
+                )}
+              </p>
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -167,18 +184,25 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="room-password" label={t("rooms.field.password")}>
-                <Input
-                  id="room-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t("rooms.field.password.placeholder")}
-                  maxLength={64}
-                  autoComplete="new-password"
-                />
-              </Field>
-              <Field id="room-tags" label={t("rooms.field.tags")}>
+              {visibility === "private" && (
+                <Field id="room-password" label={t("rooms.field.password")}>
+                  <Input
+                    id="room-password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t("rooms.field.password.requiredPlaceholder")}
+                    maxLength={64}
+                    autoComplete="new-password"
+                    required
+                  />
+                </Field>
+              )}
+              <Field
+                id="room-tags"
+                label={t("rooms.field.tags")}
+                className={visibility === "public" ? "sm:col-span-2" : undefined}
+              >
                 <Input
                   id="room-tags"
                   value={tagsInput}
@@ -191,7 +215,7 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-[#ffb4b4]"
+                className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-[#ffc3d2]"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                 <span>{error}</span>
@@ -222,9 +246,19 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
   );
 }
 
-function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+function Field({
+  id,
+  label,
+  children,
+  className,
+}: {
+  id: string;
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={cn("flex flex-col gap-1.5", className)}>
       <Label htmlFor={id}>{label}</Label>
       {children}
     </div>

@@ -361,6 +361,7 @@ export interface components {
             name: string;
             description?: string;
             visibility?: components["schemas"]["RoomVisibility"];
+            /** @description Required for private rooms (min 4 chars); must be omitted or null for public rooms */
             password?: string | null;
             maxMembers?: number;
             tags?: string[];
@@ -369,7 +370,7 @@ export interface components {
             name?: string;
             description?: string;
             visibility?: components["schemas"]["RoomVisibility"];
-            /** @description Omit to keep unchanged, null or empty string to remove */
+            /** @description For private rooms only. Omit to keep the current password; provide a new value to change it. Public rooms never keep a password (switching to public clears it; setting one on a public room is rejected) */
             password?: string | null;
             maxMembers?: number;
             tags?: string[];

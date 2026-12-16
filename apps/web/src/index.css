@@ -1,39 +1,39 @@
 @import "tailwindcss";
 
 /*
- * ShareTheFun design tokens — modern dark cinema UI (SyncTV-inspired layout),
- * warm coral brand accent, no mascot / comic decorations.
+ * ShareTheFun design tokens — anime cool-tone dark UI (夜空深蓝底 + 晴空蓝
+ * 主色 + 冰青 / 薰衣草紫 / 樱粉点缀). SyncTV-style layout is unchanged.
  */
 @theme {
-  --color-night: #0e1014;
-  --color-surface: #151922;
-  --color-panel: #1a1f2b;
-  --color-elevated: #222838;
+  --color-night: #0b1020;
+  --color-surface: #111831;
+  --color-panel: #151d3a;
+  --color-elevated: #1d2950;
 
-  --color-background: #0e1014;
-  --color-foreground: #f4f0ea;
-  --color-card: #1a1f2b;
-  --color-card-foreground: #f4f0ea;
+  --color-background: #0b1020;
+  --color-foreground: #eef3ff;
+  --color-card: #151d3a;
+  --color-card-foreground: #eef3ff;
 
-  --color-primary: #ff7a59;
-  --color-primary-foreground: #fff8f5;
-  --color-primary-hover: #ff9274;
-  --color-primary-deep: #e85d3d;
-  --color-secondary: #222838;
-  --color-secondary-foreground: #e7e3dc;
-  --color-muted: #1f2533;
-  --color-muted-foreground: #98a2b3;
-  --color-accent: #ffc857;
-  --color-accent-foreground: #1a130a;
-  --color-honey: #ffc857;
-  --color-sakura: #ff8fa3;
-  --color-mint: #7fd1ae;
-  --color-sky: #7db8e8;
-  --color-destructive: #f26d6d;
+  --color-primary: #6ea8ff;
+  --color-primary-foreground: #071124;
+  --color-primary-hover: #8fbeff;
+  --color-primary-deep: #4f88ea;
+  --color-secondary: #1c2850;
+  --color-secondary-foreground: #dce7ff;
+  --color-muted: #18213f;
+  --color-muted-foreground: #94a6cf;
+  --color-accent: #9be7ff;
+  --color-accent-foreground: #06202b;
+  --color-honey: #c4b5fd;
+  --color-sakura: #ff9ed2;
+  --color-mint: #7ce8d5;
+  --color-sky: #7dd3fc;
+  --color-destructive: #ff7a9a;
   --color-destructive-foreground: #ffffff;
-  --color-border: rgba(255, 255, 255, 0.08);
-  --color-input: rgba(255, 255, 255, 0.14);
-  --color-ring: #ff7a59;
+  --color-border: rgba(160, 190, 255, 0.12);
+  --color-input: rgba(160, 190, 255, 0.2);
+  --color-ring: #6ea8ff;
 
   --font-sans:
     "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
@@ -42,9 +42,9 @@
     "JetBrains Mono", ui-monospace, "SFMono-Regular", "Cascadia Code",
     Consolas, monospace;
 
-  --shadow-card: 0 18px 50px -28px rgba(0, 0, 0, 0.75);
-  --shadow-float: 0 24px 60px -20px rgba(0, 0, 0, 0.8);
-  --shadow-glow: 0 10px 30px -10px rgba(255, 122, 89, 0.55);
+  --shadow-card: 0 18px 50px -28px rgba(0, 8, 30, 0.85);
+  --shadow-float: 0 24px 60px -20px rgba(0, 8, 30, 0.85);
+  --shadow-glow: 0 10px 30px -10px rgba(110, 168, 255, 0.55);
 
   --radius-4xl: 1.75rem;
 }
@@ -67,16 +67,17 @@
     color: var(--color-foreground);
     background-color: var(--color-night);
     background-image:
-      radial-gradient(1100px 560px at 8% -10%, rgba(255, 122, 85, 0.16), transparent 60%),
-      radial-gradient(900px 520px at 96% -4%, rgba(255, 143, 163, 0.1), transparent 60%);
+      radial-gradient(1100px 560px at 8% -10%, rgba(110, 168, 255, 0.2), transparent 60%),
+      radial-gradient(900px 520px at 96% -4%, rgba(155, 231, 255, 0.12), transparent 60%),
+      radial-gradient(900px 560px at 50% 115%, rgba(196, 181, 253, 0.12), transparent 62%);
     background-attachment: fixed;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   ::selection {
-    background: rgba(255, 122, 89, 0.35);
-    color: #fff;
+    background: rgba(110, 168, 255, 0.35);
+    color: #f4f8ff;
   }
 
   button,
@@ -88,7 +89,7 @@
   /* Slim dark scrollbars */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+    scrollbar-color: rgba(160, 190, 255, 0.18) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -97,12 +98,12 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(160, 190, 255, 0.18);
     border-radius: 999px;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.24);
+    background: rgba(160, 190, 255, 0.3);
   }
 }
 
@@ -156,17 +157,18 @@
   animation: soft-pulse 1.8s ease-in-out infinite;
 }
 
-/* Warm ambient background for the auth brand panel. */
+/* Cool anime night ambient background for the auth brand panel. */
 .cinema-aurora {
   background:
-    radial-gradient(520px 380px at 18% 12%, rgba(255, 200, 87, 0.28), transparent 62%),
-    radial-gradient(620px 420px at 86% 78%, rgba(255, 143, 163, 0.24), transparent 64%),
-    linear-gradient(155deg, #1c1315 0%, #2a1820 46%, #16131c 100%);
+    radial-gradient(520px 380px at 18% 12%, rgba(155, 231, 255, 0.26), transparent 62%),
+    radial-gradient(620px 420px at 86% 78%, rgba(196, 181, 253, 0.28), transparent 64%),
+    radial-gradient(420px 320px at 62% 22%, rgba(255, 158, 210, 0.12), transparent 60%),
+    linear-gradient(155deg, #0b1230 0%, #182350 46%, #1d1b4a 100%);
 }
 
 /* Fine dot texture used on gradient cards. */
 .cover-dots {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(238, 243, 255, 0.24) 1px, transparent 1px);
   background-size: 12px 12px;
 }
 

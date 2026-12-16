@@ -141,7 +141,7 @@ export function WatchActivityView({
               <div
                 className={cn(
                   "absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 p-4 pt-10 text-center text-white",
-                  isPlaying ? "bg-black/60" : "bg-gradient-to-b from-[#0e1014]/80 to-black/85",
+                  isPlaying ? "bg-black/60" : "bg-gradient-to-b from-[#0b1020]/85 to-black/85",
                 )}
               >
                 {!isPlaying && (
@@ -181,7 +181,7 @@ export function WatchActivityView({
                 {engine.error && (
                   <p
                     role="alert"
-                    className="mt-1 flex max-w-md items-center gap-1.5 text-xs font-medium text-[#ffb4b4]"
+                    className="mt-1 flex max-w-md items-center gap-1.5 text-xs font-medium text-[#ffc3d2]"
                   >
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                     {engine.error}
@@ -271,7 +271,7 @@ export function WatchActivityView({
           </div>
 
           {error && (
-            <p role="alert" className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#ffb4b4]">
+            <p role="alert" className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#ffc3d2]">
               <AlertCircle className="h-3.5 w-3.5" />
               {error}
             </p>
@@ -516,7 +516,7 @@ function WatchSourceDialog({
             {shownError && (
               <p
                 role="alert"
-                className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffb4b4]"
+                className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
               >
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                 {shownError}

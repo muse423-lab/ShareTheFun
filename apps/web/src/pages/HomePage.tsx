@@ -136,7 +136,7 @@ export default function HomePage() {
           <BrandLogo />
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-3.5">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br from-primary to-sakura text-[11px] font-bold text-[#1a1216]">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br from-primary to-sakura text-[11px] font-bold text-[#081226]">
                 {initial}
               </span>
               <div className="hidden flex-col leading-none sm:flex">

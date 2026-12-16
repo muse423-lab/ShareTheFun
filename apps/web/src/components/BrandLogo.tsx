@@ -12,7 +12,7 @@ export function BrandLogo({ className }: BrandLogoProps) {
       <img
         src="/icons/logo-mark.svg"
         alt=""
-        className="h-9 w-9 rounded-xl border border-white/10 bg-[#fff8f0] p-1.5 shadow-card"
+        className="h-9 w-9 rounded-xl border border-white/10 bg-[#eaf1ff] p-1.5 shadow-card"
       />
       <div className="flex flex-col leading-none">
         <span className="text-[15px] font-extrabold tracking-tight text-foreground">

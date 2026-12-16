@@ -76,8 +76,8 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
           className={cn(
             "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold",
             color === "black"
-              ? "border-white/20 bg-[#11151d] text-white/80"
-              : "border-white/30 bg-[#f4f0ea] text-[#1a1216]",
+              ? "border-white/20 bg-[#101a3a] text-white/80"
+              : "border-white/30 bg-[#f2f6ff] text-[#081226]",
           )}
         >
           {color === "black" ? "●" : "○"}
@@ -133,7 +133,7 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
             aria-label={t("feature.gomoku")}
             data-stf-gomoku-board
           >
-            <rect x="2" y="2" width="556" height="556" rx="16" fill="#e7c891" stroke="#0e1014" strokeWidth="4" />
+            <rect x="2" y="2" width="556" height="556" rx="16" fill="#dbe6fb" stroke="#0b1020" strokeWidth="4" />
             {Array.from({ length: SIZE }, (_, i) => (
               <g key={i}>
                 <line
@@ -141,7 +141,7 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                   y1={coord(i)}
                   x2={coord(SIZE - 1)}
                   y2={coord(i)}
-                  stroke="#5a4028"
+                  stroke="#3a4a78"
                   strokeWidth={1.4}
                   opacity={0.7}
                 />
@@ -150,14 +150,14 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                   y1={coord(0)}
                   x2={coord(i)}
                   y2={coord(SIZE - 1)}
-                  stroke="#5a4028"
+                  stroke="#3a4a78"
                   strokeWidth={1.4}
                   opacity={0.7}
                 />
               </g>
             ))}
             {STAR_POINTS.map(([r, c]) => (
-              <circle key={`star-${r}-${c}`} cx={coord(c)} cy={coord(r)} r={4} fill="#5a4028" />
+              <circle key={`star-${r}-${c}`} cx={coord(c)} cy={coord(r)} r={4} fill="#3a4a78" />
             ))}
             {board.map((row, r) =>
               (row ?? []).map((cell, c) =>
@@ -173,8 +173,8 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                       cx={coord(c)}
                       cy={coord(r)}
                       r={16}
-                      fill={cell === 1 ? "#141922" : "#f8f5ef"}
-                      stroke={cell === 1 ? "#2c3646" : "#c9bba3"}
+                      fill={cell === 1 ? "#101a3a" : "#f2f6ff"}
+                      stroke={cell === 1 ? "#4b6fc4" : "#a9bde6"}
                       strokeWidth={2}
                     />
                     <circle
@@ -194,8 +194,8 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                 cx={coord(state.lastMove.c)}
                 cy={coord(state.lastMove.r)}
                 r={6}
-                fill="#ff7a59"
-                stroke="#fff8f5"
+                fill="#6ea8ff"
+                stroke="#0b1020"
                 strokeWidth={2}
               />
             )}
@@ -206,7 +206,7 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                 cy={coord(r)}
                 r={19}
                 fill="none"
-                stroke="#ff7a59"
+                stroke="#ff8fc7"
                 strokeWidth={4}
               />
             ))}
@@ -255,7 +255,7 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
               <span className="text-xs text-muted-foreground">{t("gomoku.spectator")}</span>
             )}
             {error && (
-              <p role="alert" className="text-xs font-medium text-[#ffb4b4]">
+              <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
                 {error}
               </p>
             )}

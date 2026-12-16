@@ -308,7 +308,7 @@ export function ChatPanel({
                 {!mine && (
                   <span
                     className={cn(
-                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-gradient-to-br text-[10px] font-bold text-[#1a1216]",
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-gradient-to-br text-[10px] font-bold text-[#081226]",
                       avatarGradient(name),
                     )}
                   >
@@ -422,7 +422,7 @@ export function ChatPanel({
       </div>
 
       {sendError && (
-        <p role="alert" className="shrink-0 px-4 pb-1.5 text-xs font-medium text-[#ffb4b4]">
+        <p role="alert" className="shrink-0 px-4 pb-1.5 text-xs font-medium text-[#ffc3d2]">
           {sendError}
         </p>
       )}
@@ -435,7 +435,7 @@ export function ChatPanel({
           <>
             <div className="flex h-10 flex-1 items-center gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3">
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />
-              <span className="tabular text-xs font-semibold text-[#ffb4b4]">
+              <span className="tabular text-xs font-semibold text-[#ffc3d2]">
                 {t("chat.recording")} {formatDuration(recordMs)}
               </span>
             </div>
@@ -635,7 +635,7 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
         <div className="flex flex-col gap-1.5">
           <p
             role="alert"
-            className="flex items-center gap-1 text-[10px] font-medium text-[#ffb4b4]"
+            className="flex items-center gap-1 text-[10px] font-medium text-[#ffc3d2]"
           >
             <AlertCircle className="h-3 w-3 shrink-0" />
             {error}

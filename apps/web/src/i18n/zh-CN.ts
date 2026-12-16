@@ -366,6 +366,17 @@ export const zhCN = {
   "activity.watch.noSourceDesc": "支持 MP4 / WebM / HLS(.m3u8) / 直播 FLV 直链，或上传本地视频",
   "rooms.manage.activitiesDesc": "选择主舞台要进行的活动；切换活动会结束当前内容",
   "rooms.manage.roomInfo": "房间信息",
+  "games.pick.title": "选择小游戏",
+  "games.pick.desc": "选择主舞台要运行的小游戏；切换会结束当前对局",
+  "games.gomoku.desc": "回合制 · 双人对弈，五连获胜",
+  "games.draw.desc": "派对互动 · 轮流作画，猜词得分",
+  "games.current.badge": "当前",
+  "games.current": "当前小游戏：{name}",
+  "rooms.password.rulePublic": "公开房间不能设置密码",
+  "rooms.password.rulePrivate": "私密房间必须设置密码",
+  "rooms.field.password.requiredPlaceholder": "请输入房间密码（必填）",
+  "rooms.error.privatePasswordRequired": "私密房间必须设置密码",
+  "rooms.error.publicPasswordForbidden": "公开房间不能设置密码",
 } as const;
 
 export type MessageKey = keyof typeof zhCN;
