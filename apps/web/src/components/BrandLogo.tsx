@@ -2,33 +2,23 @@ import { cn } from "@/lib/utils";
 
 interface BrandLogoProps {
   className?: string;
-  /** "light" renders white text with ink pop shadow for use on sunset gradients. */
+  /** Kept for call-site compatibility; on dark surfaces both tones render light text. */
   tone?: "light" | "dark";
 }
 
-export function BrandLogo({ className, tone = "dark" }: BrandLogoProps) {
-  const light = tone === "light";
+export function BrandLogo({ className }: BrandLogoProps) {
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
       <img
         src="/icons/logo-mark.svg"
         alt=""
-        className="h-11 w-11 -rotate-3 rounded-2xl border-2 border-ink bg-white p-1.5 shadow-pop-sm"
+        className="h-9 w-9 rounded-xl border border-white/10 bg-[#fff8f0] p-1.5 shadow-card"
       />
       <div className="flex flex-col leading-none">
-        <span
-          className={cn("text-xl font-black tracking-tight", light ? "text-white" : "text-ink")}
-          style={light ? { textShadow: "2px 2px 0 #3b2328" } : undefined}
-        >
+        <span className="text-[15px] font-extrabold tracking-tight text-foreground">
           ShareTheFun
         </span>
-        <span
-          className={cn(
-            "mt-1 text-[11px] font-black tracking-[0.3em]",
-            light ? "text-honey" : "text-primary",
-          )}
-          style={light ? { textShadow: "1px 1px 0 #3b2328" } : undefined}
-        >
+        <span className="mt-1 text-[10px] font-semibold tracking-[0.28em] text-primary">
           一起玩
         </span>
       </div>

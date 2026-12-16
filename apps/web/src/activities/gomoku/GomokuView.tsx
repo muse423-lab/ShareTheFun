@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Crown, Flag, Loader2, RotateCcw } from "lucide-react";
+import { Flag, Loader2, RotateCcw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
@@ -66,24 +66,28 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
     return (
       <div
         className={cn(
-          "flex items-center gap-2.5 rounded-2xl border-2 border-ink bg-white px-3 py-2 shadow-pop-sm",
-          isTurn && "ring-2 ring-primary ring-offset-2 ring-offset-card",
+          "flex items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-colors",
+          isTurn
+            ? "border-primary/50 bg-primary/[0.08]"
+            : "border-white/8 bg-white/[0.03]",
         )}
       >
         <span
           className={cn(
-            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink text-[10px] font-black",
-            color === "black" ? "bg-[#2b1d20] text-white" : "bg-white text-ink",
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold",
+            color === "black"
+              ? "border-white/20 bg-[#11151d] text-white/80"
+              : "border-white/30 bg-[#f4f0ea] text-[#1a1216]",
           )}
         >
           {color === "black" ? "●" : "○"}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-black">
+          <p className="truncate text-xs font-semibold text-foreground">
             {player ? player.name : t("gomoku.emptySeat")}
-            {mine && <span className="ml-1 text-primary">({t("gomoku.you")})</span>}
+            {mine && <span className="ml-1 text-[10px] font-medium text-primary">({t("gomoku.you")})</span>}
           </p>
-          <p className="text-[10px] font-semibold text-muted-foreground">
+          <p className="text-[10px] text-muted-foreground">
             {color === "black" ? t("gomoku.seat.black") : t("gomoku.seat.white")}
           </p>
         </div>
@@ -91,6 +95,7 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
           <Button
             size="sm"
             variant="secondary"
+            className="h-8 shrink-0"
             disabled={pending}
             onClick={() => void send("seat", { color })}
           >
@@ -102,28 +107,33 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
   };
 
   return (
-    <div className="relative flex-1 p-5 sm:p-7">
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px]">
+    <div className="relative flex min-h-full flex-col p-4 sm:p-5">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_230px]">
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-honey px-3 py-1 text-xs font-black text-ink shadow-pop-sm">
-              <Crown className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-2 rounded-lg border border-white/8 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-foreground">
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  state.status === "playing" ? "bg-primary" : "bg-mint",
+                )}
+              />
               {statusText}
-              {pending && <Loader2 className="h-3 w-3 animate-spin" />}
+              {pending && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
             </span>
-            <span className="font-mono text-[11px] font-black text-muted-foreground">
+            <span className="tabular font-mono text-[11px] text-muted-foreground">
               {state.moveCount ?? 0} / 225
             </span>
           </div>
 
           <svg
             viewBox="0 0 560 560"
-            className="mx-auto w-full max-w-[540px] touch-none select-none"
+            className="mx-auto w-full max-w-[540px] touch-none select-none rounded-xl shadow-card"
             role="img"
             aria-label={t("feature.gomoku")}
             data-stf-gomoku-board
           >
-            <rect x="3" y="3" width="554" height="554" rx="18" fill="#f6d7a4" stroke="#3b2328" strokeWidth="6" />
+            <rect x="2" y="2" width="556" height="556" rx="16" fill="#e7c891" stroke="#0e1014" strokeWidth="4" />
             {Array.from({ length: SIZE }, (_, i) => (
               <g key={i}>
                 <line
@@ -131,41 +141,49 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                   y1={coord(i)}
                   x2={coord(SIZE - 1)}
                   y2={coord(i)}
-                  stroke="#3b2328"
-                  strokeWidth={1.5}
-                  opacity={0.75}
+                  stroke="#5a4028"
+                  strokeWidth={1.4}
+                  opacity={0.7}
                 />
                 <line
                   x1={coord(i)}
                   y1={coord(0)}
                   x2={coord(i)}
                   y2={coord(SIZE - 1)}
-                  stroke="#3b2328"
-                  strokeWidth={1.5}
-                  opacity={0.75}
+                  stroke="#5a4028"
+                  strokeWidth={1.4}
+                  opacity={0.7}
                 />
               </g>
             ))}
             {STAR_POINTS.map(([r, c]) => (
-              <circle key={`star-${r}-${c}`} cx={coord(c)} cy={coord(r)} r={4} fill="#3b2328" />
+              <circle key={`star-${r}-${c}`} cx={coord(c)} cy={coord(r)} r={4} fill="#5a4028" />
             ))}
             {board.map((row, r) =>
               (row ?? []).map((cell, c) =>
                 cell ? (
                   <g key={`stone-${r}-${c}`}>
                     <circle
+                      cx={coord(c) + 1.5}
+                      cy={coord(r) + 2}
+                      r={16}
+                      fill="rgba(0,0,0,0.22)"
+                    />
+                    <circle
                       cx={coord(c)}
                       cy={coord(r)}
                       r={16}
-                      fill={cell === 1 ? "#2b1d20" : "#fffdf8"}
-                      stroke="#3b2328"
-                      strokeWidth={2.5}
+                      fill={cell === 1 ? "#141922" : "#f8f5ef"}
+                      stroke={cell === 1 ? "#2c3646" : "#c9bba3"}
+                      strokeWidth={2}
                     />
                     <circle
                       cx={coord(c) - 5}
                       cy={coord(r) - 5}
                       r={3.5}
-                      fill={cell === 1 ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.9)"}
+                      fill={
+                        cell === 1 ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.95)"
+                      }
                     />
                   </g>
                 ) : null,
@@ -175,9 +193,9 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
               <circle
                 cx={coord(state.lastMove.c)}
                 cy={coord(state.lastMove.r)}
-                r={7}
-                fill={state.lastMove.color === 1 ? "#ffc857" : "#ff7a59"}
-                stroke="#3b2328"
+                r={6}
+                fill="#ff7a59"
+                stroke="#fff8f5"
                 strokeWidth={2}
               />
             )}
@@ -234,12 +252,10 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                 </Button>
               </div>
             ) : (
-              <span className="text-[11px] font-bold text-muted-foreground">
-                {t("gomoku.spectator")}
-              </span>
+              <span className="text-xs text-muted-foreground">{t("gomoku.spectator")}</span>
             )}
             {error && (
-              <p role="alert" className="text-[11px] font-bold text-destructive">
+              <p role="alert" className="text-xs font-medium text-[#ffb4b4]">
                 {error}
               </p>
             )}
@@ -249,15 +265,13 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
         <div className="flex flex-col gap-2.5">
           {seatCard("black", black)}
           {seatCard("white", white)}
-          <div className="rounded-2xl border-2 border-ink/15 bg-secondary/40 p-3 text-[11px] font-semibold text-muted-foreground">
+          <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3 text-[11px] leading-relaxed text-muted-foreground">
             <p>
               {t("gomoku.turn.black")} / {t("gomoku.turn.white")}
             </p>
             <p className="mt-1">
               {t("gomoku.lastMove")}：
-              {state.lastMove
-                ? `(${state.lastMove.r + 1}, ${state.lastMove.c + 1})`
-                : "—"}
+              {state.lastMove ? `(${state.lastMove.r + 1}, ${state.lastMove.c + 1})` : "—"}
             </p>
           </div>
         </div>

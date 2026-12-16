@@ -26,14 +26,27 @@ test("account, room, chat, reactions, recall, P2P file and plaza search", async 
   const code = await createPublicRoom(alice.page, roomName, tag);
   await joinRoom(bob.page, code);
 
-  // ---- Layout: right-side management panel, collapsible listen form ----
+  // ---- Layout: right-side management tab, listen as a click-to-configure activity ----
+  await alice.page.getByRole("tab", { name: "管理" }).click();
+  await bob.page.getByRole("tab", { name: "管理" }).click();
   await expect(alice.page.getByText("房间管理")).toBeVisible();
   await expect(bob.page.getByText("仅控制者可管理活动")).toBeVisible();
+
+  await alice.page.getByRole("button", { name: "一起听", exact: true }).click();
+  await expect(alice.page.getByRole("button", { name: "添加歌曲" })).toBeVisible();
   await expect(alice.page.locator('input[placeholder="歌曲名称"]')).toHaveCount(0);
   await alice.page.getByRole("button", { name: "添加歌曲" }).click();
-  await expect(alice.page.locator('input[placeholder="歌曲名称"]')).toBeVisible();
-  await alice.page.getByRole("button", { name: "添加歌曲" }).click();
+  const trackDialog = alice.page.getByRole("dialog");
+  await expect(trackDialog.locator('input[placeholder="歌曲名称"]')).toBeVisible();
+  await trackDialog.getByRole("button", { name: "取消" }).click();
+  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
   await expect(alice.page.locator('input[placeholder="歌曲名称"]')).toHaveCount(0);
+  await alice.page.getByRole("button", { name: "结束活动" }).click();
+  await expect(alice.page.getByText("主舞台空闲中").first()).toBeVisible();
+
+  // Back to the chat tab for both players.
+  await alice.page.getByRole("tab", { name: "聊天" }).click();
+  await bob.page.getByRole("tab", { name: "聊天" }).click();
 
   // ---- Text chat + reaction ----
   await sendText(alice.page, "hello smoke room");
@@ -117,7 +130,9 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
   await joinRoom(bob.page, code);
 
   // ---- Watch: shared timeline driven by the sync engine ----
+  await alice.page.getByRole("tab", { name: "管理" }).click();
   await alice.page.getByRole("button", { name: "一起看", exact: true }).click();
+  await alice.page.getByRole("button", { name: "设置视频" }).click();
   await alice.page.fill("#watch-url", "https://example.com/smoke.mp4");
   await alice.page.fill("#watch-title", "Smoke Movie");
   await alice.page.fill("#watch-duration", "120");
@@ -198,7 +213,8 @@ test("draw and guess keeps the secret word private and syncs strokes", async ({
   const code = await createPublicRoom(alice.page, uniqueName("Draw"));
   await joinRoom(bob.page, code);
 
-  await alice.page.getByRole("button", { name: "你画我猜" }).click();
+  await alice.page.getByRole("tab", { name: "管理" }).click();
+  await alice.page.getByRole("button", { name: "你画我猜", exact: true }).click();
   await expect(bob.page.getByRole("button", { name: "加入游戏" })).toBeVisible();
   await alice.page.getByRole("button", { name: "加入游戏" }).click();
   await bob.page.getByRole("button", { name: "加入游戏" }).click();

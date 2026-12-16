@@ -2,9 +2,8 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
-  Check,
-  Copy,
   Gamepad2,
+  Headphones,
   Loader2,
   MonitorPlay,
   MonitorUp,
@@ -19,7 +18,6 @@ import type { ActivityActionSender } from "@/activities";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { RoomSettingsDialog } from "@/components/room/RoomSettingsDialog";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { useMediaMesh } from "@/hooks/useMediaMesh";
 import { t, type MessageKey } from "@/i18n";
@@ -36,21 +34,22 @@ interface RoomManagePanelProps {
 }
 
 interface ActivityChoice {
-  kind: "watch" | "draw" | "gomoku";
+  kind: "watch" | "listen" | "draw" | "gomoku";
   labelKey: MessageKey;
   icon: LucideIcon;
 }
 
 const ACTIVITY_CHOICES: ActivityChoice[] = [
   { kind: "watch", labelKey: "feature.watch", icon: MonitorPlay },
+  { kind: "listen", labelKey: "feature.listen", icon: Headphones },
   { kind: "draw", labelKey: "feature.draw", icon: Pencil },
   { kind: "gomoku", labelKey: "feature.gomoku", icon: Gamepad2 },
 ];
 
 /**
- * Room management panel shown in the right sidebar of the room page.
- * Holds every control that changes room/activity state: activity switching,
- * screen share, ending the stage activity, room settings and deletion.
+ * Management tab content: every control that changes room/activity state
+ * (activity switching, screen share, ending the stage activity, room settings
+ * and deletion). Lives in the right sidebar of the room page.
  */
 export function RoomManagePanel({
   code,
@@ -66,7 +65,6 @@ export function RoomManagePanel({
 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -88,17 +86,6 @@ export function RoomManagePanel({
       setDeleteOpen(false);
     },
   });
-
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-      toast(t("room.code.copied"), "success");
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast(t("common.error"), "error");
-    }
-  }
 
   async function setStage(kind: string) {
     setPending(true);
@@ -134,106 +121,126 @@ export function RoomManagePanel({
   const shownError = error ?? mesh.screen.error;
 
   return (
-    <Card className="relative shrink-0 overflow-hidden p-3">
-      <div
-        aria-hidden
-        className="halftone pointer-events-none absolute -right-4 -top-4 h-16 w-16 rounded-full opacity-25"
-      />
-
-      <div className="relative flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-1.5 text-sm font-black">
+    <div className="flex flex-col gap-5">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-foreground">
           <Settings2 className="h-4 w-4 text-primary" />
           {t("rooms.manage.title")}
         </h3>
-        <button
-          type="button"
-          onClick={() => void handleCopy()}
-          title={t("room.code.copy")}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 border-ink bg-white px-2 py-0.5 font-mono text-[11px] font-black tracking-widest text-primary shadow-pop-sm transition-transform hover:-translate-y-0.5"
-        >
-          {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-          {code}
-        </button>
+        {room.myRole && (
+          <span
+            className={cn(
+              "rounded-md px-2 py-0.5 text-[10px] font-semibold",
+              room.myRole === "owner"
+                ? "bg-primary/15 text-primary"
+                : room.myRole === "admin"
+                  ? "bg-sky/15 text-sky"
+                  : "bg-white/[0.06] text-muted-foreground",
+            )}
+          >
+            {t(
+              room.myRole === "owner"
+                ? "room.members.owner"
+                : room.myRole === "admin"
+                  ? "room.members.admin"
+                  : "rooms.card.member",
+            )}
+          </span>
+        )}
       </div>
 
-      <div className="relative mt-2.5">
-        <p className="text-[10px] font-black tracking-[0.16em] text-muted-foreground">
+      <section className="flex flex-col gap-2">
+        <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
           {t("rooms.manage.activities")}
         </p>
         {canControl ? (
-          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-            {ACTIVITY_CHOICES.map(({ kind, labelKey, icon: Icon }) => {
-              const active = stage.kind === kind;
-              return (
-                <Button
-                  key={kind}
-                  type="button"
-                  size="sm"
-                  variant={active ? "secondary" : "outline"}
-                  className={cn("justify-start gap-1.5 px-2.5", active && "shadow-pop-sm")}
-                  disabled={pending || active}
-                  onClick={() => void setStage(kind)}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {t(labelKey)}
-                </Button>
-              );
-            })}
-            <Button
-              type="button"
-              size="sm"
-              variant={stage.kind === "screen" ? "secondary" : "outline"}
-              className="justify-start gap-1.5 px-2.5"
-              disabled={pending || mesh.screen.busy || stage.kind === "screen"}
-              onClick={() => void handleStartShare()}
-            >
-              {pending || mesh.screen.busy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <MonitorUp className="h-3.5 w-3.5" />
-              )}
-              {t("screen.start")}
-            </Button>
-            {stageActive && (
+          <>
+            <p className="text-[11px] leading-relaxed text-muted-foreground/75">
+              {t("rooms.manage.activitiesDesc")}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {ACTIVITY_CHOICES.map(({ kind, labelKey, icon: Icon }) => {
+                const active = stage.kind === kind;
+                return (
+                  <Button
+                    key={kind}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className={cn(
+                      "h-9 justify-start gap-2 px-3 text-[13px]",
+                      active &&
+                        "border-primary/50 bg-primary/15 text-primary hover:bg-primary/20",
+                    )}
+                    disabled={pending || active}
+                    onClick={() => void setStage(kind)}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {t(labelKey)}
+                  </Button>
+                );
+              })}
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="col-span-2 justify-center gap-1.5"
-                disabled={pending}
-                onClick={() => void setStage("")}
-              >
-                {pending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <X className="h-3.5 w-3.5" />
+                className={cn(
+                  "col-span-2 h-9 justify-start gap-2 px-3 text-[13px]",
+                  stage.kind === "screen" &&
+                    "border-primary/50 bg-primary/15 text-primary hover:bg-primary/20",
                 )}
-                {t("activity.ending")}
+                disabled={pending || mesh.screen.busy || stage.kind === "screen"}
+                onClick={() => void handleStartShare()}
+              >
+                {pending || mesh.screen.busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <MonitorUp className="h-4 w-4" />
+                )}
+                {t("screen.start")}
               </Button>
-            )}
-          </div>
+              {stageActive && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="col-span-2 h-9 justify-center gap-1.5"
+                  disabled={pending}
+                  onClick={() => void setStage("")}
+                >
+                  {pending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <X className="h-3.5 w-3.5" />
+                  )}
+                  {t("activity.ending")}
+                </Button>
+              )}
+            </div>
+          </>
         ) : (
-          <p className="mt-1.5 text-[11px] font-semibold text-muted-foreground">
+          <p className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 text-xs text-muted-foreground">
             {t("rooms.manage.onlyControllers")}
           </p>
         )}
         {shownError && (
-          <p role="alert" className="mt-2 text-[11px] font-bold text-destructive">
+          <p role="alert" className="text-xs font-medium text-[#ffb4b4]">
             {shownError}
           </p>
         )}
-      </div>
+      </section>
 
       {canManageRoom && (
-        <div className="relative mt-2.5 border-t-2 border-ink/10 pt-2.5">
-          <p className="text-[10px] font-black tracking-[0.16em] text-muted-foreground">
+        <section className="flex flex-col gap-2 border-t border-white/8 pt-4">
+          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
             {t("rooms.manage.settings")}
           </p>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
               variant="outline"
+              className="h-9 gap-1.5"
               onClick={() => setSettingsOpen(true)}
             >
               <Settings2 className="h-3.5 w-3.5" />
@@ -243,8 +250,8 @@ export function RoomManagePanel({
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
-                className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                variant="destructive"
+                className="h-9 gap-1.5"
                 onClick={() => setDeleteOpen(true)}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -252,7 +259,7 @@ export function RoomManagePanel({
               </Button>
             )}
           </div>
-        </div>
+        </section>
       )}
 
       <RoomSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} room={room} />
@@ -266,6 +273,6 @@ export function RoomManagePanel({
         pending={deleteMutation.isPending}
         onConfirm={() => deleteMutation.mutate()}
       />
-    </Card>
+    </div>
   );
 }

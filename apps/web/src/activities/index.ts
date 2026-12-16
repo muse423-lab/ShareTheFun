@@ -1,6 +1,6 @@
 import { registerActivity } from "./types";
 import { WatchActivityView } from "./watch/WatchActivityView";
-import { ListenAudioView } from "./listen/ListenAudioView";
+import { ListenView } from "./listen/ListenView";
 import { ScreenActivityView } from "./screen/ScreenActivityView";
 import { GomokuView } from "./gomoku/GomokuView";
 import { DrawView } from "./draw/DrawView";
@@ -15,7 +15,7 @@ registerActivity({
 registerActivity({
   kind: "listen",
   titleKey: "feature.listen",
-  AudioView: ListenAudioView,
+  StageView: ListenView,
 });
 
 registerActivity({

@@ -67,7 +67,7 @@
 
 ## 活动协议（W3）
 
-房间有两条活动通道：前台 **stage**（主舞台，同一时间一个活动）与常驻后台 **audio**（`listen`，切舞台不中断）。活动实现 `Activity` 接口（`Kind / NewState / ControlActions / Apply`），内置插件在 `apps/server/internal/activity` 编译期注册，前端插件在 `apps/web/src/activities` 注册，共享同一状态结构。
+协议层保留两条活动通道：**stage**（主舞台，同一时间一个活动）与 **audio**（早期常驻后台音频通道）。**2026-12-17 前端改版后，所有内置活动（`watch` / `listen` / `screen` / `draw` / `gomoku`）均运行在 `stage` 上：`listen` 作为独立舞台活动运行，切换到其他舞台活动或结束活动时旧状态被丢弃——音乐立即停止、队列清空；`audio` 通道保留在快照与事件协议中仅作兼容，前端不再渲染后台音乐。** 活动实现 `Activity` 接口（`Kind / NewState / ControlActions / Apply`），内置插件在 `apps/server/internal/activity` 编译期注册，前端插件在 `apps/web/src/activities` 注册，共享同一状态结构。
 
 通道信封：`{ channel, kind, state, updatedBy, updatedAt }`。`stage.kind == ""` 表示空闲舞台，`state` 为 `null`。
 
@@ -102,9 +102,9 @@
 | `seek` | 是 | `{ position }` | 秒；超过时长时钳制（直播不支持） |
 | `ended` | 否（任何成员） | — | 点播结束后回到 idle（直播忽略） |
 
-### listen（audio）
+### listen（audio，亦作为 stage 活动运行）
 
-状态：`{ queue: Track[], currentIndex, playback }`，`Track = { id, title, artist?, url, duration?, addedBy? }`
+状态：`{ queue: Track[], currentIndex, playback }`。当前前端以 `activity.action { channel: "stage", action: "set", data: { kind: "listen" } }` 启动「一起听」，其余动作同样发往 `stage` 通道；切换舞台活动即重置状态并停止播放。，`Track = { id, title, artist?, url, duration?, addedBy? }`
 
 | action | 控制者 | data | 说明 |
 |---|---|---|---|

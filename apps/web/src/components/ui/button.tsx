@@ -5,25 +5,26 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-2xl border-2 text-sm font-black transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-55 active:translate-x-[3px] active:translate-y-[3px] active:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-primary/70 focus-visible:ring-offset-2 focus-visible:ring-offset-night disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "border-ink bg-primary text-primary-foreground shadow-pop hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-primary-deep hover:shadow-[6px_6px_0_0_#3b2328]",
+          "bg-primary text-primary-foreground shadow-glow hover:bg-primary-hover active:translate-y-px",
         secondary:
-          "border-ink bg-honey text-ink shadow-pop hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#ffd678] hover:shadow-[6px_6px_0_0_#3b2328]",
+          "border border-white/10 bg-elevated text-foreground hover:border-white/20 hover:bg-[#2a3142]",
         outline:
-          "border-ink bg-card text-ink shadow-pop-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-secondary hover:shadow-pop",
-        ghost:
-          "border-transparent text-muted-foreground shadow-none hover:border-ink hover:bg-secondary hover:text-ink hover:shadow-pop-sm",
-        link: "border-transparent text-primary shadow-none underline-offset-4 hover:underline active:translate-x-0 active:translate-y-0",
+          "border border-white/12 bg-transparent text-foreground hover:border-white/25 hover:bg-white/[0.06]",
+        ghost: "text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",
+        destructive:
+          "border border-destructive/35 bg-destructive/15 text-destructive hover:bg-destructive/25",
+        link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-11 px-5",
-        sm: "h-9 rounded-xl px-4 text-xs",
-        lg: "h-12 px-7 text-base",
-        icon: "h-10 w-10",
+        default: "h-10 px-4",
+        sm: "h-8 rounded-lg px-3 text-xs",
+        lg: "h-11 px-6 text-[15px]",
+        icon: "h-9 w-9",
       },
     },
     defaultVariants: {

@@ -45,7 +45,7 @@ export function SeekSlider({ duration, position, disabled, onCommit, className }
       }}
       onBlur={commit}
       className={cn(
-        "h-2 min-w-[110px] flex-1 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-50",
+        "h-1.5 min-w-[110px] flex-1 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
     />

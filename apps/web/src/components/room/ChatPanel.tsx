@@ -6,13 +6,12 @@ import {
   Image as ImageIcon,
   ImagePlus,
   Loader2,
-  MessageCircleHeart,
   Mic,
   Paperclip,
   Send,
+  SmilePlus,
 } from "lucide-react";
 
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { avatarGradient } from "@/components/room/MemberAvatar";
@@ -81,9 +80,9 @@ export function StatusPill({ status }: { status: ConnectionStatus }) {
       ? "bg-mint"
       : effective === "closed"
         ? "bg-destructive"
-        : "bg-honey animate-pulse";
+        : "animate-pulse bg-primary";
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-ink bg-white px-2.5 py-1 text-[10px] font-black text-ink shadow-pop-sm">
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-medium text-muted-foreground">
       <span className={cn("h-2 w-2 rounded-full", color)} />
       <span className="hidden sm:inline">{t(`room.status.${effective}`)}</span>
     </span>
@@ -103,7 +102,6 @@ interface ChatPanelProps {
 export function ChatPanel({
   messages,
   currentUserId,
-  status,
   loading,
   onSend,
   onReact,
@@ -151,7 +149,6 @@ export function ChatPanel({
     [],
   );
 
-  const connected = status === "open";
   const busy = sending || updating;
 
   async function handleSubmit(e: FormEvent) {
@@ -204,8 +201,9 @@ export function ChatPanel({
       recordStreamRef.current = stream;
       const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
       const mimeType =
-        preferred.find((m) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m)) ??
-        "";
+        preferred.find(
+          (m) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m),
+        ) ?? "";
       const rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       recorderRef.current = rec;
       recordChunksRef.current = [];
@@ -282,23 +280,15 @@ export function ChatPanel({
   }
 
   return (
-    <Card className="flex h-[520px] flex-col overflow-hidden p-0 lg:h-auto lg:min-h-0 lg:flex-1">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b-[2.5px] border-ink bg-secondary/50 px-4 py-2.5">
-        <h3 className="flex items-center gap-1.5 text-sm font-black">
-          <MessageCircleHeart className="h-4 w-4 text-primary" />
-          {t("room.chat.title")}
-        </h3>
-        <StatusPill status={status} />
-      </div>
-
-      <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+    <div className="flex h-full min-h-0 flex-col">
+      <div ref={scrollRef} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-4">
         {loading && messages.length === 0 ? (
-          <p className="py-8 text-center text-xs font-bold text-muted-foreground">
+          <p className="py-8 text-center text-xs text-muted-foreground">
             {t("room.chat.loading")}
           </p>
         ) : messages.length === 0 ? (
           <div className="flex h-full items-center justify-center">
-            <p className="rounded-2xl border-2 border-dashed border-ink/20 px-4 py-3 text-center text-xs font-bold text-muted-foreground">
+            <p className="rounded-xl border border-dashed border-white/12 px-4 py-3 text-center text-xs text-muted-foreground">
               {t("room.chat.empty")}
             </p>
           </div>
@@ -318,24 +308,23 @@ export function ChatPanel({
                 {!mine && (
                   <span
                     className={cn(
-                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-gradient-to-br text-[11px] font-black text-ink",
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-gradient-to-br text-[10px] font-bold text-[#1a1216]",
                       avatarGradient(name),
                     )}
                   >
                     {name.slice(0, 1).toUpperCase()}
                   </span>
                 )}
-                <div className={cn("max-w-[82%]", mine && "text-right")}>
+                <div className={cn("max-w-[85%]", mine && "text-right")}>
                   {!mine && (
-                    <p className="mb-0.5 text-[10px] font-black text-muted-foreground">{name}</p>
+                    <p className="mb-1 text-[11px] font-medium text-muted-foreground">{name}</p>
                   )}
 
                   {isFileBubble && fileMeta ? (
                     <div
                       className={cn(
-                        "inline-block max-w-full rounded-2xl border-2 border-ink text-left shadow-pop-sm",
-                        msg.kind === "image" ? "p-1" : "p-1.5",
-                        mine ? "rounded-br-md bg-primary text-white" : "rounded-bl-md bg-white text-ink",
+                        "inline-block max-w-full rounded-2xl border border-white/8 bg-elevated p-1.5 text-left shadow-card",
+                        mine ? "rounded-br-md" : "rounded-bl-md",
                       )}
                     >
                       <AttachmentContent
@@ -343,33 +332,27 @@ export function ChatPanel({
                         meta={fileMeta}
                         ownerUserId={msg.userId ?? null}
                         mine={mine}
-                        msgType={msg.kind}
                       />
                     </div>
                   ) : (
                     <div
                       className={cn(
-                        "inline-block whitespace-pre-wrap break-words rounded-2xl border-2 border-ink px-3 py-1.5 text-left text-sm font-semibold shadow-pop-sm",
+                        "inline-block whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-left text-[13px] font-medium leading-relaxed",
                         mine
-                          ? "rounded-br-md bg-primary text-white"
-                          : "rounded-bl-md bg-white text-ink",
+                          ? "rounded-br-md bg-primary text-primary-foreground"
+                          : "rounded-bl-md border border-white/8 bg-elevated text-foreground",
                       )}
                     >
                       {body}
                     </div>
                   )}
 
-                  <p className="mt-0.5 text-[9px] font-bold text-muted-foreground">
+                  <p className="tabular mt-1 text-[10px] text-muted-foreground/75">
                     {formatTime(msg.createdAt)}
                   </p>
 
                   {/* Reactions & actions */}
-                  <div
-                    className={cn(
-                      "mt-1 flex flex-wrap items-center gap-1",
-                      mine && "justify-end",
-                    )}
-                  >
+                  <div className={cn("mt-1 flex flex-wrap items-center gap-1", mine && "justify-end")}>
                     {(msg.reactions ?? []).map((reaction) => {
                       const reactedByMe = reaction.userIds.includes(currentUserId);
                       return (
@@ -379,14 +362,14 @@ export function ChatPanel({
                           onClick={() => void handleReact(msg.id, reaction.emoji)}
                           aria-pressed={reactedByMe}
                           className={cn(
-                            "inline-flex cursor-pointer items-center gap-1 rounded-full border-2 px-1.5 py-0 text-[11px] font-black leading-5 shadow-pop-sm transition-colors",
+                            "inline-flex cursor-pointer items-center gap-1 rounded-full border px-1.5 text-[11px] font-medium leading-5 transition-colors",
                             reactedByMe
-                              ? "border-ink bg-honey text-ink"
-                              : "border-ink/25 bg-white/85 text-ink hover:border-ink",
+                              ? "border-primary/50 bg-primary/15 text-primary"
+                              : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/25 hover:text-foreground",
                           )}
                         >
                           <span>{reaction.emoji}</span>
-                          <span className="text-[9px]">{reaction.userIds.length}</span>
+                          <span className="tabular text-[10px]">{reaction.userIds.length}</span>
                         </button>
                       );
                     })}
@@ -395,15 +378,15 @@ export function ChatPanel({
                       onClick={() => setPickerFor(pickerFor === msg.id ? null : msg.id)}
                       aria-label={t("chat.react")}
                       title={t("chat.react")}
-                      className="cursor-pointer rounded-full border-2 border-ink/25 bg-white/70 px-1.5 text-[11px] leading-5 hover:border-ink"
+                      className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-muted-foreground transition-colors hover:border-white/25 hover:text-foreground"
                     >
-                      🙂+
+                      <SmilePlus className="h-3 w-3" />
                     </button>
                     {mine && canRecall(msg) && (
                       <button
                         type="button"
                         onClick={() => void handleRecall(msg.id)}
-                        className="cursor-pointer rounded-full border-2 border-ink/25 bg-white/70 px-2 text-[10px] font-bold leading-5 text-muted-foreground hover:border-ink hover:text-destructive"
+                        className="cursor-pointer rounded-full border border-white/10 bg-white/[0.03] px-2 text-[10px] font-medium leading-5 text-muted-foreground transition-colors hover:border-destructive/40 hover:text-destructive"
                       >
                         {t("chat.recall")}
                       </button>
@@ -412,7 +395,7 @@ export function ChatPanel({
                   {pickerFor === msg.id && (
                     <div
                       className={cn(
-                        "mt-1 flex w-fit items-center gap-1 rounded-xl border-2 border-ink bg-white p-1 shadow-pop-sm",
+                        "mt-1.5 flex w-fit items-center gap-0.5 rounded-xl border border-white/10 bg-elevated p-1 shadow-float",
                         mine && "ml-auto",
                       )}
                     >
@@ -424,7 +407,7 @@ export function ChatPanel({
                             setPickerFor(null);
                             void handleReact(msg.id, emoji);
                           }}
-                          className="cursor-pointer rounded-lg px-1.5 py-0.5 text-base leading-none hover:bg-secondary"
+                          className="cursor-pointer rounded-lg px-1.5 py-1 text-base leading-none transition-colors hover:bg-white/[0.08]"
                         >
                           {emoji}
                         </button>
@@ -439,32 +422,24 @@ export function ChatPanel({
       </div>
 
       {sendError && (
-        <p
-          role="alert"
-          className="shrink-0 px-4 pb-1 text-[11px] font-bold text-destructive"
-        >
+        <p role="alert" className="shrink-0 px-4 pb-1.5 text-xs font-medium text-[#ffb4b4]">
           {sendError}
         </p>
       )}
 
       <form
         onSubmit={handleSubmit}
-        className="flex shrink-0 items-center gap-1.5 border-t-[2.5px] border-ink bg-secondary/40 p-2.5"
+        className="flex shrink-0 items-center gap-1.5 border-t border-white/8 bg-panel/70 p-3"
       >
         {recording ? (
           <>
-            <div className="flex h-10 flex-1 items-center gap-2 rounded-2xl border-2 border-ink bg-white px-3 shadow-[3px_3px_0_0_rgba(59,35,40,0.16)]">
+            <div className="flex h-10 flex-1 items-center gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3">
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />
-              <span className="text-xs font-black">
+              <span className="tabular text-xs font-semibold text-[#ffb4b4]">
                 {t("chat.recording")} {formatDuration(recordMs)}
               </span>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              onClick={stopRecording}
-              className="h-10 shrink-0"
-            >
+            <Button type="button" size="sm" onClick={stopRecording} className="h-10 shrink-0">
               {t("chat.recording.stop")}
             </Button>
           </>
@@ -487,11 +462,11 @@ export function ChatPanel({
             />
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon"
-              className="h-10 w-10 shrink-0 rounded-xl"
+              className="h-9 w-9 shrink-0"
               onClick={() => imageInputRef.current?.click()}
-              disabled={busy || !connected}
+              disabled={busy}
               title={t("chat.attachImage")}
               aria-label={t("chat.attachImage")}
             >
@@ -499,11 +474,11 @@ export function ChatPanel({
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon"
-              className="h-10 w-10 shrink-0 rounded-xl"
+              className="h-9 w-9 shrink-0"
               onClick={() => fileInputRef.current?.click()}
-              disabled={busy || !connected}
+              disabled={busy}
               title={t("chat.attachFile")}
               aria-label={t("chat.attachFile")}
             >
@@ -511,11 +486,11 @@ export function ChatPanel({
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon"
-              className="h-10 w-10 shrink-0 rounded-xl"
+              className="h-9 w-9 shrink-0"
               onClick={() => void startRecording()}
-              disabled={busy || !connected}
+              disabled={busy}
               title={t("chat.recordVoice")}
               aria-label={t("chat.recordVoice")}
             >
@@ -528,21 +503,21 @@ export function ChatPanel({
               maxLength={2000}
               autoComplete="off"
               disabled={busy || recording}
-              className="h-10 min-w-0 flex-1 px-3"
+              className="h-10 min-w-0 flex-1"
             />
             <Button
               type="submit"
               size="icon"
-              disabled={busy || !text.trim() || !connected}
+              disabled={busy || !text.trim()}
               aria-label={t("room.chat.send")}
-              className="h-10 w-10 shrink-0 rounded-xl"
+              className="h-9 w-9 shrink-0 rounded-lg"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </Button>
           </>
         )}
       </form>
-    </Card>
+    </div>
   );
 }
 
@@ -551,7 +526,6 @@ interface AttachmentContentProps {
   meta: FileMeta;
   ownerUserId: string | null;
   mine: boolean;
-  msgType: string;
 }
 
 /** Renders an image / voice / file message, downloading it P2P on demand. */
@@ -573,7 +547,7 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
           <img
             src={url}
             alt={meta.name}
-            className="max-h-64 max-w-full rounded-xl border-2 border-ink object-contain"
+            className="max-h-64 max-w-full rounded-xl object-contain"
             data-stf-image
           />
         </a>
@@ -581,14 +555,9 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
     }
     if (kind === "voice") {
       return (
-        <div className="flex flex-col gap-1">
-          <audio
-            controls
-            src={url}
-            className="h-9 w-56 max-w-full"
-            data-stf-voice-audio
-          />
-          <span className="text-[10px] font-bold opacity-75">
+        <div className="flex flex-col gap-1 px-0.5 py-0.5">
+          <audio controls src={url} className="h-9 w-56 max-w-full" data-stf-voice-audio />
+          <span className="text-[10px] text-muted-foreground">
             {formatBytes(meta.size)}
             {meta.durationMs ? ` · ${formatDuration(meta.durationMs)}` : ""}
           </span>
@@ -599,14 +568,14 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
       <a
         href={url}
         download={meta.name}
-        className="flex items-center gap-2.5 rounded-xl border-2 border-ink bg-white px-3 py-2 text-ink shadow-pop-sm transition-colors hover:bg-secondary"
+        className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.04] px-3 py-2 text-foreground transition-colors hover:border-primary/40 hover:bg-white/[0.06]"
       >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-honey">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
           <FileIcon className="h-4 w-4" />
         </span>
         <div className="min-w-0">
-          <p className="max-w-[180px] truncate text-xs font-black">{meta.name}</p>
-          <p className="text-[10px] font-semibold text-muted-foreground">
+          <p className="max-w-[180px] truncate text-xs font-semibold">{meta.name}</p>
+          <p className="text-[10px] text-muted-foreground">
             {formatBytes(meta.size)} · {t("file.clickDownload")}
           </p>
         </div>
@@ -617,8 +586,8 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
   // Own file whose local cache is gone (e.g. after a page reload): cannot be re-seeded.
   if (mine && !mesh.hasLocalFile(meta.id) && transfer.status === "idle") {
     return (
-      <div className="flex items-center gap-2 px-1 py-0.5 text-xs font-bold">
-        <FileIcon className="h-4 w-4 opacity-75" />
+      <div className="flex items-center gap-2 px-1.5 py-1 text-xs text-muted-foreground">
+        <FileIcon className="h-4 w-4" />
         <span>{t("file.error.localLost")}</span>
       </div>
     );
@@ -630,14 +599,9 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
     transfer.total > 0 ? Math.min(100, Math.round((transfer.received / transfer.total) * 100)) : 0;
 
   return (
-    <div className="flex min-w-[210px] flex-col gap-1.5">
+    <div className="flex min-w-[210px] flex-col gap-2 px-0.5 py-0.5">
       <div className="flex items-center gap-2.5">
-        <span
-          className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-ink",
-            mine ? "bg-white text-ink" : "bg-honey text-ink",
-          )}
-        >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
           {kind === "image" ? (
             <ImageIcon className="h-4 w-4" />
           ) : kind === "voice" ? (
@@ -647,10 +611,10 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
           )}
         </span>
         <div className="min-w-0">
-          <p className="max-w-[170px] truncate text-xs font-black">
+          <p className="max-w-[170px] truncate text-xs font-semibold text-foreground">
             {kind === "voice" ? t("file.voiceMessage") : meta.name}
           </p>
-          <p className="text-[10px] font-semibold opacity-75">
+          <p className="text-[10px] text-muted-foreground">
             {formatBytes(meta.size)}
             {meta.durationMs ? ` · ${formatDuration(meta.durationMs)}` : ""}
           </p>
@@ -659,19 +623,19 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
 
       {downloading ? (
         <div className="flex items-center gap-2">
-          <div className="h-2 flex-1 overflow-hidden rounded-full border border-ink bg-white/80">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
             <div
-              className="h-full bg-current opacity-60 transition-[width] duration-150"
+              className="h-full rounded-full bg-primary transition-[width] duration-150"
               style={{ width: `${percent}%` }}
             />
           </div>
-          <span className="text-[10px] font-black">{percent}%</span>
+          <span className="tabular text-[10px] font-semibold text-muted-foreground">{percent}%</span>
         </div>
       ) : error ? (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5">
           <p
             role="alert"
-            className="flex items-center gap-1 text-[10px] font-bold text-destructive"
+            className="flex items-center gap-1 text-[10px] font-medium text-[#ffb4b4]"
           >
             <AlertCircle className="h-3 w-3 shrink-0" />
             {error}
@@ -679,7 +643,7 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
           <button
             type="button"
             onClick={requestDownload}
-            className="w-fit cursor-pointer rounded-lg border-2 border-ink bg-white px-2 py-0.5 text-[10px] font-black text-ink shadow-pop-sm hover:bg-secondary"
+            className="w-fit cursor-pointer rounded-lg border border-white/12 px-2 py-0.5 text-[10px] font-semibold text-foreground transition-colors hover:bg-white/[0.06]"
           >
             {t("file.retry")}
           </button>
@@ -689,7 +653,7 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
           type="button"
           onClick={requestDownload}
           data-stf-download={meta.id}
-          className="inline-flex w-fit cursor-pointer items-center gap-1 rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-[10px] font-black text-ink shadow-pop-sm hover:bg-secondary"
+          className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/15 px-2.5 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/25"
         >
           <Download className="h-3 w-3" />
           {kind === "image"

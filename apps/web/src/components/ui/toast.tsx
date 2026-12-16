@@ -63,14 +63,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={item.id}
               role="status"
               className={cn(
-                "toast-in flex items-start gap-2.5 rounded-2xl border-[2.5px] border-ink bg-card px-4 py-3 text-sm font-black text-ink shadow-pop",
-                item.kind === "error" && "bg-[#ffe4e2]",
+                "toast-in flex items-start gap-2.5 rounded-xl border border-white/10 bg-elevated px-4 py-3 text-sm font-medium text-foreground shadow-float",
+                item.kind === "error" && "border-destructive/35",
               )}
             >
               <Icon
                 className={cn(
                   "mt-0.5 h-4 w-4 shrink-0",
-                  item.kind === "error" ? "text-destructive" : "text-primary",
+                  item.kind === "success"
+                    ? "text-mint"
+                    : item.kind === "error"
+                      ? "text-destructive"
+                      : "text-primary",
                 )}
               />
               <span className="break-words leading-snug">{item.message}</span>

@@ -7,11 +7,11 @@ export function Input({ className, type = "text", ...props }: React.ComponentPro
     <input
       type={type}
       className={cn(
-        "flex h-11 w-full rounded-2xl border-2 border-ink bg-white px-4 py-2 text-sm font-semibold text-ink shadow-[3px_3px_0_0_rgba(59,35,40,0.16)] transition-all duration-150 outline-none",
-        "placeholder:font-medium placeholder:text-muted-foreground/60",
-        "hover:shadow-[3px_3px_0_0_rgba(59,35,40,0.3)]",
-        "focus:border-primary focus:shadow-pop focus:ring-4 focus:ring-honey/40",
-        "disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-70",
+        "flex h-10 w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-sm text-foreground outline-none transition-all duration-150",
+        "placeholder:text-muted-foreground/65",
+        "hover:border-white/20",
+        "focus:border-primary/70 focus:bg-white/[0.06] focus:ring-2 focus:ring-primary/25",
+        "disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}

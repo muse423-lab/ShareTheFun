@@ -2,7 +2,7 @@
 
 > 和喜欢的人，在同一个房间里——一起看、一起听、一起玩、一起聊。
 
-ShareTheFun 是一个可自部署的多人实时共享房间：把“一起做任何事”抽象为**同步引擎 + 插件化活动**，前后端分离，Go 后端 + React 前端，文件默认 P2P 直传不落盘，界面采用日漫二次元暖色调。
+ShareTheFun 是一个可自部署的多人实时共享房间：把“一起做任何事”抽象为**同步引擎 + 插件化活动**，前后端分离，Go 后端 + React 前端，文件默认 P2P 直传不落盘。界面为参考 SyncTV 的**深色影院式宽屏布局**（左侧剧场主舞台 + 右侧「聊天 / 成员 / 管理」标签侧栏 + 顶栏语音胶囊，移动端底部标签导航），以珊瑚橙、蜂蜜黄、樱粉作暖色品牌点缀。
 
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)
@@ -12,25 +12,30 @@ ShareTheFun 是一个可自部署的多人实时共享房间：把“一起做�
 
 ## 界面预览
 
-| 登录 / 注册 | 房间广场搜索 |
+| 登录 / 注册（深色影院 · 暖色品牌） | 房间大厅（宽屏卡片流 + 搜索/标签筛选） |
 |---|---|
-| ![登录页](docs/screenshots/auth.png) | ![房间广场](docs/screenshots/plaza-search.png) |
+| ![登录页](docs/screenshots/auth.png) | ![房间大厅](docs/screenshots/lobby.png) |
 
-| 一起看（服务器同步时间轴） | 屏幕共享 + 语音频道 |
+| 房间页：剧场主舞台 + 右侧标签侧栏 | 管理标签：活动控制与房间设置 |
 |---|---|
-| ![一起看](docs/screenshots/watch-sync.png) | ![屏幕共享](docs/screenshots/screen-share.png) |
+| ![房间聊天](docs/screenshots/room-chat.png) | ![房间管理](docs/screenshots/room-manage.png) |
 
-| 聊天 / 图片 / 文件 / 语音消息 | 五子棋 | 你画我猜 |
+| 一起听（舞台活动 · 点击添加歌曲弹窗） | 一起看（点击设置视频弹窗） |
+|---|---|
+| ![一起听](docs/screenshots/listen-dialog.png) | ![设置视频](docs/screenshots/watch-dialog.png) |
+
+| 五子棋 | 你画我猜 | 移动端底栏导航 |
 |---|---|---|
-| ![聊天](docs/screenshots/chat-files.png) | ![五子棋](docs/screenshots/gomoku.png) | ![你画我猜](docs/screenshots/draw-guess.png) |
+| ![五子棋](docs/screenshots/gomoku.png) | ![你画我猜](docs/screenshots/draw-guess.png) | ![移动端](docs/screenshots/mobile-room.png) |
 
 ## 功能一览
 
 - **账号与房间**：用户名/邮箱注册登录（Argon2id + Redis 不透明会话 Cookie）、公开/私密房间与密码、6 位房间码、人数上限 2–8、标签、广场搜索、我的房间、房主自动转让、解散清理；房间内房主/管理员/成员 + 控制者授权
 - **实时协议**：`/api/v1/ws` 房间单调 `seq` 事件日志 + 200 条环形缓冲 + 快照、`afterSeq` 断线增量补发/快照回退、`ackId` 应答、NTP 式时钟探测、在线状态、慢消费者踢出
 - **同步引擎**：服务器权威状态机；时间轴锚点 `{pos, serverTime, rate}`；漂移校正（≤80ms 忽略 / 80–300ms ±3% 调速最长 5s / >300ms 硬跳转）；起播 ready 门控（全员就绪提前开始，3 秒兜底）；活动快照落库、重启恢复
-- **一起看 / 一起听 / 直播**：直链与本地文件（临时中继），`<video>`/`<audio>` + hls.js（HLS、直播）/ mpegts.js（FLV 直播）/ 原生元素；媒体代理带 SSRF 防护、Range 透传、m3u8 全量 URI 改写；后台音乐队列独立于舞台；点歌/切歌/进度等由控制者操作
-- **语音与屏幕共享**：WebRTC P2P mesh（≤8 人）；语音频道默认静音、开麦/闭麦/关闭所有人声音、WebAudio RMS 说话高亮；屏幕共享单演示者约束、演示者掉线自动清场、上行不足自动降 720p/15fps；coturn REST API 短期 TURN 凭据
+- **一起看 / 一起听 / 直播**：直链与本地文件（临时中继），`<video>`/`<audio>` + hls.js（HLS、直播）/ mpegts.js（FLV 直播）/ 原生元素；媒体代理带 SSRF 防护、Range 透传、m3u8 全量 URI 改写；**「一起听」是独立舞台活动**（不常驻后台：切到其他活动立即停止播放并清空队列）；媒体源与歌曲统一通过点击按钮弹出的对话框设置/上传
+- **语音与屏幕共享**：WebRTC P2P mesh（≤8 人）；顶栏语音胶囊（加入语音 / 默认静音 / 开麦静音 / 关闭所有人声音 / 退出），WebAudio RMS 说话高亮；屏幕共享单演示者约束、演示者掉线自动清场、上行不足自动降 720p/15fps；coturn REST API 短期 TURN 凭据
+- **界面与布局**：深色影院式宽屏（最大 1700px）：房间页左侧 16:9 自适应主舞台 + 右侧 420px「聊天 / 成员 / 管理」标签侧栏，活动切换、屏幕共享、结束活动与房间设置集中在「管理」标签；移动端底部「舞台 / 聊天 / 成员 / 管理」标签栏（无管理权限时不显示管理）；主题化 Toast 与确认弹窗，不使用浏览器原生弹窗/校验提示；登录页与空状态采用克制的暖色光晕与少量日文副标
 - **聊天与 P2P 文件**：文本/emoji、图片、任意文件、语音消息（MediaRecorder 录制 + 内联播放）、表情回应、2 分钟内撤回；文件/图片/语音字节走独立 DataChannel 网格（64 KiB 分片、背压、SHA-256 校验、内存断点续传、发送者离线失效），服务端只存元数据
 - **游戏插件**：五子棋（选座、回合、五连判胜、认输、重开）与你画我猜（3 轮轮换、三选一词、**谜底仅通过私有消息下发给画手**、画布逐笔同步、猜词计分、超时/全员猜中结算）
 - **部署**：开发基础设施 Compose；生产 Compose 一键起 PostgreSQL + Redis + coturn + Go 服务 + Caddy（静态资源、反代、可选自动 HTTPS）
@@ -43,11 +48,11 @@ ShareTheFun 是一个可自部署的多人实时共享房间：把“一起做�
 | 活动扩展 | 功能写死在页面 | **活动插件协议**：服务端 `Activity` 接口（`NewState / Apply / ControlActions / PrivateStateProvider`）+ 前端 `ActivityPlugin` 注册表，统一 `activity.state` / `activity.private` 事件；主舞台 + 后台音频通道 |
 | 身份与房间 | 匿名房间、管理员开关 | 账号体系、公开/私密房间与密码、房间广场与搜索、房主/管理员/成员 + 控制者授权、房主离线/退出自动转让、超管最小后台接口 |
 | 文件与隐私 | 服务端上传存储 | WebRTC DataChannel P2P 直传不落盘（分片/背压/哈希/断点续传）；媒体代理仅流式转发并做 SSRF 防护与 m3u8 改写；本地上传仅临时中继，结束后即删 |
-| 一起看 / 听 | 页面内嵌播放 | 独立同步引擎驱动真实播放器（hls.js / mpegts.js / 原生）+ 本地文件临时中继 + 后台音乐与舞台解耦 |
+| 一起看 / 听 | 页面内嵌播放 | 独立同步引擎驱动真实播放器（hls.js / mpegts.js / 原生）+ 本地文件临时中继；一起听作为舞台活动（切走即停并重置），不常驻后台 |
 | 游戏 | 五子棋、斗地主 | 五子棋、你画我猜，均为插件样例；你画我猜实现**服务端私有消息（谜底不下发公开状态）** |
 | 后端 | Node 单进程（Express + Socket.IO） | Go 模块化单体：Gin + coder/websocket + pgx/sqlc + go-redis + slog；Redis 会话/限流；PostgreSQL 持久化 |
 | 工程化 | 前后端同仓无契约 | Monorepo + OpenAPI 唯一事实来源（生成 TS/Go 类型）；Go 单测、Vitest、Playwright 双浏览器冒烟、GitHub Actions CI；Dockerfile + 生产 Compose + Caddy |
-| 视觉 | 通用管理风格 | 日漫二次元暖色调：墨色描边、硬边漫画阴影、网点纸、速度线、原创看板娘、日文装饰字，完整响应式 |
+| 视觉 | 通用管理风格 | 参考 SyncTV 的深色影院式宽屏布局（剧场主舞台 + 右侧标签侧栏 + 移动端底栏），珊瑚橙 / 蜂蜜黄 / 樱粉品牌点缀，主题化弹窗与 Toast，完整响应式 |
 
 ## 架构总览
 
@@ -173,6 +178,8 @@ cp deploy/.env.example deploy/.env   # 修改密码、TURN_SECRET、SITE_ADDRESS
 ## 路线图
 
 W1 脚手架与账号 → W2 房间/实时协议/文本聊天 → W3 同步引擎/活动协议/舞台与后台音乐 → W4 真实同步播放/中继/媒体代理/ready 门控 → W5 P2P 语音/屏幕共享/coturn → W6 P2P 文件/图片/语音消息/回应/撤回 → W7 五子棋/你画我猜/广场搜索 → **W8 冒烟测试/CI/一键部署/文档（MVP 完成）**。
+
+> 2026-12-17 前端重设计：整体改为深色影院风（参考 SyncTV 宽屏布局），移除看板娘与漫画装饰；房间管理集中到右侧「管理」标签；一起听改为舞台活动，切换活动即停止播放；媒体输入统一为点击触发的弹窗；浏览器原生确认弹窗全部替换为主题化组件。
 
 后续可演进方向：第三方插件沙箱与动态加载、更多内置活动（白板、UNO、谁是卧底）、房间空闲回收与多实例水平扩展、P2P 多源种子下载、可选接入 LiveKit SFU 支持更大房间、AI 字幕/总结。
 

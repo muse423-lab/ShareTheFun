@@ -28,7 +28,7 @@ import type { ActivityViewProps } from "@/activities/types";
 
 const CANVAS_W = 1000;
 const CANVAS_H = 750;
-const PALETTE = ["#3b2328", "#ff7a59", "#ffc857", "#7fd1ae", "#8fd3f4", "#ff8fa3", "#9b7ede"];
+const PALETTE = ["#1b1f27", "#ff7a59", "#ffc857", "#7fd1ae", "#7db8e8", "#ff8fa3", "#a78bfa"];
 const WIDTHS = [4, 8, 16, 28];
 const ERASER_WIDTH = 28;
 
@@ -248,29 +248,31 @@ export function DrawView({
   );
 
   return (
-    <div className="relative flex-1 p-5 sm:p-7">
-      <div aria-hidden className="dot-grid pointer-events-none absolute inset-0 opacity-30" />
-      <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
+    <div className="relative flex min-h-full flex-col p-4 sm:p-5">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
         <div className="flex min-w-0 flex-col gap-3">
           {/* Header row */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               {state?.round > 0 && (
-                <span className="rounded-lg border-2 border-ink bg-honey px-2.5 py-1 text-[11px] font-black text-ink shadow-pop-sm">
+                <span className="rounded-lg border border-white/8 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-foreground">
                   {t("draw.round", { round: state.round, total: state.totalRounds })}
                 </span>
               )}
-              {state?.drawerName && (phase === "choosing" || phase === "drawing" || phase === "roundEnd") && (
-                <span className="text-[11px] font-bold text-muted-foreground">
-                  {t("draw.drawer", { name: state.drawerName })}
-                </span>
-              )}
+              {state?.drawerName &&
+                (phase === "choosing" || phase === "drawing" || phase === "roundEnd") && (
+                  <span className="text-[11px] text-muted-foreground">
+                    {t("draw.drawer", { name: state.drawerName })}
+                  </span>
+                )}
             </div>
             {phase === "drawing" && (
               <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border-2 border-ink px-3 py-1 text-xs font-black text-ink shadow-pop-sm",
-                  remainingSec <= 15 ? "bg-[#ffd9d6] text-destructive" : "bg-white",
+                  "tabular inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold",
+                  remainingSec <= 15
+                    ? "border-destructive/40 bg-destructive/10 text-[#ffb4b4]"
+                    : "border-white/8 bg-white/[0.04] text-foreground",
                 )}
               >
                 <Clock className="h-3.5 w-3.5" />
@@ -281,12 +283,14 @@ export function DrawView({
 
           {/* Lobby / ended */}
           {(phase === "lobby" || phase === "ended") && (
-            <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-ink/25 bg-white/90 p-6 text-center">
-              <p className="text-xl font-black">
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-white/12 bg-white/[0.02] p-8 text-center">
+              <p className="text-lg font-bold text-foreground">
                 {phase === "ended" ? t("draw.ended") : t("feature.draw")}
               </p>
               {phase === "ended" && notices.length > 0 && (
-                <p className="text-sm font-black text-primary">{notices[notices.length - 1].text}</p>
+                <p className="text-sm font-semibold text-primary">
+                  {notices[notices.length - 1].text}
+                </p>
               )}
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {!joined ? (
@@ -295,7 +299,7 @@ export function DrawView({
                     {t("draw.join")}
                   </Button>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-mint/50 px-3 py-1 text-xs font-black text-ink">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-mint/30 bg-mint/10 px-3 py-1.5 text-xs font-semibold text-mint">
                     {t("draw.joined")}
                   </span>
                 )}
@@ -315,22 +319,18 @@ export function DrawView({
                 )}
               </div>
               {players.length < 2 && (
-                <p className="text-[11px] font-bold text-muted-foreground">
-                  {t("draw.waitingPlayers")}
-                </p>
+                <p className="text-xs text-muted-foreground">{t("draw.waitingPlayers")}</p>
               )}
               {!joined && (
-                <p className="text-[11px] font-semibold text-muted-foreground">
-                  {t("draw.mustJoin")}
-                </p>
+                <p className="text-[11px] text-muted-foreground/80">{t("draw.mustJoin")}</p>
               )}
             </div>
           )}
 
           {/* Choosing */}
           {phase === "choosing" && (
-            <div className="flex flex-col items-center gap-4 rounded-2xl border-2 border-ink bg-white/90 p-6 text-center shadow-pop-sm">
-              <p className="text-sm font-black">
+            <div className="flex flex-col items-center gap-4 rounded-xl border border-white/8 bg-white/[0.03] p-8 text-center">
+              <p className="text-sm font-semibold text-foreground">
                 {isDrawer
                   ? t("draw.choosing.drawer")
                   : t("draw.choosing.others", { name: state.drawerName ?? "" })}
@@ -345,14 +345,14 @@ export function DrawView({
                         data-stf-word-candidate
                         disabled={pending}
                         onClick={() => void send("choose", { word })}
-                        className="cursor-pointer rounded-2xl border-2 border-ink bg-honey px-5 py-3 text-lg font-black text-ink shadow-pop-sm transition-transform hover:-translate-y-0.5 disabled:opacity-60"
+                        className="cursor-pointer rounded-xl border border-primary/50 bg-primary/15 px-5 py-3 text-lg font-bold text-primary transition-colors hover:bg-primary/25 disabled:opacity-60"
                       >
                         {word}
                       </button>
                     ))}
                   </div>
                   {priv?.candidates && priv.candidates.length === 0 && (
-                    <p className="text-[11px] font-bold text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {t("draw.choosing.others", { name: state.drawerName ?? "" })}
                     </p>
                   )}
@@ -364,34 +364,32 @@ export function DrawView({
           {/* Drawing / round end */}
           {(phase === "drawing" || phase === "roundEnd") && (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-ink bg-white/90 px-4 py-2.5 shadow-pop-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-4 py-2.5">
                 {phase === "drawing" && isDrawer ? (
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-black text-muted-foreground">
+                    <span className="text-[11px] text-muted-foreground">
                       {t("draw.yourWord")}
                     </span>
                     <span
                       data-stf-secret-word={priv?.word ?? ""}
-                      className="rounded-xl border-2 border-ink bg-honey px-3 py-0.5 text-base font-black tracking-widest text-ink"
+                      className="rounded-lg bg-primary/15 px-2.5 py-0.5 text-base font-bold tracking-widest text-primary"
                     >
                       {priv?.word ?? "…"}
                     </span>
                     {state.category && (
-                      <span className="text-[11px] font-bold text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground">
                         {t("draw.category", { category: state.category })}
                       </span>
                     )}
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-black text-muted-foreground">
-                      {t("feature.draw")}
-                    </span>
-                    <span className="font-black tracking-[0.35em] text-ink">
+                    <span className="text-[11px] text-muted-foreground">{t("feature.draw")}</span>
+                    <span className="font-bold tracking-[0.35em] text-foreground">
                       {(state.wordMask ?? "").split("").join(" ")}
                     </span>
                     {state.category && (
-                      <span className="text-[11px] font-bold text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground">
                         {t("draw.category", { category: state.category })}
                       </span>
                     )}
@@ -404,7 +402,7 @@ export function DrawView({
                 )}
               </div>
 
-              <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border-2 border-ink bg-white shadow-pop-sm">
+              <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-white/8 bg-white shadow-card">
                 <canvas
                   ref={canvasRef}
                   width={CANVAS_W}
@@ -420,13 +418,12 @@ export function DrawView({
                   onPointerCancel={handlePointerUp}
                 />
                 {phase === "roundEnd" && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/45 p-4 text-center text-white backdrop-blur-[2px]">
-                    <p className="rounded-2xl border-2 border-ink bg-white px-5 py-2 text-xl font-black text-ink shadow-pop">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0e1014]/70 p-4 text-center backdrop-blur-[2px]">
+                    <p className="rounded-xl border border-primary/40 bg-[#151922] px-5 py-2 text-xl font-bold text-foreground shadow-float">
                       {t("draw.answer", { word: state.revealedWord ?? "" })}
                     </p>
                     {canControl && (
                       <Button
-                        variant="secondary"
                         onClick={() => void send("next")}
                         disabled={pending}
                       >
@@ -444,7 +441,7 @@ export function DrawView({
 
               {/* Drawer tools */}
               {phase === "drawing" && isDrawer && (
-                <div className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-ink/70 bg-white/85 p-2.5 shadow-pop-sm">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] p-2.5">
                   <div className="flex items-center gap-1.5">
                     {PALETTE.map((c) => (
                       <button
@@ -456,8 +453,8 @@ export function DrawView({
                           setErasing(false);
                         }}
                         className={cn(
-                          "h-7 w-7 cursor-pointer rounded-full border-2 border-ink transition-transform",
-                          !erasing && color === c && "scale-110 ring-2 ring-primary ring-offset-1",
+                          "h-6 w-6 cursor-pointer rounded-full border border-white/20 transition-transform",
+                          !erasing && color === c && "scale-110 ring-2 ring-primary ring-offset-1 ring-offset-panel",
                         )}
                         style={{ backgroundColor: c }}
                       />
@@ -468,8 +465,8 @@ export function DrawView({
                       title={t("draw.erasing")}
                       onClick={() => setErasing(true)}
                       className={cn(
-                        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-ink bg-white",
-                        erasing && "scale-110 ring-2 ring-primary ring-offset-1",
+                        "ml-0.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/12 bg-white/[0.04] text-muted-foreground transition-colors hover:text-foreground",
+                        erasing && "border-primary/60 bg-primary/15 text-primary",
                       )}
                     >
                       <Eraser className="h-3.5 w-3.5" />
@@ -486,13 +483,16 @@ export function DrawView({
                           setErasing(false);
                         }}
                         className={cn(
-                          "flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border-2 border-ink bg-white",
-                          !erasing && width === w && "bg-honey",
+                          "flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/12 bg-white/[0.04]",
+                          !erasing && width === w && "border-primary/60 bg-primary/15",
                         )}
                       >
                         <span
-                          className="rounded-full bg-ink"
-                          style={{ width: Math.min(14, 3 + w / 3), height: Math.min(14, 3 + w / 3) }}
+                          className="rounded-full bg-foreground"
+                          style={{
+                            width: Math.min(14, 3 + w / 3),
+                            height: Math.min(14, 3 + w / 3),
+                          }}
                         />
                       </button>
                     ))}
@@ -501,13 +501,20 @@ export function DrawView({
                     <Button
                       size="sm"
                       variant="outline"
+                      className="h-8 gap-1.5"
                       onClick={() => void handleUndo()}
                       disabled={pending || (state.strokes?.length ?? 0) === 0}
                     >
                       <Undo2 className="h-3.5 w-3.5" />
                       {t("draw.undo")}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => void handleClear()} disabled={pending}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 gap-1.5"
+                      onClick={() => void handleClear()}
+                      disabled={pending}
+                    >
                       <Trash2 className="h-3.5 w-3.5" />
                       {t("draw.clear")}
                     </Button>
@@ -517,7 +524,7 @@ export function DrawView({
 
               {/* Guess form */}
               {phase === "drawing" && !isDrawer && joined && (
-                <form onSubmit={handleGuessSubmit} className="flex items-center gap-2">
+                <form onSubmit={handleGuessSubmit} className="flex items-center gap-2" noValidate>
                   <Input
                     value={guessText}
                     onChange={(e) => setGuessText(e.target.value)}
@@ -527,7 +534,11 @@ export function DrawView({
                     className="h-10 flex-1"
                     data-stf-guess-input
                   />
-                  <Button type="submit" disabled={pending || !guessText.trim()} className="h-10 shrink-0">
+                  <Button
+                    type="submit"
+                    disabled={pending || !guessText.trim()}
+                    className="h-10 shrink-0 gap-1.5"
+                  >
                     {pending ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
@@ -538,18 +549,16 @@ export function DrawView({
                 </form>
               )}
               {phase === "drawing" && isDrawer && (
-                <p className="text-[11px] font-bold text-muted-foreground">
-                  {t("draw.youAreDrawer")}
-                </p>
+                <p className="text-[11px] text-muted-foreground">{t("draw.youAreDrawer")}</p>
               )}
+              <p className="text-[11px] text-muted-foreground/70 lg:hidden">
+                {t("common.desktopRecommended")}
+              </p>
             </>
           )}
 
           {error && (
-            <p
-              role="alert"
-              className="flex items-center gap-1.5 text-[12px] font-bold text-destructive"
-            >
+            <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-[#ffb4b4]">
               {error}
             </p>
           )}
@@ -557,38 +566,45 @@ export function DrawView({
 
         {/* Sidebar: scores + notices */}
         <div className="flex flex-col gap-2.5">
-          <div className="rounded-2xl border-2 border-ink bg-white/90 p-3 shadow-pop-sm">
-            <p className="flex items-center gap-1.5 text-xs font-black">
+          <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
               <Trophy className="h-3.5 w-3.5 text-primary" />
               {t("draw.scores")}
             </p>
-            <ul className="mt-2 flex flex-col gap-1">
+            <ul className="mt-2.5 flex flex-col gap-1.5">
               {sortedPlayers.map((p, i) => (
-                <li key={p.userId} className="flex items-center gap-2 text-xs font-bold">
-                  <span className="w-4 text-center font-mono text-[10px] text-muted-foreground">
+                <li key={p.userId} className="flex items-center gap-2 text-xs">
+                  <span className="tabular w-4 text-center font-mono text-[10px] text-muted-foreground">
                     {i + 1}
                   </span>
-                  <span className="min-w-0 flex-1 truncate">
+                  <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                     {p.name}
                     {p.userId === currentUserId ? ` (${t("gomoku.you")})` : ""}
-                    {p.userId === state?.drawerId && (phase === "choosing" || phase === "drawing") ? " ✏️" : ""}
+                    {p.userId === state?.drawerId &&
+                    (phase === "choosing" || phase === "drawing")
+                      ? " ✏️"
+                      : ""}
                   </span>
-                  <span className="font-mono font-black text-primary">{scores[p.userId] ?? 0}</span>
+                  <span className="tabular font-mono font-semibold text-primary">
+                    {scores[p.userId] ?? 0}
+                  </span>
                 </li>
               ))}
               {sortedPlayers.length === 0 && (
-                <li className="text-[11px] font-semibold text-muted-foreground">
-                  {t("draw.waitingPlayers")}
-                </li>
+                <li className="text-[11px] text-muted-foreground">{t("draw.waitingPlayers")}</li>
               )}
             </ul>
-            {joined && <p className="mt-2 text-[10px] font-bold text-mint-foreground text-primary">{t("draw.joined")}</p>}
+            {joined && (
+              <p className="mt-2 text-[10px] font-medium text-primary">{t("draw.joined")}</p>
+            )}
           </div>
 
           {notices.length > 0 && (
-            <div className="rounded-2xl border-2 border-ink/15 bg-secondary/40 p-3">
-              <p className="text-[11px] font-black text-muted-foreground">{t("draw.notices")}</p>
-              <ul className="mt-1.5 flex max-h-44 flex-col gap-1 overflow-y-auto text-[11px] font-semibold">
+            <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+              <p className="text-[11px] font-semibold text-muted-foreground">
+                {t("draw.notices")}
+              </p>
+              <ul className="mt-2 flex max-h-44 flex-col gap-1.5 overflow-y-auto text-[11px] leading-relaxed text-muted-foreground">
                 {[...notices]
                   .slice(-8)
                   .reverse()

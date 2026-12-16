@@ -1,28 +1,26 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hash, LogOut, Plus, RefreshCw, Search, Star, X } from "lucide-react";
+import {
+  DoorOpen,
+  Hash,
+  LogOut,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
 
-import { AnimeMascot } from "@/components/AnimeMascot";
-import { AnimeSky } from "@/components/AnimeSky";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CreateRoomDialog } from "@/components/CreateRoomDialog";
-import { useToast } from "@/components/ui/toast";
 import { RoomCard } from "@/components/RoomCard";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { t, type MessageKey } from "@/i18n";
+import { useToast } from "@/components/ui/toast";
+import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
-
-function greetingKeys(): { zh: MessageKey; jp: MessageKey } {
-  const h = new Date().getHours();
-  if (h >= 5 && h < 12) return { zh: "home.greeting.morning", jp: "home.jp.morning" };
-  if (h >= 12 && h < 18) return { zh: "home.greeting.afternoon", jp: "home.jp.afternoon" };
-  return { zh: "home.greeting", jp: "home.jp.evening" };
-}
 
 const ROOM_CODE_RE = /^[A-Z0-9]{6}$/;
 
@@ -39,6 +37,7 @@ export default function HomePage() {
   const [joinError, setJoinError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeTag, setActiveTag] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearchQuery(searchInput.trim()), 250);
@@ -66,12 +65,42 @@ export default function HomePage() {
     refetchInterval: 15_000,
   });
 
+  const tagOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const room of plazaQuery.data?.items ?? []) {
+      for (const tag of room.tags) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([tag]) => tag);
+  }, [plazaQuery.data]);
+
+  const activeQuery = tab === "plaza" ? plazaQuery : mineQuery;
+  const allRooms = activeQuery.data?.items ?? [];
+  const rooms = useMemo(() => {
+    const needle = searchQuery.toLowerCase();
+    let list = allRooms;
+    if (tab === "mine" && needle) {
+      list = list.filter((room) =>
+        [room.name, room.description, ...room.tags].some((field) =>
+          field.toLowerCase().includes(needle),
+        ),
+      );
+    }
+    if (tab === "plaza" && activeTag) {
+      list = list.filter((room) =>
+        room.tags.some((tag) => tag.toLowerCase() === activeTag.toLowerCase()),
+      );
+    }
+    return list;
+  }, [allRooms, tab, searchQuery, activeTag]);
+
   if (!user) return null;
 
   const initial = (user.displayName || user.username).slice(0, 1).toUpperCase();
-  const greet = greetingKeys();
-  const activeQuery = tab === "plaza" ? plazaQuery : mineQuery;
-  const rooms = activeQuery.data?.items ?? [];
 
   function handleJoin(e: FormEvent) {
     e.preventDefault();
@@ -94,28 +123,33 @@ export default function HomePage() {
     void queryClient.invalidateQueries({ queryKey: ["rooms"] });
   }
 
-  return (
-    <div className="anime-backdrop relative min-h-screen overflow-x-hidden">
-      <AnimeSky />
+  const filteredEmpty =
+    (tab === "plaza" && Boolean(searchQuery)) ||
+    (tab === "plaza" && Boolean(activeTag)) ||
+    (tab === "mine" && Boolean(searchQuery));
 
+  return (
+    <div className="min-h-screen bg-night">
       {/* Top navigation */}
-      <header className="sticky top-0 z-30 border-b-[2.5px] border-ink bg-[#fff8f0]/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-5 sm:px-8">
+      <header className="sticky top-0 z-30 border-b border-white/8 bg-night/80 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 sm:px-6 lg:px-8">
           <BrandLogo />
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="flex items-center gap-2.5 rounded-2xl border-2 border-ink bg-white py-1 pl-1 pr-4 shadow-pop-sm">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-ink bg-gradient-to-br from-primary to-sakura text-sm font-black text-white">
+            <div className="flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-3.5">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br from-primary to-sakura text-[11px] font-bold text-[#1a1216]">
                 {initial}
               </span>
               <div className="hidden flex-col leading-none sm:flex">
-                <span className="text-xs font-black text-ink">{user.displayName}</span>
-                <span className="mt-0.5 text-[10px] font-bold text-muted-foreground">
+                <span className="text-xs font-semibold text-foreground">
+                  {user.displayName}
+                </span>
+                <span className="mt-0.5 text-[10px] text-muted-foreground">
                   @{user.username}
                 </span>
               </div>
             </div>
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
               onClick={() => logout.mutate()}
               disabled={logout.isPending}
@@ -128,55 +162,49 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-[1600px] px-5 pb-16 pt-8 sm:px-8">
-        {/* Greeting hero — manga key visual */}
-        <section className="manga-panel relative overflow-hidden rounded-[2rem]">
-          <div className="anime-sunset relative overflow-hidden p-7 text-white sm:p-9">
-            <div aria-hidden className="speed-lines absolute inset-0 opacity-55" />
-            <div aria-hidden className="halftone-soft absolute right-0 top-0 h-36 w-36 opacity-40" />
-            <div
-              aria-hidden
-              className="absolute right-2 top-2 rounded-full border-[3px] border-ink/20 bg-[#fff2d2]/80 sm:right-10 sm:top-8"
-              style={{ height: 190, width: 190 }}
-            />
-
-            <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="max-w-lg">
-                <span className="-ml-1 inline-block -rotate-2 rounded-xl border-2 border-ink bg-honey px-3 py-1 text-xs font-black text-ink shadow-pop-sm">
-                  {t(greet.jp)} {t("brand.jp")}
-                </span>
-                <p className="mt-4 text-[11px] font-black tracking-[0.28em] text-white [text-shadow:1px_1px_0_#3b2328]">
-                  {t("home.hero.kicker")}
-                </p>
-                <h1 className="title-pop mt-2 text-3xl font-black tracking-tight sm:text-4xl">
-                  {t(greet.zh, { name: user.displayName })} ✦
-                </h1>
-                <p className="mt-3 text-sm font-bold text-white [text-shadow:1px_1px_0_rgba(59,35,40,0.5)] sm:text-base">
-                  {t("home.tagline")}
-                </p>
-              </div>
-
-              <div className="relative shrink-0 self-end sm:self-center">
-                <div className="speech-bubble tail-right absolute -left-24 top-0 hidden w-36 rounded-2xl px-3 py-2 text-[11px] font-black leading-relaxed text-ink sm:block">
-                  {t("home.mascot.say")}
-                </div>
-                <AnimeMascot className="animate-float-soft h-40 w-40 drop-shadow-[4px_4px_0_rgba(59,35,40,0.3)] sm:h-48 sm:w-48" />
-                <Star
-                  aria-hidden
-                  className="animate-twinkle absolute -left-2 top-8 h-5 w-5 fill-honey text-ink"
-                  strokeWidth={2}
-                />
-              </div>
-            </div>
+      <main className="mx-auto max-w-[1600px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+        {/* Lobby heading */}
+        <section className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-[28px]">
+              {t("home.lobby.title")}
+            </h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">{t("home.lobby.subtitle")}</p>
           </div>
+          <Button size="lg" onClick={() => setDialogOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {t("rooms.create")}
+          </Button>
         </section>
 
-        {/* Join by code + create room */}
-        <section className="mt-6 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-          <form onSubmit={handleJoin} className="flex w-full max-w-md items-start gap-2">
-            <div className="flex-1">
+        {/* Toolbar: search, join by code, refresh */}
+        <section className="mt-6 rounded-2xl border border-white/8 bg-surface p-3">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder={t("plaza.search.placeholder")}
+                aria-label={t("plaza.search.placeholder")}
+                maxLength={40}
+                className="pl-10 pr-10"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput("")}
+                  aria-label={t("plaza.search.clear")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <form onSubmit={handleJoin} className="flex items-start gap-2">
               <div className="relative">
-                <Hash className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
+                <Hash className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={joinCode}
                   onChange={(e) => {
@@ -186,53 +214,71 @@ export default function HomePage() {
                   placeholder={t("home.card.join.placeholder")}
                   maxLength={8}
                   aria-label={t("home.card.join.title")}
-                  className="pl-10 font-black uppercase tracking-widest"
+                  className="w-full pl-9 font-mono uppercase tracking-widest sm:w-44"
                 />
               </div>
-              {joinError && (
-                <p className="mt-1 text-[11px] font-bold text-destructive">{joinError}</p>
-              )}
-            </div>
-            <Button type="submit" variant="secondary" className="shrink-0">
-              {t("home.card.join.button")}
-            </Button>
-          </form>
+              <Button type="submit" variant="secondary" className="shrink-0">
+                {t("home.card.join.button")}
+              </Button>
+            </form>
 
-          <Button size="lg" onClick={() => setDialogOpen(true)} className="shrink-0">
-            <Plus className="h-5 w-5" />
-            {t("rooms.create")}
-          </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={refresh}
+              title={t("rooms.refresh")}
+              aria-label={t("rooms.refresh")}
+              className="shrink-0"
+            >
+              <RefreshCw
+                className={cn("h-4 w-4", activeQuery.isFetching && "animate-spin")}
+              />
+            </Button>
+          </div>
+          {joinError && (
+            <p className="mt-2 text-xs font-medium text-destructive">{joinError}</p>
+          )}
         </section>
 
-        {/* Plaza search */}
-        <div className="relative mt-8 max-w-md">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder={t("plaza.search.placeholder")}
-            aria-label={t("plaza.search.placeholder")}
-            maxLength={40}
-            className="h-10 pl-10 pr-10"
-          />
-          {searchInput && (
+        {/* Tag filters (plaza) */}
+        {tab === "plaza" && tagOptions.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setSearchInput("")}
-              aria-label={t("plaza.search.clear")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground transition-colors hover:text-ink"
+              onClick={() => setActiveTag(null)}
+              className={cn(
+                "h-7 cursor-pointer rounded-lg border px-2.5 text-xs font-medium transition-colors",
+                activeTag === null
+                  ? "border-primary/50 bg-primary/15 text-primary"
+                  : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground",
+              )}
             >
-              <X className="h-4 w-4" />
+              {t("home.filter.all")}
             </button>
-          )}
-        </div>
+            {tagOptions.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+                className={cn(
+                  "h-7 cursor-pointer rounded-lg border px-2.5 text-xs font-medium transition-colors",
+                  activeTag === tag
+                    ? "border-primary/50 bg-primary/15 text-primary"
+                    : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground",
+                )}
+              >
+                #{tag}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Tabs */}
-        <section className="mt-5 flex items-center justify-between gap-3">
+        <section className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
             aria-label={t("rooms.tab.plaza")}
-            className="flex rounded-2xl border-2 border-ink bg-secondary p-1 shadow-pop-sm"
+            className="inline-flex rounded-xl border border-white/8 bg-surface p-1"
           >
             {(["plaza", "mine"] as const).map((key) => (
               <button
@@ -240,48 +286,45 @@ export default function HomePage() {
                 type="button"
                 role="tab"
                 aria-selected={tab === key}
-                onClick={() => setTab(key)}
+                onClick={() => {
+                  setTab(key);
+                  setActiveTag(null);
+                }}
                 className={cn(
-                  "flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border-2 px-4 text-sm font-black transition-all duration-150",
+                  "flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-4 text-sm font-semibold transition-all duration-150",
                   tab === key
-                    ? "border-ink bg-card text-primary shadow-pop-sm"
-                    : "border-transparent text-secondary-foreground/70 hover:text-ink",
+                    ? "bg-elevated text-foreground shadow-card"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {t(key === "plaza" ? "rooms.tab.plaza" : "rooms.tab.mine")}
                 {tab === key && (
-                  <span className="rounded-full bg-secondary px-1.5 text-[10px] font-black text-ink">
+                  <span className="tabular rounded-md bg-white/[0.08] px-1.5 text-[10px] font-semibold text-muted-foreground">
                     {rooms.length}
                   </span>
                 )}
               </button>
             ))}
           </div>
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={refresh}
-            title={t("rooms.refresh")}
-            aria-label={t("rooms.refresh")}
-          >
-            <RefreshCw className={cn("h-4 w-4", activeQuery.isFetching && "animate-spin")} />
-          </Button>
+          <p className="hidden text-xs text-muted-foreground sm:block">
+            {t(tab === "plaza" ? "rooms.plaza.subtitle" : "rooms.mine.subtitle")}
+          </p>
         </section>
-        <p className="mt-2 text-xs font-semibold text-muted-foreground">
-          {t(tab === "plaza" ? "rooms.plaza.subtitle" : "rooms.mine.subtitle")}
-        </p>
 
-        {/* Room list */}
+        {/* Room grid */}
         <section className="mt-5">
           {activeQuery.isPending ? (
-            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {[0, 1, 2].map((i) => (
-                <Card key={i} className="h-48 animate-pulse bg-white/50" />
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {Array.from({ length: 8 }, (_, i) => (
+                <div
+                  key={i}
+                  className="h-[300px] animate-pulse rounded-2xl border border-white/8 bg-panel"
+                />
               ))}
             </div>
           ) : activeQuery.isError ? (
-            <Card className="flex flex-col items-center gap-3 p-8 text-center">
-              <p className="text-sm font-bold text-muted-foreground">
+            <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/8 bg-surface px-6 py-12 text-center">
+              <p className="text-sm text-muted-foreground">
                 {activeQuery.error instanceof Error
                   ? activeQuery.error.message
                   : t("common.error")}
@@ -290,42 +333,37 @@ export default function HomePage() {
                 <RefreshCw className="h-3.5 w-3.5" />
                 {t("common.retry")}
               </Button>
-            </Card>
+            </div>
           ) : rooms.length === 0 ? (
-            <Card className="relative flex flex-col items-center gap-3 overflow-hidden border-dashed border-ink/30 p-10 text-center shadow-none">
-              <AnimeMascot className="h-24 w-24" />
-              <p className="text-sm font-bold text-muted-foreground">
+            <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-white/12 bg-surface/60 px-6 py-14 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/12 text-primary">
+                <DoorOpen className="h-5 w-5" />
+              </span>
+              <p className="text-sm text-muted-foreground">
                 {tab === "plaza" && searchQuery
                   ? t("plaza.search.empty", { q: searchQuery })
-                  : t(tab === "plaza" ? "rooms.plaza.empty" : "rooms.mine.empty")}
+                  : filteredEmpty
+                    ? t("plaza.search.empty", { q: searchQuery || activeTag || "" })
+                    : t(tab === "plaza" ? "rooms.plaza.empty" : "rooms.mine.empty")}
               </p>
-              {!(tab === "plaza" && searchQuery) && (
+              {!filteredEmpty && (
                 <Button size="sm" onClick={() => setDialogOpen(true)}>
                   <Plus className="h-4 w-4" />
                   {t("rooms.create")}
                 </Button>
               )}
-            </Card>
+            </div>
           ) : (
-            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {rooms.map((room, i) => (
-                <RoomCard
-                  key={room.id}
-                  room={room}
-                  rotate={
-                    i % 3 === 0 ? "-rotate-[0.5deg]" : i % 3 === 1 ? "rotate-[0.4deg]" : ""
-                  }
-                />
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {rooms.map((room) => (
+                <RoomCard key={room.id} room={room} />
               ))}
             </div>
           )}
         </section>
 
-        <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-muted-foreground">
-          <span className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-card px-3 py-1 text-ink shadow-pop-sm">
-            <span className="h-2 w-2 rounded-full bg-mint" />
-            {t("home.footer.status.w2")}
-          </span>
+        <footer className="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-white/6 pt-5 text-[11px] text-muted-foreground/70">
+          <span>{t("home.footer.status.w2")}</span>
           <span>ShareTheFun · Apache-2.0</span>
         </footer>
       </main>
