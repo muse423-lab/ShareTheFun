@@ -16,6 +16,7 @@ import {
 import type { ActivityActionSender } from "@/activities";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GamePickerDialog } from "@/components/room/GamePickerDialog";
+import { RoomFilesPanel } from "@/components/room/RoomFilesPanel";
 import { RoomSettingsDialog } from "@/components/room/RoomSettingsDialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -123,30 +124,58 @@ export function RoomManagePanel({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-bold text-foreground">
-          <Settings2 className="h-4 w-4 text-primary" />
-          {t("rooms.manage.title")}
-        </h3>
-        {room.myRole && (
-          <span
-            className={cn(
-              "rounded-md px-2 py-0.5 text-[10px] font-semibold",
-              room.myRole === "owner"
-                ? "bg-primary/15 text-primary"
-                : room.myRole === "admin"
-                  ? "bg-sky/15 text-sky"
-                  : "bg-white/[0.06] text-muted-foreground",
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-foreground">
+            <Settings2 className="h-4 w-4 text-primary" />
+            {t("rooms.manage.title")}
+          </h3>
+          {room.myRole && (
+            <span
+              className={cn(
+                "rounded-md px-2 py-0.5 text-[10px] font-semibold",
+                room.myRole === "owner"
+                  ? "bg-primary/15 text-primary"
+                  : room.myRole === "admin"
+                    ? "bg-sky/15 text-sky"
+                    : "bg-white/[0.06] text-muted-foreground",
+              )}
+            >
+              {t(
+                room.myRole === "owner"
+                  ? "room.members.owner"
+                  : room.myRole === "admin"
+                    ? "room.members.admin"
+                    : "rooms.card.member",
+              )}
+            </span>
+          )}
+        </div>
+        {canManageRoom && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1.5 px-2.5"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              {t("rooms.manage.edit")}
+            </Button>
+            {isOwner && (
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                className="h-8 gap-1.5 px-2.5"
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {t("rooms.manage.delete")}
+              </Button>
             )}
-          >
-            {t(
-              room.myRole === "owner"
-                ? "room.members.owner"
-                : room.myRole === "admin"
-                  ? "room.members.admin"
-                  : "rooms.card.member",
-            )}
-          </span>
+          </div>
         )}
       </div>
 
@@ -159,6 +188,13 @@ export function RoomManagePanel({
             <p className="text-[11px] leading-relaxed text-muted-foreground/75">
               {t("rooms.manage.activitiesDesc")}
             </p>
+            {gameActive && (
+              <p className="text-[11px] text-muted-foreground">
+                {t("games.current", {
+                  name: stage.kind === "gomoku" ? t("feature.gomoku") : t("feature.draw"),
+                })}
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-2">
               {ACTIVITY_CHOICES.map(({ kind, labelKey, icon: Icon }) => {
                 const isPlay = kind === "play";
@@ -171,7 +207,6 @@ export function RoomManagePanel({
                     variant="outline"
                     className={cn(
                       "h-9 justify-start gap-2 px-3 text-[13px]",
-                      isPlay && "col-span-2",
                       active &&
                         "border-primary/50 bg-primary/15 text-primary hover:bg-primary/20",
                     )}
@@ -189,20 +224,12 @@ export function RoomManagePanel({
                   </Button>
                 );
               })}
-              {gameActive && (
-                <p className="col-span-2 -mt-0.5 text-[11px] text-muted-foreground">
-                  {t("games.current", {
-                    name:
-                      stage.kind === "gomoku" ? t("feature.gomoku") : t("feature.draw"),
-                  })}
-                </p>
-              )}
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 className={cn(
-                  "col-span-2 h-9 justify-start gap-2 px-3 text-[13px]",
+                  "h-9 justify-start gap-2 px-3 text-[13px]",
                   stage.kind === "screen" &&
                     "border-primary/50 bg-primary/15 text-primary hover:bg-primary/20",
                 )}
@@ -247,37 +274,7 @@ export function RoomManagePanel({
         )}
       </section>
 
-      {canManageRoom && (
-        <section className="flex flex-col gap-2 border-t border-white/8 pt-4">
-          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
-            {t("rooms.manage.settings")}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-9 gap-1.5"
-              onClick={() => setSettingsOpen(true)}
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-              {t("rooms.manage.edit")}
-            </Button>
-            {isOwner && (
-              <Button
-                type="button"
-                size="sm"
-                variant="destructive"
-                className="h-9 gap-1.5"
-                onClick={() => setDeleteOpen(true)}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {t("rooms.manage.delete")}
-              </Button>
-            )}
-          </div>
-        </section>
-      )}
+      <RoomFilesPanel code={code} canControl={canControl} stage={stage} sendAction={sendAction} />
 
       <RoomSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} room={room} />
       <GamePickerDialog

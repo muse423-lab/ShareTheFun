@@ -282,6 +282,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rooms/{code}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+            };
+            cookie?: never;
+        };
+        /** List the room media library (flat list of folders and media items) */
+        get: operations["listRoomFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{code}/files/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a folder in the room media library (controllers only) */
+        post: operations["createRoomFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{code}/files/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a media item to the room media library (controllers only) */
+        post: operations["createRoomItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{code}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a folder (with its contents) or media item (controllers only) */
+        delete: operations["deleteRoomFile"];
+        options?: never;
+        head?: never;
+        /** Rename a folder or media item (controllers only) */
+        patch: operations["renameRoomFile"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -420,6 +502,51 @@ export interface components {
         };
         IceConfigResponse: {
             iceServers: components["schemas"]["IceServer"][];
+        };
+        RoomFile: {
+            id: string;
+            roomId: string;
+            /** @description Parent folder id; null for library root entries */
+            parentId?: string | null;
+            /**
+             * @description folder or item
+             * @example item
+             */
+            kind: string;
+            name: string;
+            /**
+             * @description vod, live or audio (empty string for folders)
+             * @example vod
+             */
+            mediaType: string;
+            /** @description Media URL (http/https or /api/v1/relay/...), empty for folders */
+            url: string;
+            /** Format: double */
+            duration: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RoomFileListResponse: {
+            items: components["schemas"]["RoomFile"][];
+        };
+        RoomFolderCreateRequest: {
+            name: string;
+            parentId?: string | null;
+        };
+        RoomItemCreateRequest: {
+            name: string;
+            parentId?: string | null;
+            /**
+             * @description vod, live or audio
+             * @example vod
+             */
+            mediaType: string;
+            url: string;
+            /** Format: double */
+            duration: number;
+        };
+        RoomFileUpdateRequest: {
+            name: string;
         };
         ErrorBody: {
             /** @example invalid_credentials */
@@ -987,6 +1114,151 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listRoomFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All library nodes for the room */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomFileListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createRoomFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomFolderCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Folder created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomFile"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createRoomItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomItemCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Media item created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomFile"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteRoomFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    renameRoomFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomFileUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated node */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomFile"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

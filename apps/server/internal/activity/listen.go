@@ -45,6 +45,7 @@ func (ListenActivity) ControlActions() map[string]bool {
 		"next":         true,
 		"prev":         true,
 		"queue.add":    true,
+		"playNow":      true,
 		"queue.remove": true,
 		"queue.clear":  true,
 		"track.ended":  false,
@@ -200,6 +201,49 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			st.CurrentIndex = 0
 			st.Playback = playingAt(0, act.Now)
 		}
+		return st, nil
+
+	case "playNow":
+		// Append a file to the queue and immediately switch playback to it
+		// (used by "文件管理" to switch the currently playing song/audio).
+		var p struct {
+			Title    string  `json:"title"`
+			Artist   string  `json:"artist"`
+			URL      string  `json:"url"`
+			Duration float64 `json:"duration"`
+		}
+		if err := decodePayload(act.Payload, &p); err != nil {
+			return nil, err
+		}
+		title := strings.TrimSpace(p.Title)
+		if n := utf8.RuneCountInString(title); n < 1 || n > 80 {
+			return nil, userErr("invalid_title", "歌曲名称需为 1–80 个字符")
+		}
+		artist := strings.TrimSpace(p.Artist)
+		if utf8.RuneCountInString(artist) > 60 {
+			return nil, userErr("invalid_artist", "歌手名不能超过 60 个字符")
+		}
+		urlVal, err := validateMediaURL(p.URL)
+		if err != nil {
+			return nil, err
+		}
+		if p.Duration < 0 || p.Duration > 4*3600 {
+			return nil, userErr("invalid_duration", "时长参数不正确")
+		}
+		if len(st.Queue) >= 200 {
+			return nil, userErr("queue_full", "播放队列已满")
+		}
+		track := Track{
+			ID:       uuid.NewString(),
+			Title:    title,
+			Artist:   artist,
+			URL:      urlVal,
+			Duration: p.Duration,
+			AddedBy:  act.ActorName,
+		}
+		st.Queue = append(st.Queue, track)
+		st.CurrentIndex = len(st.Queue) - 1
+		st.Playback = playingAt(0, act.Now)
 		return st, nil
 
 	case "queue.remove":

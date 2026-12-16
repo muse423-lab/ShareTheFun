@@ -314,11 +314,11 @@ export default function HomePage() {
         {/* Room grid */}
         <section className="mt-5">
           {activeQuery.isPending ? (
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {Array.from({ length: 8 }, (_, i) => (
                 <div
                   key={i}
-                  className="h-[300px] animate-pulse rounded-2xl border border-white/8 bg-panel"
+                  className="h-[196px] animate-pulse rounded-2xl border border-white/8 bg-panel"
                 />
               ))}
             </div>
@@ -354,9 +354,9 @@ export default function HomePage() {
               )}
             </div>
           ) : (
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {rooms.map((room) => (
-                <RoomCard key={room.id} room={room} />
+                <RoomCard key={room.id} room={room} showMineBadge={tab === "mine"} />
               ))}
             </div>
           )}

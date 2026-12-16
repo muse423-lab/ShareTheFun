@@ -37,7 +37,10 @@ export function StagePanel({
   const stageActive = Boolean(StageView && stage.kind && stage.state != null);
 
   return (
-    <section className="relative flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl border border-white/8 bg-panel shadow-card lg:min-h-0">
+    <section
+      data-stf-stage
+      className="relative flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl border border-white/8 bg-panel shadow-card lg:min-h-0"
+    >
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(640px_320px_at_50%_32%,rgba(110,168,255,0.12),transparent_72%)]"

@@ -22,7 +22,6 @@ import { ChatPanel, StatusPill } from "@/components/room/ChatPanel";
 import { MembersPanel } from "@/components/room/MembersPanel";
 import { RoomManagePanel } from "@/components/room/RoomManagePanel";
 import { StagePanel } from "@/components/room/StagePanel";
-import { VoiceControl } from "@/components/room/VoiceControl";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -450,7 +449,6 @@ function MemberRoomView({
               {code}
             </button>
             <StatusPill status={status} />
-            <VoiceControl />
             <Button
               variant="ghost"
               size="sm"

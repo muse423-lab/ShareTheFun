@@ -19,6 +19,11 @@ export type MessageKind = components["schemas"]["MessageKind"];
 export type MessageReaction = components["schemas"]["MessageReaction"];
 export type MessageListResponse = components["schemas"]["MessageListResponse"];
 export type RelayFile = components["schemas"]["RelayFile"];
+export type RoomFile = components["schemas"]["RoomFile"];
+export type RoomFileListResponse = components["schemas"]["RoomFileListResponse"];
+export type RoomFolderCreateRequest = components["schemas"]["RoomFolderCreateRequest"];
+export type RoomItemCreateRequest = components["schemas"]["RoomItemCreateRequest"];
+export type RoomFileUpdateRequest = components["schemas"]["RoomFileUpdateRequest"];
 export type IceConfigResponse = components["schemas"]["IceConfigResponse"];
 export type IceServer = components["schemas"]["IceServer"];
 
@@ -135,6 +140,28 @@ export const api = {
       }),
     leave: (code: string) =>
       request<void>(`/rooms/${encodeURIComponent(code)}/leave`, { method: "POST" }),
+    files: (code: string) =>
+      request<RoomFileListResponse>(`/rooms/${encodeURIComponent(code)}/files`),
+    createFolder: (code: string, body: RoomFolderCreateRequest) =>
+      request<RoomFile>(`/rooms/${encodeURIComponent(code)}/files/folders`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    createItem: (code: string, body: RoomItemCreateRequest) =>
+      request<RoomFile>(`/rooms/${encodeURIComponent(code)}/files/items`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    renameFile: (code: string, fileId: string, body: RoomFileUpdateRequest) =>
+      request<RoomFile>(
+        `/rooms/${encodeURIComponent(code)}/files/${encodeURIComponent(fileId)}`,
+        { method: "PATCH", body: JSON.stringify(body) },
+      ),
+    removeFile: (code: string, fileId: string) =>
+      request<void>(
+        `/rooms/${encodeURIComponent(code)}/files/${encodeURIComponent(fileId)}`,
+        { method: "DELETE" },
+      ),
     messages: (code: string, opts: { beforeId?: number; limit?: number } = {}) =>
       request<MessageListResponse>(`/rooms/${encodeURIComponent(code)}/messages`, {
         query: opts,

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Lock, Users, Wifi } from "lucide-react";
+import { Crown, History, Lock, Users, Wifi } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
@@ -8,52 +8,31 @@ import { cn } from "@/lib/utils";
 
 interface RoomCardProps {
   room: Room;
+  /** When true (the "我的房间" list) show an ownership / history badge. */
+  showMineBadge?: boolean;
 }
 
-const COVERS = [
-  "from-[#3b6fe0] via-[#5b8cff] to-[#9be7ff]",
-  "from-[#7b6cf6] via-[#a78bfa] to-[#ff9ed2]",
-  "from-[#1e88e5] via-[#4cc9f0] to-[#7ce8d5]",
-  "from-[#5b8cff] via-[#7dd3fc] to-[#c4b5fd]",
-  "from-[#6d5efc] via-[#9b7bff] to-[#6ea8ff]",
-  "from-[#ff9ed2] via-[#c4b5fd] to-[#7dd3fc]",
-];
-
-function coverGradient(seed: string): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) {
-    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  }
-  return COVERS[hash % COVERS.length];
-}
-
-export function RoomCard({ room }: RoomCardProps) {
+/**
+ * Compact text-only room card (no cover image): badges, code, title,
+ * description, tags and stats. In "我的房间" it carries a badge marking rooms
+ * the user owns ("拥有者") versus joined/historical rooms ("历史记录").
+ */
+export function RoomCard({ room, showMineBadge = false }: RoomCardProps) {
   const isPublic = room.visibility === "public";
-  const initial = (room.name || "R").trim().slice(0, 1).toUpperCase();
+  const isOwner = room.myRole === "owner";
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl border border-white/8 bg-panel shadow-card transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 hover:shadow-float">
-      <Link
-        to={`/rooms/${room.code}`}
-        className={cn(
-          "relative block aspect-[16/9] overflow-hidden bg-gradient-to-br",
-          coverGradient(room.id || room.code),
-        )}
-      >
-        <div aria-hidden className="cover-dots absolute inset-0 opacity-25" />
-        <div
-          aria-hidden
-          className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent"
-        />
-        <div
-          aria-hidden
-          className="absolute -right-3 bottom-1 select-none text-[104px] font-black leading-none text-white/15"
-        >
-          {initial}
-        </div>
-
-        <div className="absolute left-3 top-3 flex items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/35 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+    <article className="group flex flex-col gap-2.5 rounded-2xl border border-white/8 bg-panel p-4 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-float">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold",
+              isPublic
+                ? "border-mint/25 bg-mint/10 text-mint"
+                : "border-sakura/25 bg-sakura/10 text-sakura",
+            )}
+          >
             {isPublic ? (
               <span className="h-1.5 w-1.5 rounded-full bg-mint" />
             ) : (
@@ -62,80 +41,79 @@ export function RoomCard({ room }: RoomCardProps) {
             {isPublic ? t("rooms.card.public") : t("rooms.card.private")}
           </span>
           {room.hasPassword && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/35 px-2 py-0.5 text-[11px] text-white/85 backdrop-blur-sm">
+            <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] text-muted-foreground">
               <Lock className="h-3 w-3" />
               {t("rooms.card.locked")}
             </span>
           )}
         </div>
-        <span className="tabular absolute bottom-3 left-3 rounded-md border border-white/15 bg-black/35 px-2 py-0.5 font-mono text-[11px] font-semibold tracking-widest text-white/90 backdrop-blur-sm">
+        <span className="tabular shrink-0 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] font-semibold tracking-widest text-muted-foreground">
           {room.code}
         </span>
-      </Link>
-
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="line-clamp-1 text-[15px] font-bold text-foreground group-hover:text-white">
-            {room.name}
-          </h3>
-          {room.myRole && (
-            <span
-              className={cn(
-                "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
-                room.myRole === "owner"
-                  ? "bg-primary/15 text-primary"
-                  : "bg-white/[0.06] text-muted-foreground",
-              )}
-            >
-              {t(
-                room.myRole === "owner"
-                  ? "room.members.owner"
-                  : room.myRole === "admin"
-                    ? "room.members.admin"
-                    : "rooms.card.member",
-              )}
-            </span>
-          )}
-        </div>
-
-        <p className="line-clamp-2 min-h-[2.4em] text-xs leading-relaxed text-muted-foreground">
-          {room.description || t("rooms.card.noDescription")}
-        </p>
-
-        {room.tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {room.tags.map((tag) => (
-              <span
-                key={tag}
-                className="rounded-md border border-white/8 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
-              >
-                #{tag}
-              </span>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-auto flex items-center justify-between gap-2 border-t border-white/6 pt-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <Users className="h-3.5 w-3.5" />
-              {t("rooms.card.members", { count: room.memberCount, max: room.maxMembers })}
-            </span>
-            <span className="inline-flex items-center gap-1 text-mint">
-              <Wifi className="h-3.5 w-3.5" />
-              {t("rooms.card.online", { count: room.onlineCount })}
-            </span>
-          </div>
-          <Button asChild size="sm" variant={room.myRole ? "default" : "secondary"}>
-            <Link to={`/rooms/${room.code}`}>
-              {room.myRole ? t("rooms.card.enter") : t("rooms.card.preview")}
-            </Link>
-          </Button>
-        </div>
-        <p className="text-[10px] text-muted-foreground/75">
-          {t("rooms.card.owner", { name: room.ownerName })}
-        </p>
       </div>
+
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="line-clamp-2 text-base font-bold leading-snug text-foreground">
+          <Link to={`/rooms/${room.code}`} className="transition-colors hover:text-primary">
+            {room.name}
+          </Link>
+        </h3>
+        {showMineBadge && room.myRole && (
+          <span
+            className={cn(
+              "mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
+              isOwner
+                ? "bg-primary/15 text-primary"
+                : "bg-white/[0.06] text-muted-foreground",
+            )}
+          >
+            {isOwner ? (
+              <Crown className="h-3 w-3" />
+            ) : (
+              <History className="h-3 w-3" />
+            )}
+            {isOwner ? t("rooms.card.ownerBadge") : t("rooms.card.historyBadge")}
+          </span>
+        )}
+      </div>
+
+      <p className="line-clamp-2 min-h-[2.4em] text-xs leading-relaxed text-muted-foreground">
+        {room.description || t("rooms.card.noDescription")}
+      </p>
+
+      {room.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {room.tags.map((tag) => (
+            <span
+              key={tag}
+              className="rounded-md border border-white/8 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+            >
+              #{tag}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-white/6 pt-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1">
+            <Users className="h-3.5 w-3.5" />
+            {t("rooms.card.members", { count: room.memberCount, max: room.maxMembers })}
+          </span>
+          <span className="inline-flex items-center gap-1 text-mint">
+            <Wifi className="h-3.5 w-3.5" />
+            {t("rooms.card.online", { count: room.onlineCount })}
+          </span>
+        </div>
+        <Button asChild size="sm" variant={room.myRole ? "default" : "secondary"}>
+          <Link to={`/rooms/${room.code}`}>
+            {room.myRole ? t("rooms.card.enter") : t("rooms.card.preview")}
+          </Link>
+        </Button>
+      </div>
+      <p className="text-[10px] text-muted-foreground/75">
+        {t("rooms.card.owner", { name: room.ownerName })}
+      </p>
     </article>
   );
 }

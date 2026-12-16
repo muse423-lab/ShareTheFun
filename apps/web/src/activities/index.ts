@@ -37,4 +37,9 @@ registerActivity({
 });
 
 export { getActivityPlugin, listStagePlugins } from "./types";
-export type { ActivityPlugin, ActivityViewProps, ActivityActionSender } from "./types";
+export type {
+  ActionResult,
+  ActivityPlugin,
+  ActivityViewProps,
+  ActivityActionSender,
+} from "./types";

@@ -151,7 +151,7 @@ test("room visibility password policy: public forbids, private requires", async 
 
   // Settings: switching to public removes the password (field hidden, save ok).
   await page.getByRole("tab", { name: "管理" }).click();
-  await page.getByRole("button", { name: "编辑房间设置" }).click();
+  await page.getByRole("button", { name: "编辑房间" }).click();
   const settings = page.getByRole("dialog");
   await expect(settings.locator("#edit-room-password")).toBeVisible();
   await settings.getByRole("button", { name: /公开/ }).click();
@@ -160,7 +160,7 @@ test("room visibility password policy: public forbids, private requires", async 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // Switching back to private now requires a new password.
-  await page.getByRole("button", { name: "编辑房间设置" }).click();
+  await page.getByRole("button", { name: "编辑房间" }).click();
   const settings2 = page.getByRole("dialog");
   await settings2.getByRole("button", { name: /私密/ }).click();
   await expect(settings2.locator("#edit-room-password")).toBeVisible();
@@ -326,6 +326,110 @@ test("draw and guess keeps the secret word private and syncs strokes", async ({
   await alice.page.getByRole("button", { name: "下一轮" }).click();
   await expect(bob.page.locator("[data-stf-word-candidate]")).toHaveCount(3);
   await expect(alice.page.locator("[data-stf-word-candidate]")).toHaveCount(0);
+
+  await alice.context.close();
+  await bob.context.close();
+});
+
+test("file manager: folders, empty location, add while playing, switch watch and listen files", async ({
+  browser,
+}) => {
+  const alice = await newUserWithContext(browser, "alice");
+  const bob = await newUserWithContext(browser, "bob");
+  const code = await createPublicRoom(alice.page, uniqueName("Files"));
+  await joinRoom(bob.page, code);
+
+  await alice.page.getByRole("tab", { name: "管理" }).click();
+  await bob.page.getByRole("tab", { name: "管理" }).click();
+
+  const filesSection = alice.page.locator("[data-stf-files-section]");
+  const bobFiles = bob.page.locator("[data-stf-files-section]");
+  await expect(filesSection).toBeVisible();
+  await expect(bobFiles).toBeVisible();
+  // Location and the file area stay visible even when the library is empty.
+  await expect(filesSection.locator("[data-stf-files-path]")).toContainText("全部文件");
+  await expect(filesSection.getByText("这个位置还没有文件")).toBeVisible();
+  await expect(bobFiles.locator("[data-stf-files-path]")).toContainText("全部文件");
+  await expect(filesSection.getByRole("button", { name: "添加", exact: true })).toBeVisible();
+  await expect(bobFiles.getByRole("button", { name: "添加", exact: true })).toHaveCount(0);
+
+  // Create a folder and enter it.
+  await filesSection.getByRole("button", { name: "添加", exact: true }).click();
+  let dialog = alice.page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "新建文件夹", exact: true }).click();
+  await dialog.locator("#file-add-name").fill("电影");
+  await dialog.getByRole("button", { name: "创建文件夹" }).click();
+  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  const folderRow = filesSection.locator("li", { hasText: "电影" });
+  await expect(folderRow).toBeVisible();
+  await folderRow.locator("button").first().click();
+  await expect(filesSection.locator("[data-stf-files-path]")).toContainText("电影");
+  await expect(filesSection.getByText("这个位置还没有文件")).toBeVisible();
+
+  async function addLink(
+    name: string,
+    url: string,
+    type?: "音频" | "直播流",
+    duration = 60,
+  ) {
+    await filesSection.getByRole("button", { name: "添加", exact: true }).click();
+    const d = alice.page.getByRole("dialog");
+    if (type) {
+      await d.getByRole("button", { name: type, exact: true }).click();
+    }
+    await d.locator("#file-add-name").fill(name);
+    await d.locator("#file-add-url").fill(url);
+    if (type !== "直播流") {
+      await d.locator("#file-add-duration").fill(String(duration));
+    }
+    await d.getByRole("button", { name: "添加媒体" }).click();
+    await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+    await expect(filesSection.locator("li", { hasText: name })).toBeVisible();
+  }
+
+  // Add a video inside the folder, then play it via the file manager.
+  await addLink("Movie A", "https://example.com/movie-a.mp4");
+  await filesSection
+    .locator("li", { hasText: "Movie A" })
+    .getByRole("button", { name: "一起看", exact: true })
+    .click();
+  const aliceStage = alice.page.locator("[data-stf-stage]");
+  const bobStage = bob.page.locator("[data-stf-stage]");
+  await expect(aliceStage).toContainText("Movie A");
+  await expect(bobStage).toContainText("Movie A");
+
+  // Adding new content while playing does not interrupt the current playback.
+  await addLink("Movie B", "https://example.com/movie-b.mp4");
+  await addLink("Song A", "https://example.com/song-a.mp3", "音频", 30);
+  await addLink("Song B", "https://example.com/song-b.mp3", "音频", 45);
+  await expect(aliceStage).toContainText("Movie A");
+  await expect(bobStage).toContainText("Movie A");
+
+  // Switch the watch file from the stage picker (directory navigation included).
+  await aliceStage.getByRole("button", { name: "切换文件" }).click();
+  dialog = alice.page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /电影/ }).click();
+  await dialog.getByRole("button", { name: /Movie B/ }).click();
+  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  await expect(aliceStage).toContainText("Movie B");
+  await expect(bobStage).toContainText("Movie B");
+
+  // Play an audio file in listen from the file manager, then switch via listen's picker.
+  await filesSection
+    .locator("li", { hasText: "Song A" })
+    .getByRole("button", { name: "一起听", exact: true })
+    .click();
+  await expect(aliceStage).toContainText("Song A");
+  await expect(bobStage).toContainText("Song A");
+  await aliceStage.getByRole("button", { name: "切换文件" }).click();
+  dialog = alice.page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /电影/ }).click();
+  await dialog.getByRole("button", { name: /Song B/ }).click();
+  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  await expect(aliceStage).toContainText("Song B");
+  await expect(bobStage).toContainText("Song B");
 
   await alice.context.close();
   await bob.context.close();

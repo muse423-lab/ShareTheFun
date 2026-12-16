@@ -17,6 +17,7 @@ tags:
   - name: auth
   - name: rooms
   - name: chat
+  - name: files
 paths:
   /api/v1/health:
     get:
@@ -409,6 +410,128 @@ paths:
                 $ref: "#/components/schemas/IceConfigResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /api/v1/rooms/{code}/files:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    get:
+      operationId: listRoomFiles
+      tags: [files]
+      summary: List the room media library (flat list of folders and media items)
+      responses:
+        "200":
+          description: All library nodes for the room
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomFileListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/rooms/{code}/files/folders:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    post:
+      operationId: createRoomFolder
+      tags: [files]
+      summary: Create a folder in the room media library (controllers only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomFolderCreateRequest"
+      responses:
+        "201":
+          description: Folder created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomFile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/rooms/{code}/files/items:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    post:
+      operationId: createRoomItem
+      tags: [files]
+      summary: Add a media item to the room media library (controllers only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomItemCreateRequest"
+      responses:
+        "201":
+          description: Media item created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomFile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/rooms/{code}/files/{fileId}:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      operationId: renameRoomFile
+      tags: [files]
+      summary: Rename a folder or media item (controllers only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomFileUpdateRequest"
+      responses:
+        "200":
+          description: Updated node
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomFile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteRoomFile
+      tags: [files]
+      summary: Delete a folder (with its contents) or media item (controllers only)
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   parameters:
     Limit:
@@ -788,6 +911,85 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/IceServer"
+    RoomFile:
+      type: object
+      required: [id, roomId, kind, name, mediaType, url, duration, createdAt]
+      properties:
+        id:
+          type: string
+        roomId:
+          type: string
+        parentId:
+          type: string
+          nullable: true
+          description: Parent folder id; null for library root entries
+        kind:
+          type: string
+          description: folder or item
+          example: item
+        name:
+          type: string
+        mediaType:
+          type: string
+          description: vod, live or audio (empty string for folders)
+          example: vod
+        url:
+          type: string
+          description: Media URL (http/https or /api/v1/relay/...), empty for folders
+        duration:
+          type: number
+          format: double
+        createdAt:
+          type: string
+          format: date-time
+    RoomFileListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoomFile"
+    RoomFolderCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        parentId:
+          type: string
+          nullable: true
+    RoomItemCreateRequest:
+      type: object
+      required: [name, mediaType, url, duration]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        parentId:
+          type: string
+          nullable: true
+        mediaType:
+          type: string
+          description: vod, live or audio
+          example: vod
+        url:
+          type: string
+          maxLength: 2048
+        duration:
+          type: number
+          format: double
+    RoomFileUpdateRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
     ErrorBody:
       type: object
       required: [code, message]

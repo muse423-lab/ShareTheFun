@@ -213,6 +213,60 @@ type RoomDetail struct {
 	Room    Room         `json:"room"`
 }
 
+// RoomFile defines model for RoomFile.
+type RoomFile struct {
+	CreatedAt time.Time `json:"createdAt"`
+	Duration  float64   `json:"duration"`
+	Id        string    `json:"id"`
+
+	// Kind folder or item
+	//
+	// Example: item
+	Kind string `json:"kind"`
+
+	// MediaType vod, live or audio (empty string for folders)
+	//
+	// Example: vod
+	MediaType string `json:"mediaType"`
+	Name      string `json:"name"`
+
+	// ParentId Parent folder id; null for library root entries
+	ParentId *string `json:"parentId"`
+	RoomId   string  `json:"roomId"`
+
+	// Url Media URL (http/https or /api/v1/relay/...), empty for folders
+	Url string `json:"url"`
+}
+
+// RoomFileListResponse defines model for RoomFileListResponse.
+type RoomFileListResponse struct {
+	Items []RoomFile `json:"items"`
+}
+
+// RoomFileUpdateRequest defines model for RoomFileUpdateRequest.
+type RoomFileUpdateRequest struct {
+	Name string `json:"name"`
+}
+
+// RoomFolderCreateRequest defines model for RoomFolderCreateRequest.
+type RoomFolderCreateRequest struct {
+	Name     string  `json:"name"`
+	ParentId *string `json:"parentId"`
+}
+
+// RoomItemCreateRequest defines model for RoomItemCreateRequest.
+type RoomItemCreateRequest struct {
+	Duration float64 `json:"duration"`
+
+	// MediaType vod, live or audio
+	//
+	// Example: vod
+	MediaType string  `json:"mediaType"`
+	Name      string  `json:"name"`
+	ParentId  *string `json:"parentId"`
+	Url       string  `json:"url"`
+}
+
 // RoomListResponse defines model for RoomListResponse.
 type RoomListResponse struct {
 	Items []Room `json:"items"`
@@ -326,6 +380,15 @@ type CreateRoomJSONRequestBody = CreateRoomRequest
 
 // UpdateRoomJSONRequestBody defines body for UpdateRoom for application/json ContentType.
 type UpdateRoomJSONRequestBody = UpdateRoomRequest
+
+// CreateRoomFolderJSONRequestBody defines body for CreateRoomFolder for application/json ContentType.
+type CreateRoomFolderJSONRequestBody = RoomFolderCreateRequest
+
+// CreateRoomItemJSONRequestBody defines body for CreateRoomItem for application/json ContentType.
+type CreateRoomItemJSONRequestBody = RoomItemCreateRequest
+
+// RenameRoomFileJSONRequestBody defines body for RenameRoomFile for application/json ContentType.
+type RenameRoomFileJSONRequestBody = RoomFileUpdateRequest
 
 // JoinRoomJSONRequestBody defines body for JoinRoom for application/json ContentType.
 type JoinRoomJSONRequestBody = JoinRoomRequest

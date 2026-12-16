@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
   AlertCircle,
   Clock,
+  FolderOpen,
   ListMusic,
   Loader2,
   Music2,
@@ -16,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 
+import { FilePickerDialog } from "@/components/room/FilePickerDialog";
 import { SeekSlider } from "@/components/room/SeekSlider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +68,7 @@ export function ListenView({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const activeUrl = current?.url ?? "";
@@ -123,10 +126,16 @@ export function ListenView({
             {t("activity.listen.emptyDesc")}
           </p>
           {canControl && (
-            <Button className="mt-2" onClick={() => setDialogOpen(true)}>
-              <Plus className="h-4 w-4" />
-              {t("activity.listen.add")}
-            </Button>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <Button onClick={() => setDialogOpen(true)}>
+                <Plus className="h-4 w-4" />
+                {t("activity.listen.add")}
+              </Button>
+              <Button variant="outline" onClick={() => setPickerOpen(true)} disabled={pending}>
+                <FolderOpen className="h-4 w-4" />
+                {t("room.files.pickFromLibrary")}
+              </Button>
+            </div>
           )}
           {shownError && (
             <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
@@ -229,6 +238,18 @@ export function ListenView({
                   {t("media.activate.audio")}
                 </Button>
               )}
+              {canControl && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="ml-auto h-9 gap-1.5"
+                  onClick={() => setPickerOpen(true)}
+                  disabled={pending}
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  {t("room.files.switch")}
+                </Button>
+              )}
             </div>
           </div>
 
@@ -317,6 +338,21 @@ export function ListenView({
           {shownError}
         </p>
       )}
+
+      <FilePickerDialog
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        roomCode={roomCode}
+        filter="audio"
+        pending={pending}
+        onPick={(file) =>
+          send("playNow", {
+            title: file.name,
+            url: file.url,
+            duration: file.duration || 0,
+          })
+        }
+      />
 
       <AddTrackDialog
         open={dialogOpen}

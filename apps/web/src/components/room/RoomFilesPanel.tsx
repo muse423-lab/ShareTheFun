@@ -1,0 +1,438 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  Folder,
+  FolderOpen,
+  Headphones,
+  Loader2,
+  MonitorPlay,
+  Music2,
+  Pencil,
+  Plus,
+  Radio,
+  Trash2,
+  Tv,
+  X,
+} from "lucide-react";
+
+import type { ActivityActionSender } from "@/activities";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
+import { useRoomFiles } from "@/hooks/useRoomFiles";
+import { t } from "@/i18n";
+import { api, ApiError, type RoomFile } from "@/lib/api";
+import type { ChannelEnvelope } from "@/lib/activity-types";
+import {
+  isListenFile,
+  isWatchFile,
+  playFileInListen,
+  playFileInWatch,
+} from "@/lib/room-file-play";
+import { formatClock } from "@/lib/sync-engine";
+import { cn } from "@/lib/utils";
+import { RoomFileAddDialog } from "@/components/room/RoomFileAddDialog";
+
+interface RoomFilesPanelProps {
+  code: string;
+  canControl: boolean;
+  stage: ChannelEnvelope;
+  sendAction: ActivityActionSender;
+}
+
+function FileIcon({ file }: { file: RoomFile }) {
+  if (file.mediaType === "live") return <Radio className="h-4 w-4 shrink-0 text-sakura" />;
+  if (file.mediaType === "audio") return <Music2 className="h-4 w-4 shrink-0 text-mint" />;
+  return <Tv className="h-4 w-4 shrink-0 text-primary" />;
+}
+
+const iconButtonClass =
+  "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:cursor-default disabled:opacity-50";
+
+/**
+ * "文件管理" section of the manage tab: a directory tree of folders and
+ * playable media items. Supports adding folders / links / uploads at any time
+ * (including while watch/listen is playing) and starting or switching the
+ * watch / listen content from any media file.
+ */
+export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFilesPanelProps) {
+  const { toast } = useToast();
+  const { items, isLoading, error: loadError, invalidate } = useRoomFiles(code);
+
+  const [pathIds, setPathIds] = useState<string[]>([]);
+  const [addOpen, setAddOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [renamePending, setRenamePending] = useState(false);
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<RoomFile | null>(null);
+  const [deletePending, setDeletePending] = useState(false);
+
+  const lastId = pathIds.length ? pathIds[pathIds.length - 1] : null;
+  useEffect(() => {
+    if (isLoading || !lastId) return;
+    if (!items.some((i) => i.id === lastId && i.kind === "folder")) {
+      setPathIds([]);
+    }
+  }, [isLoading, items, lastId]);
+
+  const path = useMemo(
+    () =>
+      pathIds
+        .map((id) => items.find((i) => i.id === id && i.kind === "folder"))
+        .filter((f): f is RoomFile => Boolean(f)),
+    [pathIds, items],
+  );
+  const currentId = pathIds.length ? pathIds[pathIds.length - 1] : null;
+  const currentFolder = path.length ? path[path.length - 1] : null;
+
+  const children = useMemo(
+    () => items.filter((i) => (i.parentId ?? null) === currentId),
+    [items, currentId],
+  );
+
+  async function handlePlay(file: RoomFile, target: "watch" | "listen") {
+    if (playingKey) return false;
+    setLocalError(null);
+    setPlayingKey(`${file.id}:${target}`);
+    const res =
+      target === "watch"
+        ? await playFileInWatch(sendAction, stage.kind, file)
+        : await playFileInListen(sendAction, stage.kind, file);
+    setPlayingKey(null);
+    if (!res.ok) {
+      setLocalError(res.error ?? t("activity.error.generic"));
+      return false;
+    }
+    toast(
+      t(target === "watch" ? "room.files.playingWatch" : "room.files.playingListen", {
+        name: file.name,
+      }),
+      "success",
+    );
+    return true;
+  }
+
+  function startRename(file: RoomFile) {
+    setEditingId(file.id);
+    setEditName(file.name);
+    setLocalError(null);
+  }
+
+  async function handleRename(e: FormEvent, file: RoomFile) {
+    e.preventDefault();
+    const name = editName.trim();
+    if (!name) {
+      setLocalError(t("room.files.error.nameRequired"));
+      return;
+    }
+    setRenamePending(true);
+    setLocalError(null);
+    try {
+      await api.rooms.renameFile(code, file.id, { name });
+      setEditingId(null);
+      invalidate();
+    } catch (err) {
+      setLocalError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      setRenamePending(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setDeletePending(true);
+    setLocalError(null);
+    try {
+      await api.rooms.removeFile(code, deleteTarget.id);
+      invalidate();
+    } catch (err) {
+      setLocalError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      setDeletePending(false);
+      setDeleteTarget(null);
+    }
+  }
+
+  const shownError = localError;
+
+  return (
+    <section className="flex flex-col gap-2" data-stf-files-section>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
+          {t("room.files.title")}
+        </p>
+        {canControl && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 gap-1 px-2.5 text-[11px]"
+            onClick={() => setAddOpen(true)}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t("room.files.add")}
+          </Button>
+        )}
+      </div>
+      <p className="text-[11px] leading-relaxed text-muted-foreground/75">
+        {t("room.files.desc")}
+      </p>
+
+      {/* Location breadcrumb is always rendered, even when the library is empty. */}
+      <div
+        data-stf-files-path
+        className="flex flex-wrap items-center gap-0.5 rounded-xl border border-white/8 bg-white/[0.03] px-2 py-1.5 text-[11px]"
+      >
+        <FolderOpen className="mr-1 h-3.5 w-3.5 shrink-0 text-primary" />
+        <button
+          type="button"
+          onClick={() => setPathIds([])}
+          className={cn(
+            "cursor-pointer rounded-md px-1.5 py-0.5 font-medium transition-colors hover:bg-white/[0.06]",
+            path.length === 0 ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {t("room.files.root")}
+        </button>
+        {path.map((folder, idx) => (
+          <span key={folder.id} className="inline-flex items-center gap-0.5">
+            <ChevronRight className="h-3 w-3 text-muted-foreground/60" />
+            <button
+              type="button"
+              onClick={() => setPathIds(pathIds.slice(0, idx + 1))}
+              className={cn(
+                "max-w-[130px] cursor-pointer truncate rounded-md px-1.5 py-0.5 font-medium transition-colors hover:bg-white/[0.06]",
+                idx === path.length - 1 ? "text-foreground" : "text-muted-foreground",
+              )}
+            >
+              {folder.name}
+            </button>
+          </span>
+        ))}
+        {pathIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setPathIds(pathIds.slice(0, -1))}
+            className="ml-auto inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+          >
+            <ArrowLeft className="h-3 w-3" />
+            {t("room.files.up")}
+          </button>
+        )}
+      </div>
+
+      {/* File list area keeps its place with an empty-state hint when there are no files. */}
+      <div
+        data-stf-files-list
+        className="min-h-[92px] rounded-xl border border-white/8 bg-white/[0.02] p-1.5"
+      >
+        {isLoading ? (
+          <div className="flex min-h-[80px] items-center justify-center text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+          </div>
+        ) : loadError && items.length === 0 ? (
+          <div className="flex min-h-[80px] flex-col items-center justify-center gap-2 px-3 py-3 text-center">
+            <AlertCircle className="h-4 w-4 text-[#ffc3d2]" />
+            <p className="text-[11px] text-muted-foreground">{t("room.files.loadError")}</p>
+          </div>
+        ) : children.length === 0 ? (
+          <div className="flex min-h-[80px] flex-col items-center justify-center gap-1 px-3 py-4 text-center">
+            <FolderOpen className="h-5 w-5 text-muted-foreground/60" />
+            <p className="text-xs text-muted-foreground">{t("room.files.empty")}</p>
+            {canControl && (
+              <p className="text-[10px] text-muted-foreground/70">
+                {t("room.files.emptyHint")}
+              </p>
+            )}
+          </div>
+        ) : (
+          <ul className="space-y-0.5">
+            {children.map((entry) =>
+              editingId === entry.id ? (
+                <li key={entry.id} className="flex items-center gap-1.5 px-1.5 py-1">
+                  <form
+                    onSubmit={(e) => void handleRename(e, entry)}
+                    className="flex min-w-0 flex-1 items-center gap-1.5"
+                  >
+                    <Input
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      maxLength={80}
+                      autoFocus
+                      aria-label={t("room.files.renameAria")}
+                      className="h-7 px-2 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      disabled={renamePending}
+                      className={cn(iconButtonClass, "text-primary")}
+                      title={t("common.confirm")}
+                      aria-label={t("common.confirm")}
+                    >
+                      {renamePending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Check className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={renamePending}
+                      onClick={() => setEditingId(null)}
+                      className={iconButtonClass}
+                      title={t("common.cancel")}
+                      aria-label={t("common.cancel")}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                </li>
+              ) : (
+                <li
+                  key={entry.id}
+                  className="group flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.04]"
+                >
+                  {entry.kind === "folder" ? (
+                    <button
+                      type="button"
+                      onClick={() => setPathIds([...pathIds, entry.id])}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md py-0.5 text-left"
+                    >
+                      <Folder className="h-4 w-4 shrink-0 text-honey" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-medium text-foreground">
+                          {entry.name}
+                        </span>
+                        <span className="block text-[10px] text-muted-foreground">
+                          {t("room.files.type.folder")}
+                        </span>
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="flex min-w-0 flex-1 items-center gap-2 py-0.5">
+                      <FileIcon file={entry} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium text-foreground">
+                          {entry.name}
+                        </p>
+                        <p className="truncate text-[10px] text-muted-foreground">
+                          {t(
+                            entry.mediaType === "live"
+                              ? "room.files.type.live"
+                              : entry.mediaType === "audio"
+                                ? "room.files.type.audio"
+                                : "room.files.type.vod",
+                          )}
+                          {entry.duration > 0 ? ` · ${formatClock(entry.duration)}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {canControl && (
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      {entry.kind === "item" && isWatchFile(entry) && (
+                        <button
+                          type="button"
+                          disabled={Boolean(playingKey)}
+                          onClick={() => void handlePlay(entry, "watch")}
+                          title={t("room.files.playInWatch")}
+                          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/10 bg-white/[0.03] px-2 text-[11px] font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-default disabled:opacity-50"
+                        >
+                          {playingKey === `${entry.id}:watch` ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <MonitorPlay className="h-3 w-3" />
+                          )}
+                          {t("feature.watch")}
+                        </button>
+                      )}
+                      {entry.kind === "item" && isListenFile(entry) && (
+                        <button
+                          type="button"
+                          disabled={Boolean(playingKey)}
+                          onClick={() => void handlePlay(entry, "listen")}
+                          title={t("room.files.playInListen")}
+                          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/10 bg-white/[0.03] px-2 text-[11px] font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-default disabled:opacity-50"
+                        >
+                          {playingKey === `${entry.id}:listen` ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Headphones className="h-3 w-3" />
+                          )}
+                          {t("feature.listen")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => startRename(entry)}
+                        className={iconButtonClass}
+                        title={t("room.files.rename")}
+                        aria-label={t("room.files.rename")}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(entry)}
+                        className={cn(iconButtonClass, "hover:text-destructive")}
+                        title={t("room.files.delete")}
+                        aria-label={t("room.files.delete")}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ),
+            )}
+          </ul>
+        )}
+      </div>
+
+      {shownError && (
+        <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
+          {shownError}
+        </p>
+      )}
+      {!canControl && (
+        <p className="text-[11px] text-muted-foreground/75">{t("room.files.readonly")}</p>
+      )}
+
+      <RoomFileAddDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        code={code}
+        parentId={currentFolder?.id ?? null}
+        parentName={currentFolder?.name}
+        onCreated={invalidate}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deletePending) setDeleteTarget(null);
+        }}
+        title={
+          deleteTarget?.kind === "folder"
+            ? t("room.files.delete.folderTitle")
+            : t("room.files.delete.fileTitle")
+        }
+        description={
+          deleteTarget?.kind === "folder"
+            ? t("room.files.delete.folderDesc", { name: deleteTarget?.name ?? "" })
+            : t("room.files.delete.fileDesc", { name: deleteTarget?.name ?? "" })
+        }
+        confirmLabel={t("room.files.delete.confirm")}
+        danger
+        pending={deletePending}
+        onConfirm={() => void handleDelete()}
+      />
+    </section>
+  );
+}

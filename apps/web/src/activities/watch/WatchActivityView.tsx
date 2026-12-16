@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Clock,
+  FolderOpen,
   Loader2,
   Pause,
   Play,
@@ -15,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 
+import { FilePickerDialog } from "@/components/room/FilePickerDialog";
 import { SeekSlider } from "@/components/room/SeekSlider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,6 +48,7 @@ export function WatchActivityView({
   const isLive = source?.kind === "live";
 
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const tick = useServerNowTicker(serverNow, 200);
@@ -108,10 +111,16 @@ export function WatchActivityView({
               <p className="max-w-sm text-xs text-muted-foreground">
                 {t("activity.watch.noSourceDesc")}
               </p>
-              <Button className="mt-2" onClick={() => setDialogOpen(true)}>
-                <Settings2 className="h-4 w-4" />
-                {t("activity.watch.set")}
-              </Button>
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                <Button onClick={() => setDialogOpen(true)}>
+                  <Settings2 className="h-4 w-4" />
+                  {t("activity.watch.set")}
+                </Button>
+                <Button variant="outline" onClick={() => setPickerOpen(true)} disabled={pending}>
+                  <FolderOpen className="h-4 w-4" />
+                  {t("room.files.pickFromLibrary")}
+                </Button>
+              </div>
             </>
           ) : (
             <p className="text-sm text-muted-foreground">{t("activity.watch.waiting")}</p>
@@ -248,16 +257,33 @@ export function WatchActivityView({
                     )}
                   </>
                 )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className={cn("h-9", isLive || dur === 0 ? "ml-auto" : "")}
-                  onClick={() => setDialogOpen(true)}
-                  disabled={pending}
+                <div
+                  className={cn(
+                    "flex flex-wrap items-center gap-2",
+                    isLive || dur === 0 ? "ml-auto" : "",
+                  )}
                 >
-                  <Settings2 className="h-3.5 w-3.5" />
-                  {t("activity.watch.change")}
-                </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9"
+                    onClick={() => setPickerOpen(true)}
+                    disabled={pending}
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" />
+                    {t("room.files.switch")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9"
+                    onClick={() => setDialogOpen(true)}
+                    disabled={pending}
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                    {t("activity.watch.change")}
+                  </Button>
+                </div>
               </>
             ) : (
               <span className="text-xs text-muted-foreground">{t("activity.controlHint")}</span>
@@ -288,6 +314,22 @@ export function WatchActivityView({
           </div>
         </>
       )}
+
+      <FilePickerDialog
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        roomCode={roomCode}
+        filter="video"
+        pending={pending}
+        onPick={(file) =>
+          send("source.set", {
+            url: file.url,
+            kind: file.mediaType === "live" ? "live" : "vod",
+            title: file.name,
+            duration: file.mediaType === "live" ? 0 : file.duration || 0,
+          })
+        }
+      />
 
       <WatchSourceDialog
         open={dialogOpen}

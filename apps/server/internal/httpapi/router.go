@@ -97,6 +97,11 @@ func (s *Server) Router() *gin.Engine {
 				rooms.POST("/:code/leave", s.handleLeaveRoom)
 				rooms.GET("/:code/messages", s.handleListMessages)
 				rooms.POST("/:code/relay", s.handleRelayUpload)
+				rooms.GET("/:code/files", s.handleListRoomFiles)
+				rooms.POST("/:code/files/folders", s.handleCreateRoomFolder)
+				rooms.POST("/:code/files/items", s.handleCreateRoomItem)
+				rooms.PATCH("/:code/files/:fileId", s.handleRenameRoomFile)
+				rooms.DELETE("/:code/files/:fileId", s.handleDeleteRoomFile)
 			}
 		}
 	}

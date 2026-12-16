@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { avatarGradient } from "@/components/room/MemberAvatar";
+import { VoiceControl } from "@/components/room/VoiceControl";
 import { useFileMesh } from "@/hooks/useFileMesh";
 import { t } from "@/i18n";
 import type { Message } from "@/lib/api";
@@ -281,6 +282,11 @@ export function ChatPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {/* Voice channel controls live inside the chat panel. */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/8 bg-white/[0.02] px-4 py-2">
+        <span className="text-[11px] font-medium text-muted-foreground">{t("voice.title")}</span>
+        <VoiceControl />
+      </div>
       <div ref={scrollRef} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-4">
         {loading && messages.length === 0 ? (
           <p className="py-8 text-center text-xs text-muted-foreground">

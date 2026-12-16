@@ -324,3 +324,40 @@ func TestListenRemoveNonCurrentAndSeek(t *testing.T) {
 		t.Fatalf("seek should clamp to duration 60, got %v", st.Playback.Anchor.Pos)
 	}
 }
+
+func TestListenPlayNowSwitchesTrack(t *testing.T) {
+	var act Activity = ListenActivity{}
+	state := act.NewState()
+	next, err := apply(t, act, state, "queue.add", map[string]any{
+		"title": "Song A", "url": "https://example.com/a.mp3", "duration": 100,
+	}, 10_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state = next
+	// playNow appends a new track and switches playback to it immediately.
+	next, err = apply(t, act, state, "playNow", map[string]any{
+		"title": "Song B", "url": "https://example.com/b.mp3", "duration": 200,
+	}, 12_000)
+	if err != nil {
+		t.Fatalf("playNow: %v", err)
+	}
+	st := next.(*ListenState)
+	if len(st.Queue) != 2 || st.CurrentIndex != 1 || st.Queue[1].Title != "Song B" {
+		t.Fatalf("after playNow: %+v", st)
+	}
+	if st.Playback.Status != StatusPlaying || st.Playback.Anchor.Pos != 0 || st.Playback.Anchor.ServerTime != 12_000 {
+		t.Fatalf("playNow playback: %+v", st.Playback)
+	}
+	// Validation errors mirror queue.add.
+	if _, err := apply(t, act, state, "playNow", map[string]any{"title": "", "url": "https://example.com/b.mp3"}, 13_000); err == nil {
+		t.Fatal("empty title should fail")
+	} else {
+		assertUserErr(t, err, "invalid_title")
+	}
+	if _, err := apply(t, act, state, "playNow", map[string]any{"title": "X", "url": "ftp://example.com/x"}, 13_000); err == nil {
+		t.Fatal("bad url should fail")
+	} else {
+		assertUserErr(t, err, "invalid_url")
+	}
+}
