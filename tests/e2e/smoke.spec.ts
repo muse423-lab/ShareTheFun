@@ -188,6 +188,10 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
   await alice.page.fill("#watch-duration", "120");
   await alice.page.getByRole("button", { name: "开始播放" }).click();
 
+  // A source added from the stage dialog also appears in the 一起看 file library.
+  await expect(
+    alice.page.locator("[data-stf-files-section] li", { hasText: "Smoke Movie" }),
+  ).toBeVisible();
   await expect(bob.page.getByText("Smoke Movie").first()).toBeVisible();
   await expect(alice.page.getByText("播放中").first()).toBeVisible();
   await expect(bob.page.getByText("播放中").first()).toBeVisible();
@@ -208,7 +212,12 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
   const b1 = await readClock(bob.page);
   expect(Math.abs(a1 - b1)).toBeLessThanOrEqual(2);
 
-  // Pause freezes both, seek +10s applies to everyone.
+  // Manual sync button is available to every viewer and gives feedback.
+  await expect(bob.page.getByRole("button", { name: "同步", exact: true })).toBeVisible();
+  await bob.page.getByRole("button", { name: "同步", exact: true }).click();
+  await expect(bob.page.getByText("已同步到当前进度")).toBeVisible();
+
+  // Pause freezes both, seek +10s applies to everyone and stays paused.
   await alice.page.getByRole("button", { name: "暂停" }).click();
   await expect(bob.page.getByText("已暂停").first()).toBeVisible();
   const pausedAt = await readClock(bob.page);
@@ -216,6 +225,10 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
   await expect
     .poll(async () => await readClock(bob.page), { timeout: 8000 })
     .toBeGreaterThanOrEqual(pausedAt + 9);
+  const afterSeek = await readClock(bob.page);
+  await bob.page.waitForTimeout(1400);
+  expect(await readClock(bob.page)).toBe(afterSeek);
+  await expect(bob.page.getByText("已暂停").first()).toBeVisible();
 
   await alice.page.getByRole("button", { name: "结束活动" }).click();
   await expect(bob.page.getByText("主舞台空闲中").first()).toBeVisible();
@@ -460,6 +473,21 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(alice.page.getByRole("dialog")).toHaveCount(0);
   await expect(aliceStage).toContainText("Song B");
   await expect(bobStage).toContainText("Song B");
+
+  // Adding via the stage "添加歌曲" dialog also registers in the 一起听 library.
+  await aliceStage.getByRole("button", { name: "添加歌曲" }).click();
+  const addTrackDialog = alice.page.getByRole("dialog");
+  await addTrackDialog.locator("#listen-title").fill("Song C");
+  await addTrackDialog.locator("#listen-url").fill("https://example.com/song-c.mp3");
+  await addTrackDialog.locator("#listen-duration").fill("20");
+  await addTrackDialog.getByRole("button", { name: "加入队列" }).click();
+  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  // Stage-added files are registered at the category root.
+  await filesSection
+    .locator("[data-stf-files-path]")
+    .getByRole("button", { name: "全部文件" })
+    .click();
+  await expect(filesSection.locator("li", { hasText: "Song C" })).toBeVisible();
 
   await alice.context.close();
   await bob.context.close();

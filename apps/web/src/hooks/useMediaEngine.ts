@@ -24,6 +24,8 @@ export interface MediaEngineControls {
   /** True when the browser blocked autoplay; call activate() from a click. */
   needsGesture: boolean;
   activate: () => void;
+  /** Manually hard-seek the local element to the server timeline now. */
+  syncNow: () => void;
   error: string | null;
 }
 
@@ -386,5 +388,34 @@ export function useMediaEngine<T extends HTMLMediaElement>({
     void tryPlay();
   }, [tryPlay]);
 
-  return { needsGesture, activate, error };
+  const syncNow = useCallback(() => {
+    const el = mediaRef.current;
+    const pb = playbackRef.current;
+    if (!el || !pb) return;
+    restoreRate();
+    if (live) {
+      if (pb.status === "playing") void tryPlay();
+      return;
+    }
+    if (pb.status === "paused") {
+      el.pause();
+      applySeek(el, pb.anchor.pos);
+      return;
+    }
+    if (pb.status === "playing") {
+      const now = serverNowRef.current();
+      const a = pb.anchor;
+      if (now >= a.serverTime) {
+        applySeek(el, targetPosition(a, now));
+        void tryPlay();
+      } else {
+        el.pause();
+        applySeek(el, a.pos);
+      }
+      return;
+    }
+    el.pause();
+  }, [live, mediaRef, restoreRate, applySeek, tryPlay]);
+
+  return { needsGesture, activate, syncNow, error };
 }

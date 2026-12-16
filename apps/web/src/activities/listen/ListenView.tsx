@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   AlertCircle,
@@ -22,6 +23,7 @@ import { SeekSlider } from "@/components/room/SeekSlider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast";
 import { useMediaEngine } from "@/hooks/useMediaEngine";
 import { useServerNowTicker } from "@/hooks/useServerNow";
 import { t } from "@/i18n";
@@ -65,6 +67,8 @@ export function ListenView({
   const pos = current ? playbackPosition(playback, now) : 0;
   const dur = current?.duration ?? 0;
 
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -101,9 +105,29 @@ export function ListenView({
     return true;
   }
 
+  /** Register a track added from the stage dialog in the room file library. */
+  async function syncTrackToLibrary(track: NewTrack) {
+    const name = (track.title.trim() || t("feature.listen")).slice(0, 80);
+    try {
+      await api.rooms.createItem(roomCode, {
+        name,
+        url: track.url.trim(),
+        mediaType: "audio",
+        duration: track.duration > 0 ? track.duration : 0,
+        parentId: null,
+      });
+      await queryClient.invalidateQueries({ queryKey: ["room-files", roomCode] });
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : t("common.error"), "error");
+    }
+  }
+
   async function handleAdd(track: NewTrack): Promise<boolean> {
     const ok = await send("queue.add", { ...track });
-    if (ok) setDialogOpen(false);
+    if (ok) {
+      setDialogOpen(false);
+      void syncTrackToLibrary(track);
+    }
     return ok;
   }
 

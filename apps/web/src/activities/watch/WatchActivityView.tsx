@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   AlertCircle,
@@ -11,6 +12,7 @@ import {
   Play,
   Plus,
   Radio,
+  RefreshCw,
   Settings2,
   Tv,
   Upload,
@@ -22,6 +24,7 @@ import { SeekSlider } from "@/components/room/SeekSlider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast";
 import { useMediaEngine } from "@/hooks/useMediaEngine";
 import { useServerNowTicker } from "@/hooks/useServerNow";
 import { t } from "@/i18n";
@@ -48,6 +51,8 @@ export function WatchActivityView({
   const hasSource = Boolean(source?.url);
   const isLive = source?.kind === "live";
 
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +78,11 @@ export function WatchActivityView({
     },
   });
 
+  function handleSync() {
+    engine.syncNow();
+    toast(t("activity.sync.done"), "success");
+  }
+
   async function send(action: string, data?: Record<string, unknown>): Promise<boolean> {
     setPending(true);
     setError(null);
@@ -83,6 +93,28 @@ export function WatchActivityView({
       return false;
     }
     return true;
+  }
+
+  /** Register a source added from the stage dialog in the room file library. */
+  async function syncSourceToLibrary(data: Record<string, unknown>) {
+    const url = typeof data.url === "string" ? data.url.trim() : "";
+    if (!url) return;
+    const kind = data.kind === "live" ? "live" : "vod";
+    const rawTitle = typeof data.title === "string" ? data.title.trim() : "";
+    const name = (rawTitle || t("feature.watch")).slice(0, 80);
+    const rawDuration = typeof data.duration === "number" ? data.duration : 0;
+    try {
+      await api.rooms.createItem(roomCode, {
+        name,
+        url,
+        mediaType: kind,
+        duration: kind === "live" ? 0 : rawDuration > 0 ? rawDuration : 0,
+        parentId: null,
+      });
+      await queryClient.invalidateQueries({ queryKey: ["room-files", roomCode] });
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : t("common.error"), "error");
+    }
   }
 
   const status = playback?.status ?? "idle";
@@ -258,6 +290,18 @@ export function WatchActivityView({
                     )}
                   </>
                 )}
+                {!isLive && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 gap-1.5"
+                    onClick={handleSync}
+                    title={t("activity.sync.hint")}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    {t("activity.sync.button")}
+                  </Button>
+                )}
                 <div
                   className={cn(
                     "flex flex-wrap items-center gap-2",
@@ -287,7 +331,21 @@ export function WatchActivityView({
                 </div>
               </>
             ) : (
-              <span className="text-xs text-muted-foreground">{t("activity.controlHint")}</span>
+              <>
+                <span className="text-xs text-muted-foreground">{t("activity.controlHint")}</span>
+                {!isLive && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 gap-1.5"
+                    onClick={handleSync}
+                    title={t("activity.sync.hint")}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    {t("activity.sync.button")}
+                  </Button>
+                )}
+              </>
             )}
             {dur > 0 && (
               <span className="tabular hidden font-mono text-xs text-muted-foreground sm:inline">
@@ -343,7 +401,10 @@ export function WatchActivityView({
         autoPlay={!hasSource}
         onSubmit={async (data) => {
           const ok = await send("source.set", data);
-          if (ok) setDialogOpen(false);
+          if (ok) {
+            setDialogOpen(false);
+            void syncSourceToLibrary(data);
+          }
           return ok;
         }}
       />

@@ -361,3 +361,59 @@ func TestListenPlayNowSwitchesTrack(t *testing.T) {
 		assertUserErr(t, err, "invalid_url")
 	}
 }
+
+func TestWatchSeekWhilePausedStaysPaused(t *testing.T) {
+	var act Activity = WatchActivity{}
+	state, err := apply(t, act, act.NewState(), "source.set", map[string]any{
+		"url": "https://example.com/movie.mp4", "duration": 600,
+	}, 10_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err = apply(t, act, state, "pause", nil, 15_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err = apply(t, act, state, "seek", map[string]any{"position": 120}, 20_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := state.(*WatchState)
+	if st.Playback.Status != StatusPaused {
+		t.Fatalf("status = %q, want paused", st.Playback.Status)
+	}
+	if st.Playback.Anchor.Rate != 0 {
+		t.Fatalf("paused seek anchor rate = %v, want 0", st.Playback.Anchor.Rate)
+	}
+	if st.Playback.Anchor.Pos != 120 {
+		t.Fatalf("paused seek anchor pos = %v, want 120", st.Playback.Anchor.Pos)
+	}
+	if got := st.Playback.Anchor.Target(99_000); got != 120 {
+		t.Fatalf("paused seek target drifted to %v, want 120", got)
+	}
+}
+
+func TestListenSeekWhilePausedStaysPaused(t *testing.T) {
+	var act Activity = ListenActivity{}
+	state, err := apply(t, act, act.NewState(), "queue.add", map[string]any{
+		"title": "Song A", "url": "https://example.com/a.mp3", "duration": 200,
+	}, 10_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err = apply(t, act, state, "pause", nil, 15_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err = apply(t, act, state, "seek", map[string]any{"position": 30}, 20_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := state.(*ListenState)
+	if st.Playback.Status != StatusPaused || st.Playback.Anchor.Rate != 0 {
+		t.Fatalf("paused listen seek: %+v", st.Playback)
+	}
+	if got := st.Playback.Anchor.Target(99_000); got != 30 {
+		t.Fatalf("paused listen seek target drifted to %v, want 30", got)
+	}
+}

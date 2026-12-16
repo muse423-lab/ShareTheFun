@@ -128,7 +128,11 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			return nil, userErr("invalid_position", "进度参数不正确")
 		}
 		pos := clampPos(p.Position, currentDuration())
-		st.Playback.Anchor = Anchor{Pos: pos, ServerTime: act.Now, Rate: 1}
+		rate := 0.0
+		if st.Playback.Status == StatusPlaying {
+			rate = 1
+		}
+		st.Playback.Anchor = Anchor{Pos: pos, ServerTime: act.Now, Rate: rate}
 		return st, nil
 
 	case "next":

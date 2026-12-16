@@ -435,6 +435,9 @@ export const zhCN = {
   "room.files.field.url": "媒体链接",
   "room.files.field.type": "媒体类型",
   "room.files.field.duration": "时长（秒，选填）",
+  "activity.sync.button": "同步",
+  "activity.sync.hint": "手动将本地播放同步到服务器的当前进度",
+  "activity.sync.done": "已同步到当前进度",
 } as const;
 
 export type MessageKey = keyof typeof zhCN;
