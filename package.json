@@ -1,0 +1,22 @@
+{
+  "name": "sharethefun",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ShareTheFun — 一起看、一起听、一起玩、一起聊的自部署共享房间",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "apps/web",
+    "packages/shared"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w apps/web",
+    "build:web": "npm run build -w apps/web",
+    "typecheck:web": "npm run typecheck -w apps/web",
+    "test:web": "npm run test -w apps/web",
+    "gen:ts": "npm run gen -w packages/shared",
+    "gen:go": "node scripts/gen-go-types.mjs",
+    "gen": "npm run gen:ts && npm run gen:go",
+    "infra:up": "docker compose -f deploy/docker-compose.yml up -d",
+    "infra:down": "docker compose -f deploy/docker-compose.yml down"
+  }
+}

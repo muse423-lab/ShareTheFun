@@ -1,0 +1,117 @@
+# ShareTheFun · 一起玩
+
+> 和喜欢的人，在同一个房间里——一起看、一起听、一起玩、一起聊。
+
+ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任何事”抽象为**同步引擎 + 插件化活动**，文件默认 P2P 直传不落盘，前后端分离，Go 后端 + React 前端。
+
+![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
+![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)
+![React](https://img.shields.io/badge/React-19-61dafb.svg)
+![Status](https://img.shields.io/badge/status-W1%20scaffold-ff7a59.svg)
+
+## 与 ShareRoom 的差异
+
+| 维度 | ShareRoom | ShareTheFun |
+|---|---|---|
+| 同步 | 功能各自同步 | 统一同步引擎：服务器权威状态机 + `seq` 事件日志 + 快照 + NTP 式时钟 offset + 时间轴锚点 + 漂移校正 |
+| 活动 | 功能写死在页面 | 活动插件协议（协议先行、编译期注册），主舞台 + 后台音频通道 |
+| 身份 | 匿名房间 | 账号体系、公开/私密房间、房间广场、三级角色 + 控制者授权 |
+| 文件 | 服务端上传存储 | WebRTC DataChannel P2P 直传不落盘；媒体代理只转发不缓存 |
+| 后端 | Node 单进程（Express + Socket.IO） | Go 模块化单体（Gin + coder/websocket + pgx/sqlc + go-redis） |
+| 工程 | 前后端同仓无契约 | Monorepo + OpenAPI 唯一事实来源，生成 TS/Go 类型，分层测试 + CI |
+
+完整设计决策见 [`docs/DESIGN.md`](docs/DESIGN.md)。
+
+## 当前进度
+
+**W1 已完成**
+
+- [x] Monorepo 脚手架（npm workspaces + Go module）
+- [x] `fetch` 已接入 API；Vite 代理 `/api` → `:8080`
+- [x] PostgreSQL / Redis Docker Compose 开发基础设施
+- [x] 账号系统：注册、登录（用户名或邮箱）、退出、`/auth/me`
+  - Argon2id 密码哈希、Redis 不透明会话（httpOnly Cookie + 7 天滑动续期）、登录限流、封禁拦截、超管种子账号
+- [x] OpenAPI 契约 → 生成 TS 类型与 Go 模型（`npm run gen`）
+- [x] 前端：二次元暖色调设计系统（奶油底 / 珊瑚橙 / 樱粉）、登录注册页、已登录首页骨架、轻量 i18n 结构
+- [x] 单元测试 + GitHub Actions CI
+
+**下一步（W2）**：房间创建/加入/广场、WebSocket 协议层（seq / ack / 重连）、文本聊天。
+
+## 技术栈
+
+| 层 | 选型 |
+|---|---|
+| 前端 | React 19 · TypeScript · Vite · Tailwind CSS v4 · Radix 原语 · lucide-react · Motion · Zustand · TanStack Query |
+| 后端 | Go · Gin · coder/websocket · pgx/v5 + sqlc · go-redis · slog |
+| 数据 | PostgreSQL 17 · Redis 7 |
+| 实时媒体（W5） | WebRTC P2P Mesh + coturn；信令与 SFU 解耦 |
+| 部署（W8） | Docker Compose + Caddy 自动 HTTPS |
+
+## 快速开始
+
+**环境要求**：Go 1.26+、Node.js 24+、Docker Desktop（或任意 Docker + Compose）。
+
+```bash
+# 1. 安装前端依赖并生成类型
+npm install
+npm run gen:ts
+
+# 2. 启动 PostgreSQL + Redis
+docker compose -f deploy/docker-compose.yml up -d
+
+# 3. 启动 Go API（:8080，自动执行数据库迁移）
+cd apps/server && go run ./cmd/server
+
+# 4. 另开终端启动前端（:5173）
+npm run dev:web
+```
+
+打开 <http://localhost:5173> 注册账号即可进入。
+
+可选环境变量（完整列表见 `apps/server/.env.example`）：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `PORT` | `8080` | API 端口 |
+| `DATABASE_URL` | `postgres://sharethefun:sharethefun@localhost:5432/sharethefun?sslmode=disable` | PostgreSQL 连接串 |
+| `REDIS_ADDR` | `localhost:6379` | Redis 地址 |
+| `WEB_ORIGIN` | `http://localhost:5173` | CORS / Cookie 允许的前端来源 |
+| `COOKIE_SECURE` | `false` | HTTPS 部署时设为 `true` |
+| `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` | 空 | 启动时创建或提升平台超管 |
+
+## 常用命令
+
+| 命令 | 说明 |
+|---|---|
+| `npm run infra:up` / `npm run infra:down` | 启动 / 停止开发基础设施 |
+| `npm run dev:web` | 启动前端开发服务器 |
+| `npm run build:web` / `npm run typecheck:web` / `npm run test:web` | 前端构建 / 类型检查 / 单测 |
+| `npm run gen` | 重新生成 TS + Go 类型（Go 侧需要 `oapi-codegen`） |
+| `cd apps/server && go test ./...` | 后端单测 |
+| `cd apps/server && sqlc generate` | 改动 SQL 查询后重新生成数据访问层 |
+
+## 目录结构
+
+```text
+├── apps/
+│   ├── web/                 # React + TS + Vite 前端
+│   └── server/              # Go 后端（模块化单体）
+│       ├── cmd/server/      # 入口
+│       └── internal/
+│           ├── api/         # OpenAPI 生成的 Go 模型
+│           ├── auth/        # Argon2id、校验规则
+│           ├── config/      # 环境变量配置
+│           ├── db/          # pgx/sqlc、迁移
+│           ├── httpapi/     # Gin 路由、中间件、处理器
+│           └── session/     # Redis 会话
+├── packages/shared/         # openapi.yaml（唯一契约）+ 生成的 TS 类型
+├── deploy/                  # docker-compose.yml 等部署文件
+├── docs/                    # 设计文档
+├── scripts/                 # 代码生成脚本
+├── tests/e2e/               # Playwright 冒烟（W8）
+└── .github/workflows/       # CI
+```
+
+## 开源协议
+
+[Apache-2.0](LICENSE)

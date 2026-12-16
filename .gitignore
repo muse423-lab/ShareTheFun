@@ -1,0 +1,38 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+*.exe
+apps/server/bin/
+
+# go
+apps/server/tmp/
+*.test
+*.out
+coverage/
+
+# env & secrets
+.env
+.env.*
+!.env.example
+
+# editor / os
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# logs
+*.log
+
+# playwright
+test-results/
+playwright-report/
+blob-report/
+
+# docker / local runtime data
+.run/

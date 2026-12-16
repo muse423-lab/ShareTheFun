@@ -1,0 +1,17 @@
+{
+  "name": "@sharethefun/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Single source of truth for HTTP and WebSocket contracts (OpenAPI / AsyncAPI).",
+  "types": "src/api.d.ts",
+  "exports": {
+    ".": "./src/api.d.ts",
+    "./openapi.yaml": "./openapi.yaml"
+  },
+  "scripts": {
+    "gen": "openapi-typescript openapi.yaml -o src/api.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0"
+  }
+}

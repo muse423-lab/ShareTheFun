@@ -1,0 +1,156 @@
+@import "tailwindcss";
+
+/*
+ * ShareTheFun design tokens — "二次元暖色调" (warm anime palette).
+ * Cream base, coral-orange primary, peach & sakura accents, cocoa text.
+ */
+@theme {
+  --color-background: #fff8f0;
+  --color-foreground: #3f2a2e;
+  --color-card: #fffdfa;
+  --color-card-foreground: #3f2a2e;
+  --color-primary: #ff7a59;
+  --color-primary-foreground: #ffffff;
+  --color-primary-deep: #e85d3d;
+  --color-secondary: #ffe8d4;
+  --color-secondary-deep: #ffd9bf;
+  --color-secondary-foreground: #6b3f33;
+  --color-muted: #fbeedf;
+  --color-muted-foreground: #9a7b72;
+  --color-accent: #ffb3c6;
+  --color-accent-foreground: #5a2a3a;
+  --color-sakura: #ffb3c6;
+  --color-honey: #ffc857;
+  --color-mint: #7fd1ae;
+  --color-peach: #ffe3c8;
+  --color-destructive: #e5484d;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #f3d9c4;
+  --color-input: #f3d9c4;
+  --color-ring: #ff7a59;
+
+  --font-sans:
+    "Nunito", "Quicksand", ui-rounded, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+
+  --shadow-warm: 0 24px 60px -24px rgba(232, 93, 61, 0.35);
+  --shadow-soft: 0 10px 30px -12px rgba(232, 93, 61, 0.18);
+  --shadow-glow: 0 0 0 6px rgba(255, 122, 89, 0.12);
+
+  --radius-4xl: 2rem;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: var(--font-sans);
+    color: var(--color-foreground);
+    background-color: var(--color-background);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: rgba(255, 122, 89, 0.25);
+    color: var(--color-foreground);
+  }
+
+  button,
+  input {
+    font: inherit;
+  }
+}
+
+/* Warm ambient backdrop used on auth / landing screens. */
+.warm-backdrop {
+  background:
+    radial-gradient(1100px 620px at 8% -10%, rgba(255, 200, 87, 0.34), transparent 62%),
+    radial-gradient(900px 600px at 100% 0%, rgba(255, 179, 198, 0.42), transparent 60%),
+    radial-gradient(900px 700px at 50% 115%, rgba(255, 122, 89, 0.24), transparent 62%),
+    linear-gradient(180deg, #fff6ea 0%, #ffeede 52%, #fff8f0 100%);
+}
+
+/* Soft paper-dot texture for cards. */
+.dot-grid {
+  background-image: radial-gradient(rgba(232, 93, 61, 0.12) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* ---------- Sakura petals ---------- */
+.petal {
+  position: absolute;
+  top: -12vh;
+  left: var(--petal-x);
+  width: var(--petal-size);
+  height: calc(var(--petal-size) * 0.82);
+  border-radius: 100% 0 100% 0;
+  background: linear-gradient(135deg, #ffd3de 0%, #ff9fb8 100%);
+  opacity: 0.55;
+  filter: blur(0.2px);
+  animation: petal-fall var(--petal-duration) linear var(--petal-delay) infinite;
+  will-change: transform;
+}
+
+@keyframes petal-fall {
+  0% {
+    transform: translate3d(0, -12vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--petal-drift), 55vh, 0) rotate(260deg);
+  }
+  100% {
+    transform: translate3d(calc(var(--petal-drift) * -0.6), 118vh, 0) rotate(540deg);
+  }
+}
+
+/* Gentle floating motion for mascots / decorations. */
+@keyframes float-soft {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(2deg);
+  }
+}
+
+.animate-float-soft {
+  animation: float-soft 5.5s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.animate-twinkle {
+  animation: twinkle 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .petal,
+  .animate-float-soft,
+  .animate-twinkle {
+    animation: none;
+  }
+  .petal {
+    display: none;
+  }
+}
