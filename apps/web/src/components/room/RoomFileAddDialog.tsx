@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { t } from "@/i18n";
 import { api, ApiError } from "@/lib/api";
 import { readMediaDuration } from "@/lib/media-meta";
+import { categoryLabelKey, type FileCategory } from "@/lib/room-file-play";
 import { cn } from "@/lib/utils";
 
 type AddMode = "link" | "upload" | "folder";
@@ -25,29 +26,25 @@ interface RoomFileAddDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   code: string;
-  /** Folder the new node is created in; null means library root. */
+  /** Which file-management tree ("一起看" / "一起听") the content is added to. */
+  category: FileCategory;
+  /** Folder the new node is created in; null means the category root. */
   parentId: string | null;
   parentName?: string;
   onCreated: () => void;
 }
 
-const AUDIO_EXT = /\.(mp3|flac|wav|m4a|ogg|aac)$/i;
-
-function inferUploadType(file: File): "audio" | "vod" {
-  if (file.type.startsWith("audio/") || AUDIO_EXT.test(file.name)) return "audio";
-  return "vod";
-}
-
 /**
  * "添加" dialog of the room media library: create a folder, add a media link
- * (video / live / audio) or upload a local media file (ephemeral relay).
- * Adding never touches the running stage activity, so content can be added
- * while something is playing.
+ * (video / live in the 一起看 tree, audio in the 一起听 tree) or upload a local
+ * media file (ephemeral relay). Adding never touches the running stage
+ * activity, so content can be added while something is playing.
  */
 export function RoomFileAddDialog({
   open,
   onOpenChange,
   code,
+  category,
   parentId,
   parentName,
   onCreated,
@@ -68,7 +65,7 @@ export function RoomFileAddDialog({
       setMode("link");
       setName("");
       setUrl("");
-      setLinkType("vod");
+      setLinkType(category === "listen" ? "audio" : "vod");
       setDuration("");
       setFile(null);
       setPending(false);
@@ -76,7 +73,7 @@ export function RoomFileAddDialog({
       setProgress(0);
       setError(null);
     }
-  }, [open]);
+  }, [open, category]);
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const next = e.target.files?.[0] ?? null;
@@ -97,7 +94,11 @@ export function RoomFileAddDialog({
       }
       setPending(true);
       try {
-        await api.rooms.createFolder(code, { name: name.trim(), parentId });
+        await api.rooms.createFolder(code, {
+          name: name.trim(),
+          parentId,
+          category,
+        });
         onCreated();
         onOpenChange(false);
       } catch (err) {
@@ -117,15 +118,16 @@ export function RoomFileAddDialog({
         setError(t("room.files.error.urlRequired"));
         return;
       }
+      const mediaType: LinkMediaType = category === "listen" ? "audio" : linkType;
       const dur = Number(duration);
       setPending(true);
       try {
         await api.rooms.createItem(code, {
           name: name.trim(),
           url: url.trim(),
-          mediaType: linkType,
+          mediaType,
           duration:
-            linkType === "live" || !Number.isFinite(dur) || dur <= 0 ? 0 : dur,
+            mediaType === "live" || !Number.isFinite(dur) || dur <= 0 ? 0 : dur,
           parentId,
         });
         onCreated();
@@ -148,7 +150,7 @@ export function RoomFileAddDialog({
     setProgress(0);
     try {
       const relay = await api.rooms.uploadRelay(code, file, setProgress);
-      const mediaType = inferUploadType(file);
+      const mediaType = category === "listen" ? "audio" : "vod";
       const durationSec = await readMediaDuration(
         relay.url,
         mediaType === "audio" ? "audio" : "video",
@@ -177,6 +179,10 @@ export function RoomFileAddDialog({
       : mode === "upload"
         ? t("room.files.add.submit.upload")
         : t("room.files.add.submit.link");
+  const uploadAccept =
+    category === "listen"
+      ? "audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac"
+      : "video/*,.mp4,.webm,.mkv,.mov,.m4v";
 
   return (
     <Dialog.Root
@@ -208,6 +214,10 @@ export function RoomFileAddDialog({
             <span className="shrink-0">{t("room.files.add.location")}</span>
             <span className="truncate font-semibold text-foreground">
               {parentName || t("room.files.root")}
+            </span>
+            <span className="shrink-0 text-muted-foreground/50">·</span>
+            <span className="shrink-0 font-semibold text-primary">
+              {t(categoryLabelKey(category))}
             </span>
           </p>
 
@@ -274,34 +284,39 @@ export function RoomFileAddDialog({
                     maxLength={2048}
                   />
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {t("room.files.field.type")}
-                  </span>
-                  {(
-                    [
-                      ["vod", "room.files.add.type.vod"],
-                      ["live", "room.files.add.type.live"],
-                      ["audio", "room.files.add.type.audio"],
-                    ] as const
-                  ).map(([value, key]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={linkType === value}
-                      disabled={busy}
-                      onClick={() => setLinkType(value)}
-                      className={cn(
-                        "h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-default",
-                        linkType === value
-                          ? "border-primary/60 bg-primary/20 text-primary"
-                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
-                      )}
-                    >
-                      {t(key)}
-                    </button>
-                  ))}
-                </div>
+                {category === "watch" ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {t("room.files.field.type")}
+                    </span>
+                    {(
+                      [
+                        ["vod", "room.files.add.type.vod"],
+                        ["live", "room.files.add.type.live"],
+                      ] as const
+                    ).map(([value, key]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={linkType === value}
+                        disabled={busy}
+                        onClick={() => setLinkType(value)}
+                        className={cn(
+                          "h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-default",
+                          linkType === value
+                            ? "border-primary/60 bg-primary/20 text-primary"
+                            : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
+                        )}
+                      >
+                        {t(key)}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-mint/25 bg-mint/10 px-2.5 py-1 text-[11px] font-semibold text-mint">
+                    {t("room.files.add.type.audio")}
+                  </p>
+                )}
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="file-add-duration">{t("room.files.field.duration")}</Label>
                   <Input
@@ -311,7 +326,7 @@ export function RoomFileAddDialog({
                     step={1}
                     value={duration}
                     onChange={(e) => setDuration(e.target.value)}
-                    disabled={linkType === "live"}
+                    disabled={category === "watch" && linkType === "live"}
                     placeholder="0"
                     className="max-w-[180px]"
                   />
@@ -334,10 +349,12 @@ export function RoomFileAddDialog({
                   )}
                   {uploading
                     ? t("media.upload.uploading", { percent: progress })
-                    : t("room.files.add.uploadPick")}
+                    : category === "listen"
+                      ? t("media.upload.audio")
+                      : t("media.upload.video")}
                   <input
                     type="file"
-                    accept="video/*,audio/*,.mp4,.webm,.mkv,.mov,.m4v,.mp3,.flac,.wav,.m4a,.ogg,.aac"
+                    accept={uploadAccept}
                     className="sr-only"
                     onChange={handleFileChange}
                     disabled={busy}
@@ -348,7 +365,7 @@ export function RoomFileAddDialog({
                     ? t("room.files.add.uploadSelected", {
                         name: file.name,
                         kind:
-                          inferUploadType(file) === "audio"
+                          category === "listen"
                             ? t("room.files.add.type.audio")
                             : t("room.files.add.type.vod"),
                       })

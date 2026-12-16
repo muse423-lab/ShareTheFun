@@ -215,6 +215,10 @@ type RoomDetail struct {
 
 // RoomFile defines model for RoomFile.
 type RoomFile struct {
+	// Category watch (video/live tree for 一起看) or listen (audio tree for 一起听)
+	//
+	// Example: watch
+	Category  string    `json:"category"`
 	CreatedAt time.Time `json:"createdAt"`
 	Duration  float64   `json:"duration"`
 	Id        string    `json:"id"`
@@ -250,6 +254,10 @@ type RoomFileUpdateRequest struct {
 
 // RoomFolderCreateRequest defines model for RoomFolderCreateRequest.
 type RoomFolderCreateRequest struct {
+	// Category watch or listen (defaults to watch)
+	//
+	// Example: watch
+	Category *string `json:"category,omitempty"`
 	Name     string  `json:"name"`
 	ParentId *string `json:"parentId"`
 }

@@ -9,6 +9,7 @@ import {
   Loader2,
   Pause,
   Play,
+  Plus,
   Radio,
   Settings2,
   Tv,
@@ -113,7 +114,7 @@ export function WatchActivityView({
               </p>
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
                 <Button onClick={() => setDialogOpen(true)}>
-                  <Settings2 className="h-4 w-4" />
+                  <Plus className="h-4 w-4" />
                   {t("activity.watch.set")}
                 </Button>
                 <Button variant="outline" onClick={() => setPickerOpen(true)} disabled={pending}>

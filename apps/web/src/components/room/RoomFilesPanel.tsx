@@ -28,10 +28,12 @@ import { t } from "@/i18n";
 import { api, ApiError, type RoomFile } from "@/lib/api";
 import type { ChannelEnvelope } from "@/lib/activity-types";
 import {
+  categoryLabelKey,
   isListenFile,
   isWatchFile,
   playFileInListen,
   playFileInWatch,
+  type FileCategory,
 } from "@/lib/room-file-play";
 import { formatClock } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
@@ -53,17 +55,23 @@ function FileIcon({ file }: { file: RoomFile }) {
 const iconButtonClass =
   "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:cursor-default disabled:opacity-50";
 
+const CATEGORIES: FileCategory[] = ["watch", "listen"];
+
 /**
- * "文件管理" section of the manage tab: a directory tree of folders and
- * playable media items. Supports adding folders / links / uploads at any time
- * (including while watch/listen is playing) and starting or switching the
- * watch / listen content from any media file.
+ * "文件管理" section of the manage tab: two independent directory trees,
+ * "一起看" (video / live) and "一起听" (audio). Supports adding folders / links /
+ * uploads at any time (including while watch/listen is playing) and starting
+ * or switching the watch / listen content from any media file.
  */
 export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFilesPanelProps) {
   const { toast } = useToast();
   const { items, isLoading, error: loadError, invalidate } = useRoomFiles(code);
 
-  const [pathIds, setPathIds] = useState<string[]>([]);
+  const [category, setCategory] = useState<FileCategory>("watch");
+  const [paths, setPaths] = useState<Record<FileCategory, string[]>>({
+    watch: [],
+    listen: [],
+  });
   const [addOpen, setAddOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -73,28 +81,52 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
   const [deleteTarget, setDeleteTarget] = useState<RoomFile | null>(null);
   const [deletePending, setDeletePending] = useState(false);
 
+  const pathIds = paths[category];
+  function updatePath(ids: string[]) {
+    setPaths((prev) => ({ ...prev, [category]: ids }));
+  }
+
   const lastId = pathIds.length ? pathIds[pathIds.length - 1] : null;
   useEffect(() => {
     if (isLoading || !lastId) return;
-    if (!items.some((i) => i.id === lastId && i.kind === "folder")) {
-      setPathIds([]);
+    if (
+      !items.some(
+        (i) => i.id === lastId && i.kind === "folder" && i.category === category,
+      )
+    ) {
+      setPaths((prev) => ({ ...prev, [category]: [] }));
     }
-  }, [isLoading, items, lastId]);
+  }, [isLoading, items, lastId, category]);
 
   const path = useMemo(
     () =>
       pathIds
-        .map((id) => items.find((i) => i.id === id && i.kind === "folder"))
+        .map((id) =>
+          items.find((i) => i.id === id && i.kind === "folder" && i.category === category),
+        )
         .filter((f): f is RoomFile => Boolean(f)),
-    [pathIds, items],
+    [pathIds, items, category],
   );
   const currentId = pathIds.length ? pathIds[pathIds.length - 1] : null;
   const currentFolder = path.length ? path[path.length - 1] : null;
 
   const children = useMemo(
-    () => items.filter((i) => (i.parentId ?? null) === currentId),
-    [items, currentId],
+    () =>
+      items.filter(
+        (i) => i.category === category && (i.parentId ?? null) === currentId,
+      ),
+    [items, category, currentId],
   );
+
+  const counts = useMemo(() => {
+    const result: Record<FileCategory, number> = { watch: 0, listen: 0 };
+    for (const item of items) {
+      if (item.kind === "item" && (item.category === "watch" || item.category === "listen")) {
+        result[item.category] += 1;
+      }
+    }
+    return result;
+  }, [items]);
 
   async function handlePlay(file: RoomFile, target: "watch" | "listen") {
     if (playingKey) return false;
@@ -184,6 +216,48 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
         {t("room.files.desc")}
       </p>
 
+      {/* Separate trees for 一起看 (video/live) and 一起听 (audio). */}
+      <div
+        data-stf-files-category
+        className="grid grid-cols-2 gap-1 rounded-xl border border-white/8 bg-surface p-1"
+      >
+        {CATEGORIES.map((cat) => {
+          const active = category === cat;
+          const Icon = cat === "watch" ? MonitorPlay : Headphones;
+          return (
+            <button
+              key={cat}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                setCategory(cat);
+                setEditingId(null);
+                setLocalError(null);
+              }}
+              className={cn(
+                "flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all duration-150",
+                active
+                  ? "bg-elevated text-foreground shadow-card"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {t(categoryLabelKey(cat))}
+              <span
+                className={cn(
+                  "tabular rounded px-1 text-[10px] font-semibold",
+                  active
+                    ? "bg-primary/15 text-primary"
+                    : "bg-white/[0.06] text-muted-foreground",
+                )}
+              >
+                {counts[cat]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Location breadcrumb is always rendered, even when the library is empty. */}
       <div
         data-stf-files-path
@@ -192,7 +266,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
         <FolderOpen className="mr-1 h-3.5 w-3.5 shrink-0 text-primary" />
         <button
           type="button"
-          onClick={() => setPathIds([])}
+          onClick={() => updatePath([])}
           className={cn(
             "cursor-pointer rounded-md px-1.5 py-0.5 font-medium transition-colors hover:bg-white/[0.06]",
             path.length === 0 ? "text-foreground" : "text-muted-foreground",
@@ -205,7 +279,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
             <ChevronRight className="h-3 w-3 text-muted-foreground/60" />
             <button
               type="button"
-              onClick={() => setPathIds(pathIds.slice(0, idx + 1))}
+              onClick={() => updatePath(pathIds.slice(0, idx + 1))}
               className={cn(
                 "max-w-[130px] cursor-pointer truncate rounded-md px-1.5 py-0.5 font-medium transition-colors hover:bg-white/[0.06]",
                 idx === path.length - 1 ? "text-foreground" : "text-muted-foreground",
@@ -218,7 +292,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
         {pathIds.length > 0 && (
           <button
             type="button"
-            onClick={() => setPathIds(pathIds.slice(0, -1))}
+            onClick={() => updatePath(pathIds.slice(0, -1))}
             className="ml-auto inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
           >
             <ArrowLeft className="h-3 w-3" />
@@ -301,7 +375,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                   {entry.kind === "folder" ? (
                     <button
                       type="button"
-                      onClick={() => setPathIds([...pathIds, entry.id])}
+                      onClick={() => updatePath([...pathIds, entry.id])}
                       className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md py-0.5 text-left"
                     >
                       <Folder className="h-4 w-4 shrink-0 text-honey" />
@@ -409,6 +483,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
         open={addOpen}
         onOpenChange={setAddOpen}
         code={code}
+        category={category}
         parentId={currentFolder?.id ?? null}
         parentName={currentFolder?.name}
         onCreated={invalidate}

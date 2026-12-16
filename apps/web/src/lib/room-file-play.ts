@@ -1,6 +1,13 @@
 import type { ActivityActionSender, ActionResult } from "@/activities";
 import type { RoomFile } from "@/lib/api";
 
+export type FileCategory = "watch" | "listen";
+
+export function categoryLabelKey(category: FileCategory): "feature.watch" | "feature.listen" {
+  return category === "watch" ? "feature.watch" : "feature.listen";
+}
+
+
 /** Whether a library item can be played in the "watch" stage activity. */
 export function isWatchFile(file: RoomFile): boolean {
   return (

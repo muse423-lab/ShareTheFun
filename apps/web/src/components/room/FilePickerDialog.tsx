@@ -81,13 +81,15 @@ export function FilePickerDialog({
   );
   const currentId = pathIds.length ? pathIds[pathIds.length - 1] : null;
 
+  const category = filter === "video" ? "watch" : "listen";
   const entries = useMemo(() => {
     const matcher = filter === "video" ? isWatchFile : isListenFile;
-    return items.filter(
-      (i) =>
-        (i.parentId ?? null) === currentId && (i.kind === "folder" || matcher(i)),
-    );
-  }, [items, currentId, filter]);
+    return items.filter((i) => {
+      if ((i.parentId ?? null) !== currentId) return false;
+      if (i.kind === "folder") return i.category === category;
+      return matcher(i);
+    });
+  }, [items, currentId, filter, category]);
 
   const busy = pending || pickingId !== null;
 

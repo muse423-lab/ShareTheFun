@@ -16,15 +16,17 @@ import (
 )
 
 const (
-	maxLibraryNameLen  = 80
-	maxLibraryURLBytes = 2048
-	maxLibraryDuration = 24 * 3600
-	libraryKindFolder  = "folder"
-	libraryKindItem    = "item"
-	libraryMediaVOD    = "vod"
-	libraryMediaLive   = "live"
-	libraryMediaAudio  = "audio"
-	relayURLPrefix     = "/api/v1/relay/"
+	maxLibraryNameLen     = 80
+	maxLibraryURLBytes    = 2048
+	maxLibraryDuration    = 24 * 3600
+	libraryKindFolder     = "folder"
+	libraryKindItem       = "item"
+	libraryMediaVOD       = "vod"
+	libraryMediaLive      = "live"
+	libraryMediaAudio     = "audio"
+	libraryCategoryWatch  = "watch"
+	libraryCategoryListen = "listen"
+	relayURLPrefix        = "/api/v1/relay/"
 )
 
 func normalizeLibraryName(raw string) (string, error) {
@@ -74,6 +76,7 @@ func toAPIRoomFile(f db.RoomFile) api.RoomFile {
 		ParentId:  parentID,
 		Kind:      f.Kind,
 		Name:      f.Name,
+		Category:  f.Category,
 		MediaType: mediaType,
 		Url:       fileURL,
 		Duration:  f.Duration,
@@ -102,7 +105,7 @@ func (s *Server) requireController(c *gin.Context, roomID, userID uuid.UUID) boo
 }
 
 // resolveLibraryParent validates an optional parent folder id.
-func (s *Server) resolveLibraryParent(c *gin.Context, roomID uuid.UUID, raw *string) (*uuid.UUID, bool) {
+func (s *Server) resolveLibraryParent(c *gin.Context, roomID uuid.UUID, raw *string, category string) (*uuid.UUID, bool) {
 	if raw == nil || strings.TrimSpace(*raw) == "" {
 		return nil, true
 	}
@@ -112,7 +115,7 @@ func (s *Server) resolveLibraryParent(c *gin.Context, roomID uuid.UUID, raw *str
 		return nil, false
 	}
 	node, err := s.queries.GetRoomFile(c.Request.Context(), db.GetRoomFileParams{ID: id, RoomID: roomID})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && node.Kind != libraryKindFolder) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (node.Kind != libraryKindFolder || node.Category != category)) {
 		abortError(c, http.StatusBadRequest, "folder_not_found", "目标文件夹不存在")
 		return nil, false
 	}
@@ -165,7 +168,15 @@ func (s *Server) handleCreateRoomFolder(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_name", err.Error())
 		return
 	}
-	parentID, ok := s.resolveLibraryParent(c, r.ID, req.ParentId)
+	category := libraryCategoryWatch
+	if req.Category != nil && strings.TrimSpace(*req.Category) != "" {
+		category = strings.TrimSpace(*req.Category)
+	}
+	if category != libraryCategoryWatch && category != libraryCategoryListen {
+		abortError(c, http.StatusBadRequest, "invalid_category", "分类只能是 watch 或 listen")
+		return
+	}
+	parentID, ok := s.resolveLibraryParent(c, r.ID, req.ParentId, category)
 	if !ok {
 		return
 	}
@@ -174,6 +185,7 @@ func (s *Server) handleCreateRoomFolder(c *gin.Context) {
 		RoomID:    r.ID,
 		ParentID:  parentID,
 		Name:      name,
+		Category:  category,
 		CreatedBy: &createdBy,
 	})
 	if err != nil {
@@ -220,7 +232,11 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_duration", "时长参数不正确")
 		return
 	}
-	parentID, ok := s.resolveLibraryParent(c, r.ID, req.ParentId)
+	category := libraryCategoryWatch
+	if mediaType == libraryMediaAudio {
+		category = libraryCategoryListen
+	}
+	parentID, ok := s.resolveLibraryParent(c, r.ID, req.ParentId, category)
 	if !ok {
 		return
 	}
@@ -229,6 +245,7 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		RoomID:    r.ID,
 		ParentID:  parentID,
 		Name:      name,
+		Category:  category,
 		MediaType: &mediaType,
 		Url:       &mediaURL,
 		Duration:  duration,

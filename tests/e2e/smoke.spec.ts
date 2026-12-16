@@ -33,7 +33,7 @@ test("account, room, chat, reactions, recall, P2P file and plaza search", async 
   await expect(alice.page.getByText("房间管理")).toBeVisible();
   await expect(bob.page.getByText("仅控制者可管理活动")).toBeVisible();
 
-  await alice.page.getByRole("button", { name: "一起听", exact: true }).click();
+  await alice.page.locator("[data-stf-activity-section]").getByRole("button", { name: "一起听", exact: true }).click();
   await expect(alice.page.getByRole("button", { name: "添加歌曲" })).toBeVisible();
   await expect(alice.page.locator('input[placeholder="歌曲名称"]')).toHaveCount(0);
   await alice.page.getByRole("button", { name: "添加歌曲" }).click();
@@ -181,8 +181,8 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
 
   // ---- Watch: shared timeline driven by the sync engine ----
   await alice.page.getByRole("tab", { name: "管理" }).click();
-  await alice.page.getByRole("button", { name: "一起看", exact: true }).click();
-  await alice.page.getByRole("button", { name: "设置视频" }).click();
+  await alice.page.locator("[data-stf-activity-section]").getByRole("button", { name: "一起看", exact: true }).click();
+  await alice.page.getByRole("button", { name: "添加视频" }).click();
   await alice.page.fill("#watch-url", "https://example.com/smoke.mp4");
   await alice.page.fill("#watch-title", "Smoke Movie");
   await alice.page.fill("#watch-duration", "120");
@@ -221,7 +221,7 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
   await expect(bob.page.getByText("主舞台空闲中").first()).toBeVisible();
 
   // ---- Gomoku: pick via 一起玩, then seats, alternating moves, win detection ----
-  await alice.page.getByRole("button", { name: "一起玩", exact: true }).click();
+  await alice.page.locator("[data-stf-activity-section]").getByRole("button", { name: "一起玩", exact: true }).click();
   const gomokuPicker = alice.page.getByRole("dialog");
   await expect(gomokuPicker).toBeVisible();
   await gomokuPicker.getByRole("button", { name: "五子棋", exact: true }).click();
@@ -267,7 +267,7 @@ test("draw and guess keeps the secret word private and syncs strokes", async ({
   await joinRoom(bob.page, code);
 
   await alice.page.getByRole("tab", { name: "管理" }).click();
-  await alice.page.getByRole("button", { name: "一起玩", exact: true }).click();
+  await alice.page.locator("[data-stf-activity-section]").getByRole("button", { name: "一起玩", exact: true }).click();
   const drawPicker = alice.page.getByRole("dialog");
   await expect(drawPicker).toBeVisible();
   await drawPicker.getByRole("button", { name: "你画我猜", exact: true }).click();
@@ -344,8 +344,15 @@ test("file manager: folders, empty location, add while playing, switch watch and
 
   const filesSection = alice.page.locator("[data-stf-files-section]");
   const bobFiles = bob.page.locator("[data-stf-files-section]");
+  const watchTab = filesSection
+    .locator("[data-stf-files-category] button")
+    .filter({ hasText: "一起看" });
+  const listenTab = filesSection
+    .locator("[data-stf-files-category] button")
+    .filter({ hasText: "一起听" });
   await expect(filesSection).toBeVisible();
   await expect(bobFiles).toBeVisible();
+  await expect(watchTab).toHaveAttribute("aria-pressed", "true");
   // Location and the file area stay visible even when the library is empty.
   await expect(filesSection.locator("[data-stf-files-path]")).toContainText("全部文件");
   await expect(filesSection.getByText("这个位置还没有文件")).toBeVisible();
@@ -353,41 +360,53 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(filesSection.getByRole("button", { name: "添加", exact: true })).toBeVisible();
   await expect(bobFiles.getByRole("button", { name: "添加", exact: true })).toHaveCount(0);
 
-  // Create a folder and enter it.
+  // Watch tree: create the folder 电影 and enter it.
   await filesSection.getByRole("button", { name: "添加", exact: true }).click();
   let dialog = alice.page.getByRole("dialog");
   await dialog.getByRole("button", { name: "新建文件夹", exact: true }).click();
   await dialog.locator("#file-add-name").fill("电影");
   await dialog.getByRole("button", { name: "创建文件夹" }).click();
   await expect(alice.page.getByRole("dialog")).toHaveCount(0);
-  const folderRow = filesSection.locator("li", { hasText: "电影" });
-  await expect(folderRow).toBeVisible();
-  await folderRow.locator("button").first().click();
+  const movieFolderRow = filesSection.locator("li", { hasText: "电影" });
+  await expect(movieFolderRow).toBeVisible();
+  await movieFolderRow.locator("button").first().click();
   await expect(filesSection.locator("[data-stf-files-path]")).toContainText("电影");
   await expect(filesSection.getByText("这个位置还没有文件")).toBeVisible();
 
-  async function addLink(
-    name: string,
-    url: string,
-    type?: "音频" | "直播流",
-    duration = 60,
-  ) {
+  // The listen tree is separate: no watch folder, its own root location.
+  await listenTab.click();
+  await expect(listenTab).toHaveAttribute("aria-pressed", "true");
+  await expect(filesSection.locator("[data-stf-files-path]")).not.toContainText("电影");
+  await expect(filesSection.locator("li", { hasText: "电影" })).toHaveCount(0);
+  await expect(filesSection.getByText("这个位置还没有文件")).toBeVisible();
+  await filesSection.getByRole("button", { name: "添加", exact: true }).click();
+  dialog = alice.page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "新建文件夹", exact: true }).click();
+  await dialog.locator("#file-add-name").fill("歌单");
+  await dialog.getByRole("button", { name: "创建文件夹" }).click();
+  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  const playlistRow = filesSection.locator("li", { hasText: "歌单" });
+  await expect(playlistRow).toBeVisible();
+  await playlistRow.locator("button").first().click();
+  await expect(filesSection.locator("[data-stf-files-path]")).toContainText("歌单");
+
+  // Back to watch tree: its own folder location is preserved.
+  await watchTab.click();
+  await expect(filesSection.locator("[data-stf-files-path]")).toContainText("电影");
+  await expect(filesSection.locator("li", { hasText: "歌单" })).toHaveCount(0);
+
+  async function addLink(name: string, url: string, duration = 60) {
     await filesSection.getByRole("button", { name: "添加", exact: true }).click();
     const d = alice.page.getByRole("dialog");
-    if (type) {
-      await d.getByRole("button", { name: type, exact: true }).click();
-    }
     await d.locator("#file-add-name").fill(name);
     await d.locator("#file-add-url").fill(url);
-    if (type !== "直播流") {
-      await d.locator("#file-add-duration").fill(String(duration));
-    }
+    await d.locator("#file-add-duration").fill(String(duration));
     await d.getByRole("button", { name: "添加媒体" }).click();
     await expect(alice.page.getByRole("dialog")).toHaveCount(0);
     await expect(filesSection.locator("li", { hasText: name })).toBeVisible();
   }
 
-  // Add a video inside the folder, then play it via the file manager.
+  // Add a video inside the watch folder, then play it via the file manager.
   await addLink("Movie A", "https://example.com/movie-a.mp4");
   await filesSection
     .locator("li", { hasText: "Movie A" })
@@ -400,22 +419,32 @@ test("file manager: folders, empty location, add while playing, switch watch and
 
   // Adding new content while playing does not interrupt the current playback.
   await addLink("Movie B", "https://example.com/movie-b.mp4");
-  await addLink("Song A", "https://example.com/song-a.mp3", "音频", 30);
-  await addLink("Song B", "https://example.com/song-b.mp3", "音频", 45);
   await expect(aliceStage).toContainText("Movie A");
   await expect(bobStage).toContainText("Movie A");
 
-  // Switch the watch file from the stage picker (directory navigation included).
+  // Watch picker only sees the watch tree and switches within its folder.
   await aliceStage.getByRole("button", { name: "切换文件" }).click();
   dialog = alice.page.getByRole("dialog");
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /电影/ })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /歌单/ })).toHaveCount(0);
   await dialog.getByRole("button", { name: /电影/ }).click();
+  await expect(dialog.getByRole("button", { name: /Movie A/ })).toBeVisible();
   await dialog.getByRole("button", { name: /Movie B/ }).click();
   await expect(alice.page.getByRole("dialog")).toHaveCount(0);
   await expect(aliceStage).toContainText("Movie B");
   await expect(bobStage).toContainText("Movie B");
 
-  // Play an audio file in listen from the file manager, then switch via listen's picker.
+  // Switch to the listen tree; add audio while watch keeps playing.
+  await listenTab.click();
+  await expect(filesSection.locator("[data-stf-files-path]")).toContainText("歌单");
+  await expect(filesSection.locator("li", { hasText: "Movie B" })).toHaveCount(0);
+  await addLink("Song A", "https://example.com/song-a.mp3", 30);
+  await addLink("Song B", "https://example.com/song-b.mp3", 45);
+  await expect(aliceStage).toContainText("Movie B");
+  await expect(bobStage).toContainText("Movie B");
+
+  // Play audio in listen from the file manager, then switch via the listen picker.
   await filesSection
     .locator("li", { hasText: "Song A" })
     .getByRole("button", { name: "一起听", exact: true })
@@ -425,7 +454,8 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await aliceStage.getByRole("button", { name: "切换文件" }).click();
   dialog = alice.page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: /电影/ }).click();
+  await dialog.getByRole("button", { name: /歌单/ }).click();
+  await expect(dialog.getByRole("button", { name: /电影/ })).toHaveCount(0);
   await dialog.getByRole("button", { name: /Song B/ }).click();
   await expect(alice.page.getByRole("dialog")).toHaveCount(0);
   await expect(aliceStage).toContainText("Song B");

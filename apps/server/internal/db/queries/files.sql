@@ -1,21 +1,23 @@
 -- name: CreateRoomFolder :one
-INSERT INTO room_files (room_id, parent_id, kind, name, created_by)
+INSERT INTO room_files (room_id, parent_id, kind, name, category, created_by)
 VALUES (
     sqlc.arg(room_id),
     sqlc.narg(parent_id),
     'folder',
     sqlc.arg(name),
+    sqlc.arg(category),
     sqlc.narg(created_by)
 )
 RETURNING *;
 
 -- name: CreateRoomItem :one
-INSERT INTO room_files (room_id, parent_id, kind, name, media_type, url, duration, created_by)
+INSERT INTO room_files (room_id, parent_id, kind, name, category, media_type, url, duration, created_by)
 VALUES (
     sqlc.arg(room_id),
     sqlc.narg(parent_id),
     'item',
     sqlc.arg(name),
+    sqlc.arg(category),
     sqlc.arg(media_type),
     sqlc.arg(url),
     sqlc.arg(duration),

@@ -913,7 +913,7 @@ components:
             $ref: "#/components/schemas/IceServer"
     RoomFile:
       type: object
-      required: [id, roomId, kind, name, mediaType, url, duration, createdAt]
+      required: [id, roomId, kind, name, category, mediaType, url, duration, createdAt]
       properties:
         id:
           type: string
@@ -929,6 +929,10 @@ components:
           example: item
         name:
           type: string
+        category:
+          type: string
+          description: watch (video/live tree for 一起看) or listen (audio tree for 一起听)
+          example: watch
         mediaType:
           type: string
           description: vod, live or audio (empty string for folders)
@@ -961,6 +965,10 @@ components:
         parentId:
           type: string
           nullable: true
+        category:
+          type: string
+          description: watch or listen (defaults to watch)
+          example: watch
     RoomItemCreateRequest:
       type: object
       required: [name, mediaType, url, duration]

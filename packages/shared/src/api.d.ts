@@ -515,6 +515,11 @@ export interface components {
             kind: string;
             name: string;
             /**
+             * @description watch (video/live tree for 一起看) or listen (audio tree for 一起听)
+             * @example watch
+             */
+            category: string;
+            /**
              * @description vod, live or audio (empty string for folders)
              * @example vod
              */
@@ -532,6 +537,11 @@ export interface components {
         RoomFolderCreateRequest: {
             name: string;
             parentId?: string | null;
+            /**
+             * @description watch or listen (defaults to watch)
+             * @example watch
+             */
+            category?: string;
         };
         RoomItemCreateRequest: {
             name: string;

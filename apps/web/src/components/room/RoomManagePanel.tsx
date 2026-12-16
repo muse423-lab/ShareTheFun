@@ -179,7 +179,7 @@ export function RoomManagePanel({
         )}
       </div>
 
-      <section className="flex flex-col gap-2">
+      <section data-stf-activity-section className="flex flex-col gap-2">
         <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
           {t("rooms.manage.activities")}
         </p>
