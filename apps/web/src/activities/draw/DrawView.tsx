@@ -1,0 +1,605 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type PointerEvent,
+} from "react";
+import {
+  Clock,
+  Eraser,
+  Loader2,
+  Play,
+  Send,
+  Trash2,
+  Trophy,
+  Undo2,
+  UserPlus,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useServerNowTicker } from "@/hooks/useServerNow";
+import { t } from "@/i18n";
+import type { DrawState } from "@/lib/activity-types";
+import { cn } from "@/lib/utils";
+import type { ActivityViewProps } from "@/activities/types";
+
+const CANVAS_W = 1000;
+const CANVAS_H = 750;
+const PALETTE = ["#3b2328", "#ff7a59", "#ffc857", "#7fd1ae", "#8fd3f4", "#ff8fa3", "#9b7ede"];
+const WIDTHS = [4, 8, 16, 28];
+const ERASER_WIDTH = 28;
+
+interface DrawPrivate {
+  word?: string;
+  candidates?: string[];
+  category?: string;
+}
+
+interface PendingStroke {
+  color: string;
+  width: number;
+  points: [number, number][];
+}
+
+export function DrawView({
+  envelope,
+  canControl,
+  serverNow,
+  sendAction,
+  currentUserId,
+  privateData,
+}: ActivityViewProps) {
+  const state = envelope.state as DrawState;
+  const priv = (privateData as DrawPrivate | undefined) ?? undefined;
+  const phase = state?.phase ?? "lobby";
+  const players = state?.players ?? [];
+  const scores = state?.scores ?? {};
+  const notices = state?.notices ?? [];
+  const me = players.find((p) => p.userId === currentUserId);
+  const joined = Boolean(me);
+  const isDrawer = Boolean(state?.drawerId) && state.drawerId === currentUserId;
+  const tick = useServerNowTicker(serverNow, 250);
+  const remainingSec =
+    phase === "drawing" && state?.endsAt ? Math.max(0, Math.ceil((state.endsAt - tick) / 1000)) : 0;
+
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [guessText, setGuessText] = useState("");
+  const [color, setColor] = useState(PALETTE[0]);
+  const [width, setWidth] = useState(WIDTHS[1]);
+  const [erasing, setErasing] = useState(false);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const drawingRef = useRef(false);
+  const currentPointsRef = useRef<[number, number][]>([]);
+  const pendingStrokesRef = useRef<PendingStroke[]>([]);
+  const pendingTargetRef = useRef(0);
+  const timeoutSentRef = useRef("");
+
+  const canDraw = phase === "drawing" && isDrawer;
+
+  async function send(action: string, data?: Record<string, unknown>): Promise<boolean> {
+    setPending(true);
+    setError(null);
+    const res = await sendAction("stage", action, data);
+    setPending(false);
+    if (!res.ok) {
+      setError(res.error ?? t("activity.error.generic"));
+      return false;
+    }
+    return true;
+  }
+
+  // ---- Canvas painting ----
+  const redraw = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    const paint = (stroke: PendingStroke) => {
+      if (stroke.points.length === 0) return;
+      ctx.strokeStyle = stroke.color;
+      ctx.fillStyle = stroke.color;
+      ctx.lineWidth = stroke.width;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      if (stroke.points.length === 1) {
+        ctx.beginPath();
+        ctx.arc(stroke.points[0][0], stroke.points[0][1], stroke.width / 2, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+      ctx.beginPath();
+      ctx.moveTo(stroke.points[0][0], stroke.points[0][1]);
+      for (let i = 1; i < stroke.points.length; i++) {
+        ctx.lineTo(stroke.points[i][0], stroke.points[i][1]);
+      }
+      ctx.stroke();
+    };
+    for (const s of state?.strokes ?? []) paint(s);
+    for (const s of pendingStrokesRef.current) paint(s);
+    if (currentPointsRef.current.length > 0) {
+      paint({
+        color: erasing ? "#ffffff" : color,
+        width: erasing ? ERASER_WIDTH : width,
+        points: currentPointsRef.current,
+      });
+    }
+  }, [state?.strokes, color, width, erasing]);
+
+  useEffect(() => {
+    redraw();
+  }, [redraw]);
+
+  // Drop local pending strokes once the server state includes them.
+  useEffect(() => {
+    const serverLen = state?.strokes?.length ?? 0;
+    if (pendingStrokesRef.current.length > 0 && serverLen >= pendingTargetRef.current) {
+      pendingStrokesRef.current = [];
+      pendingTargetRef.current = serverLen;
+      redraw();
+    }
+  }, [state?.strokes?.length, redraw]);
+
+  // Reset pending strokes when the round/phase changes.
+  useEffect(() => {
+    pendingStrokesRef.current = [];
+    pendingTargetRef.current = state?.strokes?.length ?? 0;
+    currentPointsRef.current = [];
+    drawingRef.current = false;
+    redraw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.round, phase]);
+
+  // Any client flags the timeout once the deadline passes.
+  useEffect(() => {
+    if (phase !== "drawing" || !state?.endsAt) return;
+    if (tick < state.endsAt) return;
+    const key = `${state.round}:${state.endsAt}`;
+    if (timeoutSentRef.current === key) return;
+    timeoutSentRef.current = key;
+    void sendAction("stage", "timeout");
+  }, [phase, state?.endsAt, state?.round, tick, sendAction]);
+
+  function pointFromEvent(e: PointerEvent<HTMLCanvasElement>): [number, number] {
+    const canvas = canvasRef.current;
+    if (!canvas) return [0, 0];
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.round(((e.clientX - rect.left) / rect.width) * CANVAS_W);
+    const y = Math.round(((e.clientY - rect.top) / rect.height) * CANVAS_H);
+    return [Math.max(0, Math.min(CANVAS_W, x)), Math.max(0, Math.min(CANVAS_H, y))];
+  }
+
+  function handlePointerDown(e: PointerEvent<HTMLCanvasElement>) {
+    if (!canDraw || pending) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    drawingRef.current = true;
+    currentPointsRef.current = [pointFromEvent(e)];
+    redraw();
+  }
+
+  function handlePointerMove(e: PointerEvent<HTMLCanvasElement>) {
+    if (!drawingRef.current || !canDraw) return;
+    const pts = currentPointsRef.current;
+    if (pts.length >= 200) return;
+    const pt = pointFromEvent(e);
+    const last = pts[pts.length - 1];
+    if (Math.hypot(pt[0] - last[0], pt[1] - last[1]) < 3) return;
+    pts.push(pt);
+    redraw();
+  }
+
+  function handlePointerUp(e: PointerEvent<HTMLCanvasElement>) {
+    if (!drawingRef.current) return;
+    drawingRef.current = false;
+    const pts = currentPointsRef.current;
+    currentPointsRef.current = [];
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    if (!canDraw || pts.length === 0) {
+      redraw();
+      return;
+    }
+    const strokeColor = erasing ? "#ffffff" : color;
+    const strokeWidth = erasing ? ERASER_WIDTH : width;
+    pendingStrokesRef.current = [
+      ...pendingStrokesRef.current,
+      { color: strokeColor, width: strokeWidth, points: pts },
+    ];
+    pendingTargetRef.current = (state?.strokes?.length ?? 0) + pendingStrokesRef.current.length;
+    redraw();
+    void send("stroke", { points: pts, color: strokeColor, width: strokeWidth });
+  }
+
+  async function handleUndo() {
+    pendingStrokesRef.current = [];
+    pendingTargetRef.current = Math.max(0, (state?.strokes?.length ?? 0) - 1);
+    await send("undo");
+  }
+
+  async function handleClear() {
+    pendingStrokesRef.current = [];
+    pendingTargetRef.current = 0;
+    await send("clear");
+  }
+
+  async function handleGuessSubmit(e: FormEvent) {
+    e.preventDefault();
+    const text = guessText.trim();
+    if (!text || pending) return;
+    const ok = await send("guess", { text });
+    if (ok) setGuessText("");
+  }
+
+  const sortedPlayers = [...players].sort(
+    (a, b) => (scores[b.userId] ?? 0) - (scores[a.userId] ?? 0),
+  );
+
+  return (
+    <div className="relative flex-1 p-5 sm:p-7">
+      <div aria-hidden className="dot-grid pointer-events-none absolute inset-0 opacity-30" />
+      <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
+        <div className="flex min-w-0 flex-col gap-3">
+          {/* Header row */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {state?.round > 0 && (
+                <span className="rounded-lg border-2 border-ink bg-honey px-2.5 py-1 text-[11px] font-black text-ink shadow-pop-sm">
+                  {t("draw.round", { round: state.round, total: state.totalRounds })}
+                </span>
+              )}
+              {state?.drawerName && (phase === "choosing" || phase === "drawing" || phase === "roundEnd") && (
+                <span className="text-[11px] font-bold text-muted-foreground">
+                  {t("draw.drawer", { name: state.drawerName })}
+                </span>
+              )}
+            </div>
+            {phase === "drawing" && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border-2 border-ink px-3 py-1 text-xs font-black text-ink shadow-pop-sm",
+                  remainingSec <= 15 ? "bg-[#ffd9d6] text-destructive" : "bg-white",
+                )}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                {t("draw.timer", { sec: remainingSec })}
+              </span>
+            )}
+          </div>
+
+          {/* Lobby / ended */}
+          {(phase === "lobby" || phase === "ended") && (
+            <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-ink/25 bg-white/90 p-6 text-center">
+              <p className="text-xl font-black">
+                {phase === "ended" ? t("draw.ended") : t("feature.draw")}
+              </p>
+              {phase === "ended" && notices.length > 0 && (
+                <p className="text-sm font-black text-primary">{notices[notices.length - 1].text}</p>
+              )}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {!joined ? (
+                  <Button onClick={() => void send("join")} disabled={pending}>
+                    <UserPlus className="h-4 w-4" />
+                    {t("draw.join")}
+                  </Button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-mint/50 px-3 py-1 text-xs font-black text-ink">
+                    {t("draw.joined")}
+                  </span>
+                )}
+                {canControl && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => void send("start")}
+                    disabled={pending || players.length < 2}
+                  >
+                    {pending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Play className="h-4 w-4" />
+                    )}
+                    {phase === "ended" ? t("draw.playAgain") : t("draw.start")}
+                  </Button>
+                )}
+              </div>
+              {players.length < 2 && (
+                <p className="text-[11px] font-bold text-muted-foreground">
+                  {t("draw.waitingPlayers")}
+                </p>
+              )}
+              {!joined && (
+                <p className="text-[11px] font-semibold text-muted-foreground">
+                  {t("draw.mustJoin")}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Choosing */}
+          {phase === "choosing" && (
+            <div className="flex flex-col items-center gap-4 rounded-2xl border-2 border-ink bg-white/90 p-6 text-center shadow-pop-sm">
+              <p className="text-sm font-black">
+                {isDrawer
+                  ? t("draw.choosing.drawer")
+                  : t("draw.choosing.others", { name: state.drawerName ?? "" })}
+              </p>
+              {isDrawer && (
+                <>
+                  <div className="flex flex-wrap justify-center gap-3">
+                    {(priv?.candidates ?? []).map((word) => (
+                      <button
+                        key={word}
+                        type="button"
+                        data-stf-word-candidate
+                        disabled={pending}
+                        onClick={() => void send("choose", { word })}
+                        className="cursor-pointer rounded-2xl border-2 border-ink bg-honey px-5 py-3 text-lg font-black text-ink shadow-pop-sm transition-transform hover:-translate-y-0.5 disabled:opacity-60"
+                      >
+                        {word}
+                      </button>
+                    ))}
+                  </div>
+                  {priv?.candidates && priv.candidates.length === 0 && (
+                    <p className="text-[11px] font-bold text-muted-foreground">
+                      {t("draw.choosing.others", { name: state.drawerName ?? "" })}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Drawing / round end */}
+          {(phase === "drawing" || phase === "roundEnd") && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-ink bg-white/90 px-4 py-2.5 shadow-pop-sm">
+                {phase === "drawing" && isDrawer ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-black text-muted-foreground">
+                      {t("draw.yourWord")}
+                    </span>
+                    <span
+                      data-stf-secret-word={priv?.word ?? ""}
+                      className="rounded-xl border-2 border-ink bg-honey px-3 py-0.5 text-base font-black tracking-widest text-ink"
+                    >
+                      {priv?.word ?? "…"}
+                    </span>
+                    {state.category && (
+                      <span className="text-[11px] font-bold text-muted-foreground">
+                        {t("draw.category", { category: state.category })}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-black text-muted-foreground">
+                      {t("feature.draw")}
+                    </span>
+                    <span className="font-black tracking-[0.35em] text-ink">
+                      {(state.wordMask ?? "").split("").join(" ")}
+                    </span>
+                    {state.category && (
+                      <span className="text-[11px] font-bold text-muted-foreground">
+                        {t("draw.category", { category: state.category })}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {!joined && phase === "drawing" && (
+                  <Button size="sm" variant="outline" onClick={() => void send("join")} disabled={pending}>
+                    {t("draw.join")}
+                  </Button>
+                )}
+              </div>
+
+              <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border-2 border-ink bg-white shadow-pop-sm">
+                <canvas
+                  ref={canvasRef}
+                  width={CANVAS_W}
+                  height={CANVAS_H}
+                  data-stf-canvas
+                  className={cn(
+                    "absolute inset-0 h-full w-full touch-none",
+                    canDraw ? "cursor-crosshair" : "cursor-default",
+                  )}
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
+                />
+                {phase === "roundEnd" && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/45 p-4 text-center text-white backdrop-blur-[2px]">
+                    <p className="rounded-2xl border-2 border-ink bg-white px-5 py-2 text-xl font-black text-ink shadow-pop">
+                      {t("draw.answer", { word: state.revealedWord ?? "" })}
+                    </p>
+                    {canControl && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => void send("next")}
+                        disabled={pending}
+                      >
+                        {pending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Play className="h-4 w-4" />
+                        )}
+                        {state.round < state.totalRounds ? t("draw.nextRound") : t("draw.finish")}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Drawer tools */}
+              {phase === "drawing" && isDrawer && (
+                <div className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-ink/70 bg-white/85 p-2.5 shadow-pop-sm">
+                  <div className="flex items-center gap-1.5">
+                    {PALETTE.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        aria-label={`颜色 ${c}`}
+                        onClick={() => {
+                          setColor(c);
+                          setErasing(false);
+                        }}
+                        className={cn(
+                          "h-7 w-7 cursor-pointer rounded-full border-2 border-ink transition-transform",
+                          !erasing && color === c && "scale-110 ring-2 ring-primary ring-offset-1",
+                        )}
+                        style={{ backgroundColor: c }}
+                      />
+                    ))}
+                    <button
+                      type="button"
+                      aria-label={t("draw.erasing")}
+                      title={t("draw.erasing")}
+                      onClick={() => setErasing(true)}
+                      className={cn(
+                        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-ink bg-white",
+                        erasing && "scale-110 ring-2 ring-primary ring-offset-1",
+                      )}
+                    >
+                      <Eraser className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {WIDTHS.map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        aria-label={`粗细 ${w}`}
+                        onClick={() => {
+                          setWidth(w);
+                          setErasing(false);
+                        }}
+                        className={cn(
+                          "flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border-2 border-ink bg-white",
+                          !erasing && width === w && "bg-honey",
+                        )}
+                      >
+                        <span
+                          className="rounded-full bg-ink"
+                          style={{ width: Math.min(14, 3 + w / 3), height: Math.min(14, 3 + w / 3) }}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleUndo()}
+                      disabled={pending || (state.strokes?.length ?? 0) === 0}
+                    >
+                      <Undo2 className="h-3.5 w-3.5" />
+                      {t("draw.undo")}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => void handleClear()} disabled={pending}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {t("draw.clear")}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Guess form */}
+              {phase === "drawing" && !isDrawer && joined && (
+                <form onSubmit={handleGuessSubmit} className="flex items-center gap-2">
+                  <Input
+                    value={guessText}
+                    onChange={(e) => setGuessText(e.target.value)}
+                    placeholder={t("draw.guessPlaceholder")}
+                    maxLength={40}
+                    disabled={pending}
+                    className="h-10 flex-1"
+                    data-stf-guess-input
+                  />
+                  <Button type="submit" disabled={pending || !guessText.trim()} className="h-10 shrink-0">
+                    {pending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
+                    {t("draw.guessButton")}
+                  </Button>
+                </form>
+              )}
+              {phase === "drawing" && isDrawer && (
+                <p className="text-[11px] font-bold text-muted-foreground">
+                  {t("draw.youAreDrawer")}
+                </p>
+              )}
+            </>
+          )}
+
+          {error && (
+            <p
+              role="alert"
+              className="flex items-center gap-1.5 text-[12px] font-bold text-destructive"
+            >
+              {error}
+            </p>
+          )}
+        </div>
+
+        {/* Sidebar: scores + notices */}
+        <div className="flex flex-col gap-2.5">
+          <div className="rounded-2xl border-2 border-ink bg-white/90 p-3 shadow-pop-sm">
+            <p className="flex items-center gap-1.5 text-xs font-black">
+              <Trophy className="h-3.5 w-3.5 text-primary" />
+              {t("draw.scores")}
+            </p>
+            <ul className="mt-2 flex flex-col gap-1">
+              {sortedPlayers.map((p, i) => (
+                <li key={p.userId} className="flex items-center gap-2 text-xs font-bold">
+                  <span className="w-4 text-center font-mono text-[10px] text-muted-foreground">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {p.name}
+                    {p.userId === currentUserId ? ` (${t("gomoku.you")})` : ""}
+                    {p.userId === state?.drawerId && (phase === "choosing" || phase === "drawing") ? " ✏️" : ""}
+                  </span>
+                  <span className="font-mono font-black text-primary">{scores[p.userId] ?? 0}</span>
+                </li>
+              ))}
+              {sortedPlayers.length === 0 && (
+                <li className="text-[11px] font-semibold text-muted-foreground">
+                  {t("draw.waitingPlayers")}
+                </li>
+              )}
+            </ul>
+            {joined && <p className="mt-2 text-[10px] font-bold text-mint-foreground text-primary">{t("draw.joined")}</p>}
+          </div>
+
+          {notices.length > 0 && (
+            <div className="rounded-2xl border-2 border-ink/15 bg-secondary/40 p-3">
+              <p className="text-[11px] font-black text-muted-foreground">{t("draw.notices")}</p>
+              <ul className="mt-1.5 flex max-h-44 flex-col gap-1 overflow-y-auto text-[11px] font-semibold">
+                {[...notices]
+                  .slice(-8)
+                  .reverse()
+                  .map((n) => (
+                    <li key={n.id}>{n.text}</li>
+                  ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hash, LogOut, Plus, RefreshCw, Star } from "lucide-react";
+import { Hash, LogOut, Plus, RefreshCw, Search, Star, X } from "lucide-react";
 
 import { AnimeMascot } from "@/components/AnimeMascot";
 import { AnimeSky } from "@/components/AnimeSky";
@@ -35,6 +35,13 @@ export default function HomePage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [joinCode, setJoinCode] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearchQuery(searchInput.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
   const logout = useMutation({
     mutationFn: api.logout,
@@ -46,8 +53,8 @@ export default function HomePage() {
   });
 
   const plazaQuery = useQuery({
-    queryKey: ["rooms", "public"],
-    queryFn: () => api.rooms.listPublic({ limit: 30 }),
+    queryKey: ["rooms", "public", searchQuery],
+    queryFn: () => api.rooms.listPublic({ limit: 30, q: searchQuery || undefined }),
     refetchInterval: 15_000,
   });
   const mineQuery = useQuery({
@@ -194,8 +201,31 @@ export default function HomePage() {
           </Button>
         </section>
 
+        {/* Plaza search */}
+        <div className="relative mt-8 max-w-md">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder={t("plaza.search.placeholder")}
+            aria-label={t("plaza.search.placeholder")}
+            maxLength={40}
+            className="h-10 pl-10 pr-10"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => setSearchInput("")}
+              aria-label={t("plaza.search.clear")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground transition-colors hover:text-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
         {/* Tabs */}
-        <section className="mt-8 flex items-center justify-between gap-3">
+        <section className="mt-5 flex items-center justify-between gap-3">
           <div
             role="tablist"
             aria-label={t("rooms.tab.plaza")}
@@ -262,12 +292,16 @@ export default function HomePage() {
             <Card className="relative flex flex-col items-center gap-3 overflow-hidden border-dashed border-ink/30 p-10 text-center shadow-none">
               <AnimeMascot className="h-24 w-24" />
               <p className="text-sm font-bold text-muted-foreground">
-                {t(tab === "plaza" ? "rooms.plaza.empty" : "rooms.mine.empty")}
+                {tab === "plaza" && searchQuery
+                  ? t("plaza.search.empty", { q: searchQuery })
+                  : t(tab === "plaza" ? "rooms.plaza.empty" : "rooms.mine.empty")}
               </p>
-              <Button size="sm" onClick={() => setDialogOpen(true)}>
-                <Plus className="h-4 w-4" />
-                {t("rooms.create")}
-              </Button>
+              {!(tab === "plaza" && searchQuery) && (
+                <Button size="sm" onClick={() => setDialogOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  {t("rooms.create")}
+                </Button>
+              )}
             </Card>
           ) : (
             <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">

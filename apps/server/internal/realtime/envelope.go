@@ -31,6 +31,7 @@ const (
 	TypeChatReaction     = "chat.reaction"
 	TypeChatRecalled     = "chat.recalled"
 	TypeActivityState    = "activity.state"
+	TypeActivityPrivate  = "activity.private"
 	TypeRTCSignalEvent   = "rtc.signal"
 	TypeAck              = "ack"
 	TypeClockPong        = "clock.pong"

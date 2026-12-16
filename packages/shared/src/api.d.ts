@@ -617,6 +617,8 @@ export interface operations {
             query?: {
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
+                /** @description Case-insensitive substring filter over room name, description and tags */
+                q?: string;
             };
             header?: never;
             path?: never;

@@ -9,6 +9,7 @@ import {
   WS_INTENT_TYPES,
   type AckPayload,
   type ActivityActionPayload,
+  type ActivityPrivatePayload,
   type ClockPongPayload,
   type OutgoingChatMessage,
   type RealtimeEvent,
@@ -99,6 +100,12 @@ export function useRoomRealtime(code: string) {
       }
       case WS_EVENT_TYPES.clockPong: {
         applyClockPong(env.payload as ClockPongPayload);
+        return;
+      }
+      case WS_EVENT_TYPES.activityPrivate: {
+        if (env.payload) {
+          dispatch({ type: "private", payload: env.payload as ActivityPrivatePayload });
+        }
         return;
       }
       case WS_EVENT_TYPES.ack:

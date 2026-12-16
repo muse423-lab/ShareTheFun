@@ -53,6 +53,7 @@
 | `chat.reaction` | 是 | `{ messageId, reactions: [{ emoji, userIds }] }` | 该消息最新的完整回应集合 |
 | `chat.recalled` | 是 | `{ messageId }` | 消息已撤回（客户端从列表移除） |
 | `activity.state` | 是 | `{ channel, kind, state, updatedBy, updatedAt }` | 某个活动通道的完整新状态 |
+| `activity.private` | 否 | `{ channel, kind, data }` | 点对点下发的活动私有数据（如画手专属的候选词/谜底），无 `seq`，连接快照/续传后服务端会自动重发 |
 | `rtc.signal` | 否 | `{ fromUserId, signal }` | 点对点转发的 WebRTC 信令（仅目标用户的连接会收到） |
 | `presence.joined` | 是 | `{ userId }` | 用户首个连接上线 |
 | `presence.left` | 是 | `{ userId }` | 用户最后一个连接断开 |
@@ -127,6 +128,34 @@
 
 - 当演示者的最后一个 WebSocket 连接断开（`presence.left` 触发）时，服务端自动把舞台重置为空闲并广播 `activity.state`。
 - 切换舞台到其他活动（`stage.set`）会同时丢弃 screen 状态。
+
+### gomoku（stage，W7）
+
+状态：`{ board[15][15] (0 空/1 黑/2 白), turn, players: { black?, white? }, status: "waiting"|"playing"|"won"|"draw", winner?, winningLine?, lastMove?, moveCount, startedAt? }`。所有动作对成员开放（`ControlActions` 全部为 false），由插件内部校验身份与轮次。
+
+| action | data | 规则 |
+|---|---|---|
+| `seat` | `{ color: "black"\|"white" }` | 抢占座位（已被他人占据返回 `seat_taken`）；可换座；两座坐满自动进入 `playing`，黑先 |
+| `move` | `{ r, c }` | 必须是当前回合的入座玩家、落点为空且在 15×15 内；五连（横/竖/斜，≥5）即胜并记录 `winningLine`，棋盘满则平局，否则轮换 |
+| `resign` | — | 入座玩家认输，对方获胜 |
+| `restart` | — | 控制者或入座玩家清空棋盘重新开始（保留座位） |
+
+### draw（stage，W7 · 你画我猜）
+
+状态：`{ phase: "lobby"|"choosing"|"drawing"|"roundEnd"|"ended", round, totalRounds(3), drawerId?, drawerName?, players[], scores{userId:points}, guessedUserIds[], category?, wordLength?, wordMask?, revealedWord?, startsAt?, endsAt?, strokes[{id, points[[x,y]...], color, width}], notices[{id,text,at}] }`。画布坐标系 `1000×750`，`#RRGGBB` 颜色，笔画宽度 ≤40，单笔 1–200 点、整轮最多 600 笔。
+
+**谜底保密**：谜底与候选词保存在服务端插件的未导出字段中，**不会**出现在 `activity.state` / 快照里；`choosing` 阶段仅向画手点对点发送 `activity.private { data: { candidates } }`，`drawing` 阶段向画手发送 `{ word, category }`。前端只有在当前阶段结束时才通过 `revealedWord` 公开答案。
+
+| action | 规则 |
+|---|---|
+| `join` | 任意成员加入玩家列表并初始化积分（幂等，上限 12 人） |
+| `start` | 仅控制者；`lobby`/`ended` 阶段且玩家 ≥2 时重置积分并开始第 1 轮；画手按 `players[(round-1) % n]` 轮换，随机选一个分类与 3 个候选词（阶段 `choosing`） |
+| `choose` `{ word }` | 仅当前画手且 `word` 必须在候选词中；进入 `drawing`，设置 `wordMask`（每个字一个 `＿`）、`endsAt = now + 90s` |
+| `stroke` `{ points, color, width }` | 仅画手且在 `drawing` 阶段；客户端在抬笔时提交整笔（低延迟本地预览 + 待确认缓存，服务端状态回包后对齐） |
+| `undo` / `clear` | 仅画手，撤销最后一笔 / 清空画布 |
+| `guess` `{ text }` | 已加入且非画手的玩家；大小写不敏感完全匹配才算正确（错误返回 `wrong_guess`，不广播）。猜中得分 `100 + 剩余秒数`，画手 `+50`；全部非画手玩家都猜中则立即 `roundEnd` 并公开 `revealedWord` |
+| `timeout` | 任意成员；仅在 `now >= endsAt` 且处于 `drawing` 时把阶段置为 `roundEnd` 并公开答案（客户端定时器到点触发，服务端做幂等校验） |
+| `next` | 仅控制者；`roundEnd` 时进入下一轮或（最后一轮后）`ended`，并写入最高分总结 |
 
 ### 舞台切换
 

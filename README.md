@@ -7,7 +7,7 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)
 ![React](https://img.shields.io/badge/React-19-61dafb.svg)
-![Status](https://img.shields.io/badge/status-W6%20p2p%20chat-ff7a59.svg)
+![Status](https://img.shields.io/badge/status-W7%20games%20%2B%20plaza-ff7a59.svg)
 
 ## 与 ShareRoom 的差异
 
@@ -76,7 +76,15 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 - [x] 撤回：`chat.recall`（本人 2 分钟内，软删除 `deleted_at`）+ `chat.recalled` 广播 + 历史过滤；前端仅对自己 2 分钟内的消息显示撤回按钮
 - [x] 测试：Go（文件元数据/表情校验、reaction 聚合）、Vitest（reaction/recall reducer）、Playwright 双浏览器 E2E（表情增加/取消、307 KB 多分片文件传输 SHA-256 完全一致、图片远端预览 1440×1000、语音录制与远端内联播放、撤回双端消失）
 
-**下一步（W7）**：五子棋、你画我猜两个插件、广场完善。
+**W7 已完成**
+
+- [x] 五子棋插件（服务端状态机 + 前端 SVG 棋盘视图）：选座/换座、回合校验、15×15 五连判胜与高亮、平局、认输、重新开局（控制者或对局玩家），观战只读
+- [x] 你画我猜插件（服务端状态机 + 前端 Canvas 视图）：加入/积分榜、3 轮轮换画手、服务端随机分类与三选一词、**私有消息 `activity.private` 仅向画手下发候选词/谜底**（公开状态与快照零泄露）、90 秒倒计时与任意成员触发 `timeout`、笔画同步（整笔提交，撤销/清空/画笔颜色粗细/橡皮）、猜词校验与计分（猜中 100+剩余秒数、画手+50）、全员猜中提前结束、轮次切换与结算
+- [x] 活动框架扩展：`PrivateStateProvider` 接口 + 点对点私有数据投递，快照/续传后自动重发；`ControlActions` 全关闭以支持游戏内自定义规则（落座/回合/猜词）
+- [x] 广场完善：公开房间接口支持 `q` 搜索（名称/简介/标签，ILIKE 转义通配符，OpenAPI 参数 + 前端 250ms 防抖搜索框、清除按钮与搜索空态）
+- [x] 测试：Go（五子棋规则/胜负/认输/重开、你画我猜完整 3 轮/计分/超时/私有消息不泄露、service 私有投递隔离）、Playwright 双浏览器 E2E（五子棋双端落子判胜与重开、画手候选词仅画手可见、远端页面不含谜底、画布像素级一致、错误猜测提示、猜中结算与下一轮画手轮换、广场按标签/简介搜索与空态）
+
+**下一步（W8）**：Playwright 冒烟固化、CI、生产部署（Dockerfile / Compose 全栈 / Caddy）、文档与演示。
 
 ## 技术栈
 

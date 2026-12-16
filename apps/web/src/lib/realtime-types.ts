@@ -115,6 +115,12 @@ export interface ChatRecallPayload {
   messageId: number;
 }
 
+export interface ActivityPrivatePayload {
+  channel: "stage" | "audio";
+  kind: string;
+  data: unknown;
+}
+
 export interface ChatReactionPayload {
   messageId: number;
   reactions: MessageReaction[];
@@ -145,6 +151,7 @@ export const WS_EVENT_TYPES = {
   chatReaction: "chat.reaction",
   chatRecalled: "chat.recalled",
   activityState: "activity.state",
+  activityPrivate: "activity.private",
   rtcSignal: "rtc.signal",
   ack: "ack",
   clockPong: "clock.pong",

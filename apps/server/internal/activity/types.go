@@ -28,6 +28,8 @@ const (
 	KindWatch  = "watch"
 	KindListen = "listen"
 	KindScreen = "screen"
+	KindGomoku = "gomoku"
+	KindDraw   = "draw"
 )
 
 // UserError is a client-safe error carrying a stable code and a zh-CN message.
@@ -125,6 +127,21 @@ type Action struct {
 	IsController bool
 	// Now is the authoritative server time (Unix ms) at which the action is applied.
 	Now int64
+}
+
+// PrivateStateProvider is implemented by activities that need to send a
+// per-user secret (for example the draw-and-guess word to the drawer only).
+type PrivateStateProvider interface {
+	// PrivateState returns a map of userID -> private payload. The payload
+	// must not be derivable from the public state.
+	PrivateState(state any) map[string]any
+}
+
+// PrivatePayload is the WebSocket payload of an `activity.private` envelope.
+type PrivatePayload struct {
+	Channel string          `json:"channel"`
+	Kind    string          `json:"kind"`
+	Data    json.RawMessage `json:"data"`
 }
 
 // Activity is the server-side contract every built-in activity implements.

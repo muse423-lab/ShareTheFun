@@ -290,6 +290,9 @@ type ProxyMediaParams struct {
 type ListPublicRoomsParams struct {
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Q Case-insensitive substring filter over room name, description and tags
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
 }
 
 // ListMyRoomsParams defines parameters for ListMyRooms.

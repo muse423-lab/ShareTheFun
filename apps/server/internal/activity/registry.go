@@ -15,6 +15,8 @@ func NewRegistry() *Registry {
 	r.Register(WatchActivity{})
 	r.Register(ListenActivity{})
 	r.Register(ScreenActivity{})
+	r.Register(GomokuActivity{})
+	r.Register(DrawActivity{})
 	return r
 }
 

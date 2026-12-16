@@ -139,6 +139,7 @@ func (s *Server) handleWS(c *gin.Context) {
 					Seq:    s.hub.CurrentSeq(r.ID),
 				}),
 			})
+			s.activity.SendPrivateFor(ctx, r.ID, user.ID.String())
 			s.readLoopWithPump(ctx, conn, client, r, user, s.makeIntentHandler(r, user))
 			return
 		}
@@ -169,6 +170,7 @@ func (s *Server) handleWS(c *gin.Context) {
 		s.log.Debug("ws initial snapshot write failed", "error", err)
 		return
 	}
+	s.activity.SendPrivateFor(ctx, r.ID, user.ID.String())
 
 	s.readLoopWithPump(ctx, conn, client, r, user, s.makeIntentHandler(r, user))
 }

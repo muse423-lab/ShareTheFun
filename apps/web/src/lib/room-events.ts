@@ -7,6 +7,7 @@ import {
 import {
   WS_EVENT_TYPES,
   type ChatNewPayload,
+  type ActivityPrivatePayload,
   type ChatReactionPayload,
   type ChatRecalledPayload,
   type MemberLeftPayload,
@@ -33,6 +34,8 @@ export interface RoomLiveState {
   stage: ChannelEnvelope;
   /** Background audio channel state (always "listen"). */
   audio: ChannelEnvelope;
+  /** Per-channel secret payloads delivered only to this user (no seq). */
+  privateData: Partial<Record<"stage" | "audio", { kind: string; data: unknown }>>;
   deleted: boolean;
   hydrated: boolean;
 }
@@ -45,6 +48,7 @@ export const initialRoomLiveState: RoomLiveState = {
   messages: [],
   stage: emptyStageEnvelope,
   audio: emptyAudioEnvelope,
+  privateData: {},
   deleted: false,
   hydrated: false,
 };
@@ -55,6 +59,7 @@ export type RoomLiveAction =
   | { type: "resume"; payload: ResumeEventsPayload }
   | { type: "event"; event: RealtimeEvent; advanceSeq?: boolean }
   | { type: "messages.loaded"; messages: Message[] }
+  | { type: "private"; payload: ActivityPrivatePayload }
   | { type: "reset" };
 
 /** Merge messages by id, keeping ascending id order. */
@@ -201,6 +206,7 @@ export function roomLiveReducer(state: RoomLiveState, action: RoomLiveAction): R
         online,
         stage: p.stage ?? state.stage,
         audio: p.audio ?? state.audio,
+        privateData: {},
         deleted: false,
         hydrated: true,
       };
@@ -221,6 +227,14 @@ export function roomLiveReducer(state: RoomLiveState, action: RoomLiveAction): R
     }
     case "messages.loaded":
       return { ...state, messages: mergeMessages(state.messages, action.messages) };
+    case "private": {
+      const { channel, kind, data } = action.payload;
+      if (channel !== "stage" && channel !== "audio") return state;
+      return {
+        ...state,
+        privateData: { ...state.privateData, [channel]: { kind, data } },
+      };
+    }
     default:
       return state;
   }

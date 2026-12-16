@@ -226,6 +226,7 @@ export default function RoomPage() {
         user={user}
         stage={state.stage}
         audio={state.audio}
+        privateData={state.privateData}
         messages={state.messages}
         status={status}
         messagesLoading={messagesLoading}
@@ -257,6 +258,7 @@ interface MemberRoomViewProps {
   user: { id: string; displayName: string; username: string };
   stage: RoomState["stage"];
   audio: RoomState["audio"];
+  privateData: RoomState["privateData"];
   messages: RoomState["messages"];
   status: ReturnType<typeof useRoomRealtime>["status"];
   messagesLoading: boolean;
@@ -286,6 +288,7 @@ function MemberRoomView({
   user,
   stage,
   audio,
+  privateData,
   messages,
   status,
   messagesLoading,
@@ -375,6 +378,10 @@ function MemberRoomView({
         <div className="flex min-w-0 flex-col gap-5">
           <StagePanel
             code={code}
+            currentUserId={user.id}
+            privateData={
+              stage.kind && privateData.stage?.kind === stage.kind ? privateData.stage.data : undefined
+            }
             onlineMembers={onlineList}
             stage={stage}
             canControl={canControl}
@@ -386,6 +393,7 @@ function MemberRoomView({
           <AudioBar
             envelope={audio}
             roomCode={code}
+            currentUserId={user.id}
             canControl={canControl}
             serverNow={serverNow}
             clockOffset={clockOffset}

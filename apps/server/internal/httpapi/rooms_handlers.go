@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -159,7 +160,14 @@ func (s *Server) publishRoomUpdated(ctx context.Context, r db.Room) {
 
 func (s *Server) handleListRooms(c *gin.Context) {
 	limit, offset := parsePagination(c)
+	search := strings.TrimSpace(c.Query("q"))
+	if utf8.RuneCountInString(search) > 40 {
+		search = string([]rune(search)[:40])
+	}
+	// Neutralise LIKE wildcards typed by the user.
+	search = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
 	rows, err := s.queries.ListPublicRooms(c.Request.Context(), db.ListPublicRoomsParams{
+		Search:    search,
 		RowOffset: offset,
 		RowLimit:  limit,
 	})

@@ -20,6 +20,10 @@ export interface ActivityViewProps {
   envelope: ChannelEnvelope;
   /** Room code, needed for uploading media to the room relay. */
   roomCode: string;
+  /** User id of the viewer (for turn-based / player-specific game views). */
+  currentUserId: string;
+  /** Per-user secret payload for this activity (e.g. the drawing word). */
+  privateData?: unknown;
   canControl: boolean;
   /** Stable function returning estimated server time in Unix ms. */
   serverNow: () => number;

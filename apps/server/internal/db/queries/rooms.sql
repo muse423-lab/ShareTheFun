@@ -29,6 +29,15 @@ SELECT r.*,
 FROM rooms r
 JOIN users u ON u.id = r.owner_id
 WHERE r.visibility = 'public'
+  AND (
+    sqlc.arg(search)::text = ''
+    OR r.name ILIKE '%' || sqlc.arg(search)::text || '%'
+    OR r.description ILIKE '%' || sqlc.arg(search)::text || '%'
+    OR EXISTS (
+      SELECT 1 FROM unnest(r.tags) AS tg
+      WHERE tg ILIKE '%' || sqlc.arg(search)::text || '%'
+    )
+  )
 ORDER BY r.last_active_at DESC, r.created_at DESC
 LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
 

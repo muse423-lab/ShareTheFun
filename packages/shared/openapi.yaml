@@ -110,6 +110,13 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive substring filter over room name, description and tags
+          schema:
+            type: string
+            maxLength: 40
       responses:
         "200":
           description: Public rooms ordered by recent activity

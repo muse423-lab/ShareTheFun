@@ -114,7 +114,7 @@ export const api = {
   },
 
   rooms: {
-    listPublic: (opts: { limit?: number; offset?: number } = {}) =>
+    listPublic: (opts: { limit?: number; offset?: number; q?: string } = {}) =>
       request<RoomListResponse>("/rooms", { query: opts }),
     listMine: (opts: { limit?: number; offset?: number } = {}) =>
       request<RoomListResponse>("/rooms/mine", { query: opts }),

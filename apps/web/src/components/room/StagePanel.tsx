@@ -23,6 +23,8 @@ import { cn } from "@/lib/utils";
 
 interface StagePanelProps {
   code: string;
+  currentUserId: string;
+  privateData?: unknown;
   onlineMembers: RoomMember[];
   stage: ChannelEnvelope;
   canControl: boolean;
@@ -72,13 +74,15 @@ const IDLE_TILES: IdleTile[] = [
     desc: "五子棋、你画我猜，插件化活动",
     chip: "bg-sky",
     rotate: "-rotate-1",
-    badge: "W7",
+    badge: "NEW",
   },
 ];
 
 /** Main stage: renders the foreground activity plugin or an idle activity picker. */
 export function StagePanel({
   code,
+  currentUserId,
+  privateData,
   onlineMembers,
   stage,
   canControl,
@@ -239,6 +243,8 @@ export function StagePanel({
           <StageView
             envelope={stage}
             roomCode={code}
+            currentUserId={currentUserId}
+            privateData={privateData}
             canControl={canControl}
             serverNow={serverNow}
             clockOffset={clockOffset}
@@ -262,6 +268,7 @@ export function StagePanel({
             {IDLE_TILES.map(({ icon: Icon, title, desc, chip, rotate, badge }) => {
               const isWatch = title === "feature.watch";
               const isScreen = title === "feature.screen";
+              const isGames = title === "feature.play";
               return (
                 <div
                   key={title}
@@ -317,6 +324,32 @@ export function StagePanel({
                     </Button>
                   )}
                   {isScreen && !canControl && (
+                    <p className="mt-2 text-[10px] font-bold text-muted-foreground">
+                      {t("activity.controlHint")}
+                    </p>
+                  )}
+                  {isGames && canControl && (
+                    <div className="mt-3 flex gap-1.5">
+                      <Button
+                        size="sm"
+                        className="flex-1 px-2"
+                        disabled={pending}
+                        onClick={() => void setStage("gomoku")}
+                      >
+                        {t("feature.gomoku")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="flex-1 px-2"
+                        disabled={pending}
+                        onClick={() => void setStage("draw")}
+                      >
+                        {t("feature.draw")}
+                      </Button>
+                    </div>
+                  )}
+                  {isGames && !canControl && (
                     <p className="mt-2 text-[10px] font-bold text-muted-foreground">
                       {t("activity.controlHint")}
                     </p>

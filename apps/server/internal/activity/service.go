@@ -391,6 +391,7 @@ func (s *Service) Apply(
 	if pubErr != nil {
 		s.log.Warn("publish activity.state", "error", pubErr, "roomId", roomID)
 	}
+	s.sendPrivateLocked(roomID, channelName, ch)
 	var snap []byte
 	if s.store != nil {
 		snap, _ = json.Marshal(persistedLive{Stage: toPersisted(live.stage), Audio: toPersisted(live.audio)})
@@ -400,6 +401,80 @@ func (s *Service) Apply(
 
 	s.saveSnapshot(ctx, roomID, seq, snap, pubErr == nil)
 	return &env, nil
+}
+
+// sendPrivateLocked delivers per-user secret payloads (e.g. the drawing word)
+// via targeted `activity.private` envelopes. Caller holds s.mu.
+func (s *Service) sendPrivateLocked(roomID uuid.UUID, channelName string, ch *channelState) {
+	if ch == nil || ch.kind == "" {
+		return
+	}
+	act, ok := s.registry.Get(ch.kind)
+	if !ok {
+		return
+	}
+	provider, ok := act.(PrivateStateProvider)
+	if !ok {
+		return
+	}
+	for uid, data := range provider.PrivateState(ch.state) {
+		target, err := uuid.Parse(uid)
+		if err != nil {
+			continue
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			continue
+		}
+		s.hub.SendToUser(roomID, target, realtime.TypeActivityPrivate, PrivatePayload{
+			Channel: channelName, Kind: ch.kind, Data: raw,
+		})
+	}
+}
+
+// SendPrivateFor re-sends any pending private payload for userID (called after
+// a snapshot or resume replay so reconnecting drawers get their word back).
+func (s *Service) SendPrivateFor(ctx context.Context, roomID uuid.UUID, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	live, ok := s.rooms[roomID]
+	if !ok {
+		return
+	}
+	target, err := uuid.Parse(userID)
+	if err != nil {
+		return
+	}
+	for _, item := range []struct {
+		channel string
+		ch      *channelState
+	}{
+		{ChannelStage, &live.stage},
+		{ChannelAudio, &live.audio},
+	} {
+		if item.ch.kind == "" {
+			continue
+		}
+		act, ok := s.registry.Get(item.ch.kind)
+		if !ok {
+			continue
+		}
+		provider, ok := act.(PrivateStateProvider)
+		if !ok {
+			continue
+		}
+		data, ok := provider.PrivateState(item.ch.state)[userID]
+		if !ok {
+			continue
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			continue
+		}
+		s.hub.SendToUser(roomID, target, realtime.TypeActivityPrivate, PrivatePayload{
+			Channel: item.channel, Kind: item.ch.kind, Data: raw,
+		})
+	}
 }
 
 func (s *Service) saveSnapshot(ctx context.Context, roomID uuid.UUID, seq int64, snap []byte, ok bool) {

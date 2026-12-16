@@ -208,13 +208,23 @@ SELECT r.id, r.code, r.name, r.description, r.owner_id, r.visibility, r.password
 FROM rooms r
 JOIN users u ON u.id = r.owner_id
 WHERE r.visibility = 'public'
+  AND (
+    $1::text = ''
+    OR r.name ILIKE '%' || $1::text || '%'
+    OR r.description ILIKE '%' || $1::text || '%'
+    OR EXISTS (
+      SELECT 1 FROM unnest(r.tags) AS tg
+      WHERE tg ILIKE '%' || $1::text || '%'
+    )
+  )
 ORDER BY r.last_active_at DESC, r.created_at DESC
-LIMIT $2 OFFSET $1
+LIMIT $3 OFFSET $2
 `
 
 type ListPublicRoomsParams struct {
-	RowOffset int32 `json:"row_offset"`
-	RowLimit  int32 `json:"row_limit"`
+	Search    string `json:"search"`
+	RowOffset int32  `json:"row_offset"`
+	RowLimit  int32  `json:"row_limit"`
 }
 
 type ListPublicRoomsRow struct {
@@ -235,7 +245,7 @@ type ListPublicRoomsRow struct {
 }
 
 func (q *Queries) ListPublicRooms(ctx context.Context, arg ListPublicRoomsParams) ([]ListPublicRoomsRow, error) {
-	rows, err := q.db.Query(ctx, listPublicRooms, arg.RowOffset, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listPublicRooms, arg.Search, arg.RowOffset, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

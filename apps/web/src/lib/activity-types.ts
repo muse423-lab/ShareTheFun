@@ -50,6 +50,66 @@ export interface ScreenState {
   startedAt: number;
 }
 
+export interface GomokuPlayer {
+  userId: string;
+  name: string;
+}
+
+export interface GomokuMove {
+  r: number;
+  c: number;
+  color: number;
+}
+
+export interface GomokuState {
+  board: number[][];
+  turn: number;
+  players: Record<string, GomokuPlayer>;
+  status: "waiting" | "playing" | "won" | "draw";
+  winner?: number;
+  winningLine?: [number, number][];
+  lastMove?: GomokuMove;
+  moveCount: number;
+  startedAt?: number;
+}
+
+export interface DrawPlayer {
+  userId: string;
+  name: string;
+}
+
+export interface DrawStroke {
+  id: number;
+  points: [number, number][];
+  color: string;
+  width: number;
+}
+
+export interface DrawNotice {
+  id: string;
+  text: string;
+  at: number;
+}
+
+export interface DrawState {
+  phase: "lobby" | "choosing" | "drawing" | "roundEnd" | "ended";
+  round: number;
+  totalRounds: number;
+  drawerId?: string;
+  drawerName?: string;
+  players: DrawPlayer[];
+  scores: Record<string, number>;
+  guessedUserIds: string[];
+  category?: string;
+  wordLength?: number;
+  wordMask?: string;
+  revealedWord?: string;
+  startsAt?: number;
+  endsAt?: number;
+  strokes: DrawStroke[];
+  notices: DrawNotice[];
+}
+
 /** Envelope shared by `activity.state` events and room snapshots. */
 export interface ChannelEnvelope {
   channel: "stage" | "audio";
