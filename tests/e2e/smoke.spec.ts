@@ -33,6 +33,23 @@ test("account, room, chat, reactions, recall, P2P file and plaza search", async 
   await expect(alice.page.getByText("房间管理")).toBeVisible();
   await expect(bob.page.getByText("仅控制者可管理活动")).toBeVisible();
 
+  // Activity controls can be collapsed and expanded again.
+  await expect(
+    alice.page.getByRole("button", { name: "折叠活动控制" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await alice.page.getByRole("button", { name: "折叠活动控制" }).click();
+  await expect(
+    alice.page
+      .locator("[data-stf-activity-section]")
+      .getByRole("button", { name: "一起听", exact: true }),
+  ).toHaveCount(0);
+  await alice.page.getByRole("button", { name: "展开活动控制" }).click();
+  await expect(
+    alice.page
+      .locator("[data-stf-activity-section]")
+      .getByRole("button", { name: "一起听", exact: true }),
+  ).toBeVisible();
+
   await alice.page.locator("[data-stf-activity-section]").getByRole("button", { name: "一起听", exact: true }).click();
   // The stage no longer hosts add dialogs; adding is unified in the right-side file panel.
   await expect(alice.page.getByRole("button", { name: "从文件管理选择" })).toBeVisible();
@@ -375,6 +392,8 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(bobFiles.locator("[data-stf-files-path]")).toContainText("全部文件");
   await expect(filesSection.getByRole("button", { name: "添加", exact: true })).toBeVisible();
   await expect(bobFiles.getByRole("button", { name: "添加", exact: true })).toHaveCount(0);
+  // Lyric visibility toggle only exists in the 一起听 category.
+  await expect(filesSection.getByRole("button", { name: /歌词文件/ })).toHaveCount(0);
 
   // Watch tree: create the folder 电影 and enter it.
   await filesSection.getByRole("button", { name: "添加", exact: true }).click();
@@ -395,6 +414,9 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(filesSection.locator("[data-stf-files-path]")).not.toContainText("电影");
   await expect(filesSection.locator("li", { hasText: "电影" })).toHaveCount(0);
   await expect(filesSection.getByText("这个位置还没有文件")).toBeVisible();
+  await expect(
+    filesSection.getByRole("button", { name: "显示 .lrc 歌词文件" }),
+  ).toBeVisible();
   await filesSection.getByRole("button", { name: "添加", exact: true }).click();
   dialog = alice.page.getByRole("dialog");
   await dialog.getByRole("button", { name: "新建文件夹", exact: true }).click();
@@ -506,10 +528,19 @@ test("file manager: folders, empty location, add while playing, switch watch and
     .setInputFiles(resolve(FIXTURES, "sample.lrc"));
   await addSongDialog.getByRole("button", { name: "上传并添加" }).click();
   await expect(alice.page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
+  // .lrc files are hidden by default in 一起听 until the eye button reveals them.
+  await expect(filesSection.locator("li", { hasText: "Song C" })).toHaveCount(1);
+  await expect(
+    filesSection.locator("li", { hasText: "Song C" }).filter({ hasText: "歌词" }),
+  ).toHaveCount(0);
+  await filesSection.getByRole("button", { name: "显示 .lrc 歌词文件" }).click();
   await expect(filesSection.locator("li", { hasText: "Song C" })).toHaveCount(2);
   await expect(
     filesSection.locator("li", { hasText: "Song C" }).filter({ hasText: "歌词" }),
   ).toBeVisible();
+  await expect(
+    filesSection.getByRole("button", { name: "隐藏 .lrc 歌词文件" }),
+  ).toHaveAttribute("aria-pressed", "true");
 
   // Play Song C from the file manager: the uploaded .lrc is matched and shown
   // as synced lyrics inside the unified vinyl + lyric player card.

@@ -447,6 +447,11 @@ export const zhCN = {
   "room.files.add.lyricLinkPlaceholder": "https://example.com/song.lrc（选填，与歌曲一起添加）",
   "room.files.add.noUpload": "请至少选择音频或 .lrc 歌词文件",
   "room.files.error.lyricUrlInvalid": "歌词链接格式不正确，需为 http/https 地址",
+  "room.files.showLyrics": "显示 .lrc 歌词文件",
+  "room.files.hideLyrics": "隐藏 .lrc 歌词文件",
+  "room.files.lyricsHidden": "已隐藏 {count} 个 .lrc 歌词文件，点击眼睛按钮显示",
+  "rooms.manage.activitiesCollapse": "折叠活动控制",
+  "rooms.manage.activitiesExpand": "展开活动控制",
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

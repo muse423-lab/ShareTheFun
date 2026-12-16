@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
+  ChevronDown,
   Gamepad2,
   Headphones,
   Loader2,
@@ -65,6 +66,7 @@ export function RoomManagePanel({
 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activityCollapsed, setActivityCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [gamePickerOpen, setGamePickerOpen] = useState(false);
@@ -180,9 +182,37 @@ export function RoomManagePanel({
       </div>
 
       <section data-stf-activity-section className="flex flex-col gap-2">
-        <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
-          {t("rooms.manage.activities")}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
+            {t("rooms.manage.activities")}
+          </p>
+          <button
+            type="button"
+            aria-expanded={!activityCollapsed}
+            aria-controls="room-activity-controls"
+            aria-label={
+              activityCollapsed
+                ? t("rooms.manage.activitiesExpand")
+                : t("rooms.manage.activitiesCollapse")
+            }
+            title={
+              activityCollapsed
+                ? t("rooms.manage.activitiesExpand")
+                : t("rooms.manage.activitiesCollapse")
+            }
+            onClick={() => setActivityCollapsed((v) => !v)}
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+          >
+            <ChevronDown
+              className={cn(
+                "h-3.5 w-3.5 transition-transform duration-200",
+                activityCollapsed && "-rotate-90",
+              )}
+            />
+          </button>
+        </div>
+        {!activityCollapsed && (
+          <div id="room-activity-controls" className="flex flex-col gap-2">
         {canControl ? (
           <>
             <p className="text-[11px] leading-relaxed text-muted-foreground/75">
@@ -271,6 +301,8 @@ export function RoomManagePanel({
           <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
             {shownError}
           </p>
+        )}
+          </div>
         )}
       </section>
 

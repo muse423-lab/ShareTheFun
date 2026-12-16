@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
+  Eye,
+  EyeOff,
   FileText,
   Folder,
   FolderOpen,
@@ -79,6 +81,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
   const [editName, setEditName] = useState("");
   const [renamePending, setRenamePending] = useState(false);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const [showLyrics, setShowLyrics] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RoomFile | null>(null);
   const [deletePending, setDeletePending] = useState(false);
@@ -112,23 +115,38 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
   const currentId = pathIds.length ? pathIds[pathIds.length - 1] : null;
   const currentFolder = path.length ? path[path.length - 1] : null;
 
-  const children = useMemo(
+  const allChildren = useMemo(
     () =>
       items.filter(
         (i) => i.category === category && (i.parentId ?? null) === currentId,
       ),
     [items, category, currentId],
   );
+  const hiddenLyricsCount = useMemo(
+    () =>
+      category === "listen" && !showLyrics
+        ? allChildren.filter((i) => i.mediaType === "lyric").length
+        : 0,
+    [allChildren, category, showLyrics],
+  );
+  const children = useMemo(
+    () =>
+      category === "listen" && !showLyrics
+        ? allChildren.filter((i) => i.mediaType !== "lyric")
+        : allChildren,
+    [allChildren, category, showLyrics],
+  );
 
   const counts = useMemo(() => {
     const result: Record<FileCategory, number> = { watch: 0, listen: 0 };
     for (const item of items) {
-      if (item.kind === "item" && (item.category === "watch" || item.category === "listen")) {
-        result[item.category] += 1;
-      }
+      if (item.kind !== "item") continue;
+      if (item.category !== "watch" && item.category !== "listen") continue;
+      if (item.category === "listen" && item.mediaType === "lyric" && !showLyrics) continue;
+      result[item.category] += 1;
     }
     return result;
-  }, [items]);
+  }, [items, showLyrics]);
 
   async function handlePlay(file: RoomFile, target: "watch" | "listen") {
     if (playingKey) return false;
@@ -201,18 +219,44 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
         <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
           {t("room.files.title")}
         </p>
-        {canControl && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-7 gap-1 px-2.5 text-[11px]"
-            onClick={() => setAddOpen(true)}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {t("room.files.add")}
-          </Button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {category === "listen" && (
+            <button
+              type="button"
+              aria-pressed={showLyrics}
+              aria-label={showLyrics ? t("room.files.hideLyrics") : t("room.files.showLyrics")}
+              title={showLyrics ? t("room.files.hideLyrics") : t("room.files.showLyrics")}
+              onClick={() => {
+                setShowLyrics((v) => !v);
+                setEditingId(null);
+              }}
+              className={cn(
+                "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
+                showLyrics
+                  ? "border-primary/40 bg-primary/15 text-primary"
+                  : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-primary/40 hover:text-primary",
+              )}
+            >
+              {showLyrics ? (
+                <Eye className="h-3.5 w-3.5" />
+              ) : (
+                <EyeOff className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
+          {canControl && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 px-2.5 text-[11px]"
+              onClick={() => setAddOpen(true)}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {t("room.files.add")}
+            </Button>
+          )}
+        </div>
       </div>
       <p className="text-[11px] leading-relaxed text-muted-foreground/75">
         {t("room.files.desc")}
@@ -321,6 +365,11 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
           <div className="flex min-h-[80px] flex-col items-center justify-center gap-1 px-3 py-4 text-center">
             <FolderOpen className="h-5 w-5 text-muted-foreground/60" />
             <p className="text-xs text-muted-foreground">{t("room.files.empty")}</p>
+            {hiddenLyricsCount > 0 && (
+              <p className="text-[10px] text-muted-foreground/70">
+                {t("room.files.lyricsHidden", { count: hiddenLyricsCount })}
+              </p>
+            )}
             {canControl && (
               <p className="text-[10px] text-muted-foreground/70">
                 {t("room.files.emptyHint")}
