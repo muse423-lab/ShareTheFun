@@ -234,6 +234,15 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		if p.Duration < 0 || p.Duration > 4*3600 {
 			return nil, userErr("invalid_duration", "时长参数不正确")
 		}
+		// A song already in the playlist is switched to in place instead of
+		// appending a duplicate queue entry.
+		for i, existing := range st.Queue {
+			if existing.URL == urlVal {
+				st.CurrentIndex = i
+				st.Playback = playingAt(0, act.Now)
+				return st, nil
+			}
+		}
 		if len(st.Queue) >= 200 {
 			return nil, userErr("queue_full", "播放队列已满")
 		}

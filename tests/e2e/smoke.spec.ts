@@ -216,11 +216,15 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
   await bob.page.getByRole("button", { name: "同步", exact: true }).click();
   await expect(bob.page.getByText("已同步到当前进度")).toBeVisible();
 
-  // Pause freezes both, seek +10s applies to everyone and stays paused.
-  await alice.page.getByRole("button", { name: "暂停" }).click();
+  // Pause (ArtPlayer control) freezes both; seek +10s applies to everyone and stays paused.
+  // The fake video URL never loads, so ArtPlayer's pause icon is hidden behind the play
+  // icon; dispatch the pause button's click directly to emit the ArtPlayer pause action.
+  await alice.page
+    .locator(".art-control-playAndPause .art-icon-pause")
+    .evaluate((el) => el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   await expect(bob.page.getByText("已暂停").first()).toBeVisible();
   const pausedAt = await readClock(bob.page);
-  await alice.page.getByRole("button", { name: "前进 10 秒" }).click();
+  await alice.page.locator(".art-control-forward10").click();
   await expect
     .poll(async () => await readClock(bob.page), { timeout: 8000 })
     .toBeGreaterThanOrEqual(pausedAt + 9);
@@ -472,6 +476,17 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(alice.page.getByRole("dialog")).toHaveCount(0);
   await expect(aliceStage).toContainText("Song B");
   await expect(bobStage).toContainText("Song B");
+
+  // Playing a song already in the playlist from the file manager switches to
+  // the existing queue entry instead of appending a duplicate.
+  await filesSection
+    .locator("li", { hasText: "Song A" })
+    .getByRole("button", { name: "一起听", exact: true })
+    .click();
+  await expect(aliceStage).toContainText("Song A");
+  await expect(bobStage).toContainText("Song A");
+  await expect(bobStage.locator("ul li", { hasText: "Song A" })).toHaveCount(1);
+  await expect(bobStage.locator("ul li", { hasText: "Song B" })).toHaveCount(1);
 
   // Adding a song in the right-side 一起听 file panel can upload audio and its
   // .lrc lyric file together in one dialog.

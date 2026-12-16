@@ -109,9 +109,6 @@ export default function AuthPage() {
         <BrandLogo className="relative" />
 
         <div className="relative max-w-xl">
-          <p className="text-xs font-semibold tracking-[0.35em] text-primary/90">
-            みんなで いっしょに
-          </p>
           <h1 className="mt-4 text-4xl font-extrabold leading-[1.18] tracking-tight text-white xl:text-[3.1rem]">
             把无聊的晚上，
             <br />
@@ -149,10 +146,7 @@ export default function AuthPage() {
         <div className="animate-fade-up w-full max-w-[400px]">
           <BrandLogo className="mb-8 lg:hidden" />
 
-          <p className="text-xs font-semibold tracking-[0.25em] text-primary/90">
-            {t(mode === "login" ? "auth.jp.login" : "auth.jp.register")}
-          </p>
-          <h2 className="mt-2 text-[28px] font-extrabold tracking-tight text-foreground">
+          <h2 className="text-[28px] font-extrabold tracking-tight text-foreground">
             {t(mode === "login" ? "auth.login.title" : "auth.register.title")}
           </h2>
           <p className="mt-1.5 text-sm text-muted-foreground">
@@ -179,9 +173,6 @@ export default function AuthPage() {
                 )}
               >
                 {t(m === "login" ? "auth.tab.login" : "auth.tab.register")}
-                <span className="text-[10px] font-medium opacity-50">
-                  {t(m === "login" ? "auth.tab.login.jp" : "auth.tab.register.jp")}
-                </span>
               </button>
             ))}
           </div>

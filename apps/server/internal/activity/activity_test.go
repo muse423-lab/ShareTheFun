@@ -349,6 +349,21 @@ func TestListenPlayNowSwitchesTrack(t *testing.T) {
 	if st.Playback.Status != StatusPlaying || st.Playback.Anchor.Pos != 0 || st.Playback.Anchor.ServerTime != 12_000 {
 		t.Fatalf("playNow playback: %+v", st.Playback)
 	}
+	// Requesting a song already in the queue switches to that Entry without
+	// appending a duplicate.
+	next, err = apply(t, act, st, "playNow", map[string]any{
+		"title": "Song A (library title)", "url": "https://example.com/a.mp3", "duration": 100,
+	}, 15_000)
+	if err != nil {
+		t.Fatalf("playNow existing: %v", err)
+	}
+	st = next.(*ListenState)
+	if len(st.Queue) != 2 || st.CurrentIndex != 0 || st.Queue[0].Title != "Song A" {
+		t.Fatalf("playNow existing duplicated or wrong index: %+v", st)
+	}
+	if st.Playback.Status != StatusPlaying || st.Playback.Anchor.Pos != 0 || st.Playback.Anchor.ServerTime != 15_000 {
+		t.Fatalf("playNow existing playback: %+v", st.Playback)
+	}
 	// Validation errors mirror queue.add.
 	if _, err := apply(t, act, state, "playNow", map[string]any{"title": "", "url": "https://example.com/b.mp3"}, 13_000); err == nil {
 		t.Fatal("empty title should fail")

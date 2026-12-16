@@ -91,10 +91,7 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/10 bg-elevated p-6 shadow-float focus:outline-none sm:p-7">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold tracking-[0.25em] text-primary/90">
-                {t("rooms.create.jp")}
-              </p>
-              <Dialog.Title className="mt-2 text-xl font-bold tracking-tight">
+              <Dialog.Title className="text-xl font-bold tracking-tight">
                 {t("rooms.create.title")}
               </Dialog.Title>
               <Dialog.Description className="mt-1 text-sm text-muted-foreground">

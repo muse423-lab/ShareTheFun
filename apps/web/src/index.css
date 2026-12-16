@@ -173,6 +173,23 @@
   animation-play-state: paused;
 }
 
+/* ArtPlayer theme alignment for the watch (一起看) video player. */
+.art-video-player {
+  font-family: var(--font-sans);
+  --art-theme: #6ea8ff;
+  --art-control-height: 42px;
+  --art-control-icon-size: 30px;
+  --art-border-radius: 8px;
+}
+
+.watch-player-locked .art-control-playAndPause,
+.watch-player-locked .art-control-progress,
+.watch-player-locked .art-control-back10,
+.watch-player-locked .art-control-forward10 {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
 /* Soft top/bottom fade so lyric lines blend into the player card. */
 .lyrics-fade {
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);

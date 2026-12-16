@@ -158,7 +158,7 @@ export function ListenView({
   const percent = dur > 0 ? Math.min(100, (pos / dur) * 100) : 0;
 
   return (
-    <div className="relative flex min-h-full flex-col gap-4 p-4 sm:p-5">
+    <div className="relative flex h-full min-h-0 flex-col p-4 sm:p-5">
       <audio ref={audioRef} preload="auto" />
 
       {!current ? (
@@ -190,14 +190,14 @@ export function ListenView({
           )}
         </div>
       ) : (
-        <>
-          {/* NetEase-style player card: one seamless surface for vinyl + lyrics */}
-          <div className="relative overflow-hidden rounded-2xl border border-white/8 bg-gradient-to-br from-white/[0.07] to-white/[0.02] p-4 shadow-card sm:p-6">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/8 bg-gradient-to-br from-white/[0.07] to-white/[0.02] shadow-card">
+          {/* Integrated NetEase-style player + playlist surface */}
+          <div className="relative flex min-h-0 flex-1 flex-col">
             <div
               aria-hidden
               className="pointer-events-none absolute -left-16 top-1/2 h-64 w-64 -translate-y-1/2 rounded-full bg-primary/10 blur-3xl"
             />
-            <div className="relative flex flex-wrap items-center justify-between gap-2">
+            <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-6 sm:pt-5">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary">
                 <span
                   className={cn(
@@ -221,7 +221,8 @@ export function ListenView({
               )}
             </div>
 
-            <div className="relative mt-4 grid items-center gap-5 sm:gap-7 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-4 py-4 sm:px-6">
+              <div className="grid w-full max-w-4xl items-center justify-center gap-5 sm:gap-7 lg:grid-cols-[minmax(0,280px)_minmax(0,440px)]">
               {/* Left: rotating vinyl disc, track info, timeline and controls */}
               <div className="flex flex-col items-center gap-3.5">
                 <div className="relative flex h-44 w-44 items-center justify-center sm:h-52 sm:w-52">
@@ -380,7 +381,7 @@ export function ListenView({
                           data-stf-lyric-line={idx}
                           data-active={active ? "true" : undefined}
                           className={cn(
-                            "origin-left text-center text-sm leading-relaxed transition-all duration-300 sm:text-left",
+                            "origin-center text-center text-sm leading-relaxed transition-all duration-300",
                             active
                               ? "scale-[1.04] font-bold text-primary drop-shadow-[0_0_12px_rgba(110,168,255,0.35)]"
                               : "text-muted-foreground/55",
@@ -396,90 +397,101 @@ export function ListenView({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <Clock className="h-3 w-3" />
-              {clockSynced
-                ? t("activity.clock", { offset: Math.round(clockOffset) })
-                : t("activity.clock.unsynced")}
-            </span>
-            <span>· {t("activity.listen.hint")}</span>
-            <span className="lg:hidden">· {t("common.desktopRecommended")}</span>
-          </div>
-        </>
-      )}
-
-      {queue.length > 0 && (
-        <section className="rounded-2xl border border-white/8 bg-white/[0.02]">
-          <div className="flex items-center justify-between border-b border-white/8 px-4 py-2.5">
-            <h4 className="flex items-center gap-2 text-xs font-semibold text-foreground">
-              <ListMusic className="h-3.5 w-3.5 text-primary" />
-              {t("activity.listen.queueTitle")}
-              <span className="tabular rounded-md bg-white/[0.06] px-1.5 text-[10px] text-muted-foreground">
-                {queue.length}
-              </span>
-            </h4>
-          </div>
-          <ul className="max-h-64 space-y-0.5 overflow-y-auto p-2">
-            {queue.map((track, idx) => (
-              <li
-                key={track.id}
-                className={cn(
-                  "flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors",
-                  idx === currentIndex ? "bg-primary/10 text-foreground" : "hover:bg-white/[0.04]",
-                )}
+            {queue.length > 0 && (
+              <section
+                data-stf-playlist
+                className="relative flex max-h-[38%] shrink-0 flex-col border-t border-white/8 bg-night/25 px-4 py-3 sm:px-6"
               >
-                <button
-                  type="button"
-                  disabled={!canControl || pending}
-                  onClick={() => void send("play", { index: idx })}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left disabled:cursor-default"
-                >
-                  <span
-                    className={cn(
-                      "tabular w-5 shrink-0 text-center font-mono text-[10px]",
-                      idx === currentIndex ? "text-primary" : "text-muted-foreground",
-                    )}
-                  >
-                    {idx === currentIndex && isPlaying ? "♪" : idx + 1}
-                  </span>
-                  <span className="truncate font-medium">
-                    {track.title}
-                    {track.artist && (
-                      <span className="ml-1.5 text-[11px] text-muted-foreground">
-                        {track.artist}
+                <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col">
+                  <div className="flex shrink-0 items-center justify-between gap-2">
+                    <h4 className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                      <ListMusic className="h-3.5 w-3.5 text-primary" />
+                      {t("activity.listen.queueTitle")}
+                      <span className="tabular rounded-md bg-white/[0.06] px-1.5 text-[10px] text-muted-foreground">
+                        {queue.length}
                       </span>
-                    )}
-                  </span>
-                </button>
-                {track.duration ? (
-                  <span className="tabular font-mono text-[10px] text-muted-foreground">
-                    {formatClock(track.duration)}
-                  </span>
-                ) : null}
-                {canControl && (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => void send("queue.remove", { trackId: track.id })}
-                    aria-label={t("activity.audio.remove")}
-                    title={t("activity.audio.remove")}
-                    className="cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-destructive disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+                    </h4>
+                  </div>
+                  <ul className="mt-2 min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1">
+                    {queue.map((track, idx) => (
+                      <li
+                        key={track.id}
+                        className={cn(
+                          "flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors",
+                          idx === currentIndex
+                            ? "bg-primary/10 text-foreground"
+                            : "hover:bg-white/[0.04]",
+                        )}
+                      >
+                        <button
+                          type="button"
+                          disabled={!canControl || pending}
+                          onClick={() => void send("play", { index: idx })}
+                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left disabled:cursor-default"
+                        >
+                          <span
+                            className={cn(
+                              "tabular w-5 shrink-0 text-center font-mono text-[10px]",
+                              idx === currentIndex ? "text-primary" : "text-muted-foreground",
+                            )}
+                          >
+                            {idx === currentIndex && isPlaying ? "♪" : idx + 1}
+                          </span>
+                          <span className="truncate font-medium">
+                            {track.title}
+                            {track.artist && (
+                              <span className="ml-1.5 text-[11px] text-muted-foreground">
+                                {track.artist}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                        {track.duration ? (
+                          <span className="tabular font-mono text-[10px] text-muted-foreground">
+                            {formatClock(track.duration)}
+                          </span>
+                        ) : null}
+                        {canControl && (
+                          <button
+                            type="button"
+                            disabled={pending}
+                            onClick={() => void send("queue.remove", { trackId: track.id })}
+                            aria-label={t("activity.audio.remove")}
+                            title={t("activity.audio.remove")}
+                            className="cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-destructive disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            )}
 
-      {shownError && current && (
-        <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-[#ffc3d2]">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-          {shownError}
-        </p>
+            {shownError && (
+              <p
+                role="alert"
+                className="relative flex shrink-0 items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-[#ffc3d2]"
+              >
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                {shownError}
+              </p>
+            )}
+
+            <div className="relative flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-white/8 px-4 py-2.5 text-center text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="h-3 w-3" />
+                {clockSynced
+                  ? t("activity.clock", { offset: Math.round(clockOffset) })
+                  : t("activity.clock.unsynced")}
+              </span>
+              <span>· {t("activity.listen.hint")}</span>
+              <span className="lg:hidden">· {t("common.desktopRecommended")}</span>
+            </div>
+          </div>
+        </div>
       )}
 
       <FilePickerDialog
