@@ -24,6 +24,7 @@ const (
 	libraryMediaVOD       = "vod"
 	libraryMediaLive      = "live"
 	libraryMediaAudio     = "audio"
+	libraryMediaLyric     = "lyric"
 	libraryCategoryWatch  = "watch"
 	libraryCategoryListen = "listen"
 	relayURLPrefix        = "/api/v1/relay/"
@@ -216,8 +217,8 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		return
 	}
 	mediaType := strings.TrimSpace(req.MediaType)
-	if mediaType != libraryMediaVOD && mediaType != libraryMediaLive && mediaType != libraryMediaAudio {
-		abortError(c, http.StatusBadRequest, "invalid_media_type", "媒体类型只能是 vod、live 或 audio")
+	if mediaType != libraryMediaVOD && mediaType != libraryMediaLive && mediaType != libraryMediaAudio && mediaType != libraryMediaLyric {
+		abortError(c, http.StatusBadRequest, "invalid_media_type", "媒体类型只能是 vod、live、audio 或 lyric")
 		return
 	}
 	mediaURL, err := validateLibraryURL(req.Url)
@@ -226,14 +227,14 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		return
 	}
 	duration := req.Duration
-	if mediaType == libraryMediaLive {
+	if mediaType == libraryMediaLive || mediaType == libraryMediaLyric {
 		duration = 0
 	} else if duration < 0 || duration > maxLibraryDuration {
 		abortError(c, http.StatusBadRequest, "invalid_duration", "时长参数不正确")
 		return
 	}
 	category := libraryCategoryWatch
-	if mediaType == libraryMediaAudio {
+	if mediaType == libraryMediaAudio || mediaType == libraryMediaLyric {
 		category = libraryCategoryListen
 	}
 	parentID, ok := s.resolveLibraryParent(c, r.ID, req.ParentId, category)

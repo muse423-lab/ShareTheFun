@@ -151,7 +151,7 @@ func (s *Server) handleRelayUpload(c *gin.Context) {
 		case errors.Is(err, relay.ErrTooLarge):
 			abortError(c, http.StatusRequestEntityTooLarge, "file_too_large", "文件超过大小上限")
 		case errors.Is(err, relay.ErrUnsupportedType):
-			abortError(c, http.StatusBadRequest, "unsupported_type", "只支持上传音频或视频文件")
+			abortError(c, http.StatusBadRequest, "unsupported_type", "只支持上传音频、视频或 .lrc 歌词文件")
 		case errors.Is(err, relay.ErrEmpty):
 			abortError(c, http.StatusBadRequest, "empty_file", "文件内容为空")
 		default:

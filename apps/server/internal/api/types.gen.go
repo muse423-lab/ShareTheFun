@@ -228,7 +228,7 @@ type RoomFile struct {
 	// Example: item
 	Kind string `json:"kind"`
 
-	// MediaType vod, live or audio (empty string for folders)
+	// MediaType vod, live, audio or lyric (empty string for folders)
 	//
 	// Example: vod
 	MediaType string `json:"mediaType"`
@@ -266,7 +266,7 @@ type RoomFolderCreateRequest struct {
 type RoomItemCreateRequest struct {
 	Duration float64 `json:"duration"`
 
-	// MediaType vod, live or audio
+	// MediaType vod, live, audio or lyric
 	//
 	// Example: vod
 	MediaType string  `json:"mediaType"`

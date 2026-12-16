@@ -34,13 +34,9 @@ test("account, room, chat, reactions, recall, P2P file and plaza search", async 
   await expect(bob.page.getByText("仅控制者可管理活动")).toBeVisible();
 
   await alice.page.locator("[data-stf-activity-section]").getByRole("button", { name: "一起听", exact: true }).click();
-  await expect(alice.page.getByRole("button", { name: "添加歌曲" })).toBeVisible();
-  await expect(alice.page.locator('input[placeholder="歌曲名称"]')).toHaveCount(0);
-  await alice.page.getByRole("button", { name: "添加歌曲" }).click();
-  const trackDialog = alice.page.getByRole("dialog");
-  await expect(trackDialog.locator('input[placeholder="歌曲名称"]')).toBeVisible();
-  await trackDialog.getByRole("button", { name: "取消" }).click();
-  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  // The stage no longer hosts add dialogs; adding is unified in the right-side file panel.
+  await expect(alice.page.getByRole("button", { name: "从文件管理选择" })).toBeVisible();
+  await expect(alice.page.getByRole("button", { name: "添加歌曲" })).toHaveCount(0);
   await expect(alice.page.locator('input[placeholder="歌曲名称"]')).toHaveCount(0);
   await alice.page.getByRole("button", { name: "结束活动" }).click();
   await expect(alice.page.getByText("主舞台空闲中").first()).toBeVisible();
@@ -179,19 +175,22 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
   const code = await createPublicRoom(alice.page, uniqueName("Watch"));
   await joinRoom(bob.page, code);
 
-  // ---- Watch: shared timeline driven by the sync engine ----
+  // ---- Watch: media is added in the right file panel; the stage plays only ----
   await alice.page.getByRole("tab", { name: "管理" }).click();
-  await alice.page.locator("[data-stf-activity-section]").getByRole("button", { name: "一起看", exact: true }).click();
-  await alice.page.getByRole("button", { name: "添加视频" }).click();
-  await alice.page.fill("#watch-url", "https://example.com/smoke.mp4");
-  await alice.page.fill("#watch-title", "Smoke Movie");
-  await alice.page.fill("#watch-duration", "120");
-  await alice.page.getByRole("button", { name: "开始播放" }).click();
-
-  // A source added from the stage dialog also appears in the 一起看 file library.
-  await expect(
-    alice.page.locator("[data-stf-files-section] li", { hasText: "Smoke Movie" }),
-  ).toBeVisible();
+  const watchFiles = alice.page.locator("[data-stf-files-section]");
+  await watchFiles.getByRole("button", { name: "添加", exact: true }).click();
+  const addVideoDialog = alice.page.getByRole("dialog");
+  await addVideoDialog.locator("#file-add-name").fill("Smoke Movie");
+  await addVideoDialog.locator("#file-add-url").fill("https://example.com/smoke.mp4");
+  await addVideoDialog.locator("#file-add-duration").fill("120");
+  await addVideoDialog.getByRole("button", { name: "添加媒体" }).click();
+  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  await expect(watchFiles.locator("li", { hasText: "Smoke Movie" })).toBeVisible();
+  // Play the library item in 一起看 (starts the watch activity with that source).
+  await watchFiles
+    .locator("li", { hasText: "Smoke Movie" })
+    .getByRole("button", { name: "一起看", exact: true })
+    .click();
   await expect(bob.page.getByText("Smoke Movie").first()).toBeVisible();
   await expect(alice.page.getByText("播放中").first()).toBeVisible();
   await expect(bob.page.getByText("播放中").first()).toBeVisible();
@@ -474,20 +473,45 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(aliceStage).toContainText("Song B");
   await expect(bobStage).toContainText("Song B");
 
-  // Adding via the stage "添加歌曲" dialog also registers in the 一起听 library.
-  await aliceStage.getByRole("button", { name: "添加歌曲" }).click();
-  const addTrackDialog = alice.page.getByRole("dialog");
-  await addTrackDialog.locator("#listen-title").fill("Song C");
-  await addTrackDialog.locator("#listen-url").fill("https://example.com/song-c.mp3");
-  await addTrackDialog.locator("#listen-duration").fill("20");
-  await addTrackDialog.getByRole("button", { name: "加入队列" }).click();
-  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
-  // Stage-added files are registered at the category root.
+  // Adding a song in the right-side 一起听 file panel can upload audio and its
+  // .lrc lyric file together in one dialog.
   await filesSection
     .locator("[data-stf-files-path]")
     .getByRole("button", { name: "全部文件" })
     .click();
-  await expect(filesSection.locator("li", { hasText: "Song C" })).toBeVisible();
+  await filesSection.getByRole("button", { name: "添加", exact: true }).click();
+  const addSongDialog = alice.page.getByRole("dialog");
+  await addSongDialog.getByRole("button", { name: "上传文件", exact: true }).click();
+  await addSongDialog.locator("#file-add-name").fill("Song C");
+  await addSongDialog
+    .locator("[data-stf-file-audio-input]")
+    .setInputFiles(resolve(FIXTURES, "tone.wav"));
+  await addSongDialog
+    .locator("[data-stf-file-lyric-input]")
+    .setInputFiles(resolve(FIXTURES, "sample.lrc"));
+  await addSongDialog.getByRole("button", { name: "上传并添加" }).click();
+  await expect(alice.page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
+  await expect(filesSection.locator("li", { hasText: "Song C" })).toHaveCount(2);
+  await expect(
+    filesSection.locator("li", { hasText: "Song C" }).filter({ hasText: "歌词" }),
+  ).toBeVisible();
+
+  // Play Song C from the file manager: the uploaded .lrc is matched and shown
+  // as synced lyrics inside the unified vinyl + lyric player card.
+  await filesSection
+    .locator("li", { hasText: "Song C" })
+    .filter({ hasText: "音频" })
+    .getByRole("button", { name: "一起听", exact: true })
+    .click();
+  await expect(aliceStage.locator("[data-stf-listen-title]")).toHaveText("Song C");
+  await expect(aliceStage.locator("[data-stf-lyrics]")).toContainText("Hello lyric line");
+  await expect(aliceStage.locator("[data-stf-lyrics]")).toContainText("Second lyric line");
+  await expect(aliceStage.locator("[data-stf-lyric-line][data-active='true']")).toHaveCount(1);
+  const vinyl = aliceStage.locator("[data-stf-vinyl]");
+  await expect(vinyl).toHaveAttribute("data-playing", "true");
+  await expect(vinyl).toHaveClass(/animate-vinyl-spin/);
+  // Stage also no longer offers any add-song dialog button.
+  await expect(aliceStage.getByRole("button", { name: "添加歌曲" })).toHaveCount(0);
 
   await alice.context.close();
   await bob.context.close();

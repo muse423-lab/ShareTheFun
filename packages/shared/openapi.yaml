@@ -935,7 +935,7 @@ components:
           example: watch
         mediaType:
           type: string
-          description: vod, live or audio (empty string for folders)
+          description: "vod, live, audio or lyric (empty string for folders)"
           example: vod
         url:
           type: string
@@ -982,7 +982,7 @@ components:
           nullable: true
         mediaType:
           type: string
-          description: vod, live or audio
+          description: "vod, live, audio or lyric"
           example: vod
         url:
           type: string

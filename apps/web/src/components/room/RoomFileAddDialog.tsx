@@ -20,7 +20,15 @@ import { categoryLabelKey, type FileCategory } from "@/lib/room-file-play";
 import { cn } from "@/lib/utils";
 
 type AddMode = "link" | "upload" | "folder";
-type LinkMediaType = "vod" | "live" | "audio";
+type LinkMediaType = "vod" | "live" | "audio" | "lyric";
+
+function stripExt(fileName: string): string {
+  return fileName.replace(/\.[a-z0-9]{1,8}$/i, "") || fileName;
+}
+
+function looksLikeLink(raw: string): boolean {
+  return /^(https?:\/\/|\/api\/v1\/relay\/)/i.test(raw.trim());
+}
 
 interface RoomFileAddDialogProps {
   open: boolean;
@@ -35,10 +43,10 @@ interface RoomFileAddDialogProps {
 }
 
 /**
- * "添加" dialog of the room media library: create a folder, add a media link
- * (video / live in the 一起看 tree, audio in the 一起听 tree) or upload a local
- * media file (ephemeral relay). Adding never touches the running stage
- * activity, so content can be added while something is playing.
+ * "添加" dialog of the room media library. In the 一起看 tree it adds video /
+ * live links, local video uploads or folders. In the 一起听 tree it adds a song
+ * (audio link/upload) and optionally its .lrc lyric (link/upload) together, a
+ * standalone lyric, or a folder. Adding never interrupts a running activity.
  */
 export function RoomFileAddDialog({
   open,
@@ -52,9 +60,14 @@ export function RoomFileAddDialog({
   const [mode, setMode] = useState<AddMode>("link");
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [linkType, setLinkType] = useState<LinkMediaType>("vod");
+  const [linkType, setLinkType] = useState<LinkMediaType>(
+    category === "listen" ? "audio" : "vod",
+  );
+  const [lyricUrl, setLyricUrl] = useState("");
   const [duration, setDuration] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [watchFile, setWatchFile] = useState<File | null>(null);
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [lyricFile, setLyricFile] = useState<File | null>(null);
   const [pending, setPending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -66,8 +79,11 @@ export function RoomFileAddDialog({
       setName("");
       setUrl("");
       setLinkType(category === "listen" ? "audio" : "vod");
+      setLyricUrl("");
       setDuration("");
-      setFile(null);
+      setWatchFile(null);
+      setAudioFile(null);
+      setLyricFile(null);
       setPending(false);
       setUploading(false);
       setProgress(0);
@@ -75,10 +91,24 @@ export function RoomFileAddDialog({
     }
   }, [open, category]);
 
-  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+  function handleWatchFile(e: ChangeEvent<HTMLInputElement>) {
     const next = e.target.files?.[0] ?? null;
-    setFile(next);
-    if (next && !name.trim()) setName(next.name.slice(0, 80));
+    setWatchFile(next);
+    if (next && !name.trim()) setName(stripExt(next.name).slice(0, 80));
+    e.target.value = "";
+  }
+
+  function handleAudioFile(e: ChangeEvent<HTMLInputElement>) {
+    const next = e.target.files?.[0] ?? null;
+    setAudioFile(next);
+    if (next && !name.trim()) setName(stripExt(next.name).slice(0, 80));
+    e.target.value = "";
+  }
+
+  function handleLyricFile(e: ChangeEvent<HTMLInputElement>) {
+    const next = e.target.files?.[0] ?? null;
+    setLyricFile(next);
+    if (next && !name.trim()) setName(stripExt(next.name).slice(0, 80));
     e.target.value = "";
   }
 
@@ -110,26 +140,60 @@ export function RoomFileAddDialog({
     }
 
     if (mode === "link") {
-      if (!name.trim()) {
+      const displayName = name.trim();
+      const mediaUrl = url.trim();
+      if (!displayName) {
         setError(t("room.files.error.nameRequired"));
         return;
       }
-      if (!url.trim()) {
+      if (!mediaUrl) {
         setError(t("room.files.error.urlRequired"));
         return;
       }
-      const mediaType: LinkMediaType = category === "listen" ? "audio" : linkType;
-      const dur = Number(duration);
+      const extraLyric = category === "listen" && linkType === "audio" ? lyricUrl.trim() : "";
+      if (extraLyric && !looksLikeLink(extraLyric)) {
+        setError(t("room.files.error.lyricUrlInvalid"));
+        return;
+      }
       setPending(true);
       try {
-        await api.rooms.createItem(code, {
-          name: name.trim(),
-          url: url.trim(),
-          mediaType,
-          duration:
-            mediaType === "live" || !Number.isFinite(dur) || dur <= 0 ? 0 : dur,
-          parentId,
-        });
+        if (category === "watch") {
+          const dur = Number(duration);
+          await api.rooms.createItem(code, {
+            name: displayName,
+            url: mediaUrl,
+            mediaType: linkType === "live" ? "live" : "vod",
+            duration:
+              linkType === "live" || !Number.isFinite(dur) || dur <= 0 ? 0 : dur,
+            parentId,
+          });
+        } else if (linkType === "lyric") {
+          await api.rooms.createItem(code, {
+            name: displayName,
+            url: mediaUrl,
+            mediaType: "lyric",
+            duration: 0,
+            parentId,
+          });
+        } else {
+          const dur = Number(duration);
+          await api.rooms.createItem(code, {
+            name: displayName,
+            url: mediaUrl,
+            mediaType: "audio",
+            duration: !Number.isFinite(dur) || dur <= 0 ? 0 : dur,
+            parentId,
+          });
+          if (extraLyric) {
+            await api.rooms.createItem(code, {
+              name: displayName,
+              url: extraLyric,
+              mediaType: "lyric",
+              duration: 0,
+              parentId,
+            });
+          }
+        }
         onCreated();
         onOpenChange(false);
       } catch (err) {
@@ -140,28 +204,70 @@ export function RoomFileAddDialog({
       return;
     }
 
-    // Upload mode: relay the local file first, then register it in the library.
-    if (!file) {
-      setError(t("room.files.error.fileRequired"));
+    // Upload mode: relay local file(s) first, then register them in the library.
+    if (category === "watch") {
+      if (!watchFile) {
+        setError(t("room.files.error.fileRequired"));
+        return;
+      }
+      setPending(true);
+      setUploading(true);
+      setProgress(0);
+      try {
+        const relay = await api.rooms.uploadRelay(code, watchFile, setProgress);
+        const durationSec = await readMediaDuration(relay.url, "video");
+        await api.rooms.createItem(code, {
+          name: (name.trim() || stripExt(watchFile.name)).slice(0, 80),
+          url: relay.url,
+          mediaType: "vod",
+          duration: durationSec > 0 ? durationSec : 0,
+          parentId,
+        });
+        onCreated();
+        onOpenChange(false);
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : t("common.error"));
+      } finally {
+        setUploading(false);
+        setPending(false);
+      }
       return;
     }
+
+    if (!audioFile && !lyricFile) {
+      setError(t("room.files.add.noUpload"));
+      return;
+    }
+    const displayName = (
+      name.trim() ||
+      (audioFile ? stripExt(audioFile.name) : stripExt(lyricFile?.name ?? ""))
+    ).slice(0, 80);
     setPending(true);
     setUploading(true);
     setProgress(0);
     try {
-      const relay = await api.rooms.uploadRelay(code, file, setProgress);
-      const mediaType = category === "listen" ? "audio" : "vod";
-      const durationSec = await readMediaDuration(
-        relay.url,
-        mediaType === "audio" ? "audio" : "video",
-      );
-      await api.rooms.createItem(code, {
-        name: (name.trim() || relay.name).slice(0, 80),
-        url: relay.url,
-        mediaType,
-        duration: durationSec,
-        parentId,
-      });
+      if (audioFile) {
+        const audioRelay = await api.rooms.uploadRelay(code, audioFile, setProgress);
+        const durationSec = await readMediaDuration(audioRelay.url, "audio");
+        await api.rooms.createItem(code, {
+          name: displayName || "未命名",
+          url: audioRelay.url,
+          mediaType: "audio",
+          duration: durationSec > 0 ? durationSec : 0,
+          parentId,
+        });
+      }
+      if (lyricFile) {
+        setProgress(0);
+        const lyricRelay = await api.rooms.uploadRelay(code, lyricFile, setProgress);
+        await api.rooms.createItem(code, {
+          name: displayName || "未命名",
+          url: lyricRelay.url,
+          mediaType: "lyric",
+          duration: 0,
+          parentId,
+        });
+      }
       onCreated();
       onOpenChange(false);
     } catch (err) {
@@ -179,10 +285,6 @@ export function RoomFileAddDialog({
       : mode === "upload"
         ? t("room.files.add.submit.upload")
         : t("room.files.add.submit.link");
-  const uploadAccept =
-    category === "listen"
-      ? "audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac"
-      : "video/*,.mp4,.webm,.mkv,.mov,.m4v";
 
   return (
     <Dialog.Root
@@ -252,24 +354,22 @@ export function RoomFileAddDialog({
           </div>
 
           <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4" noValidate>
-            {(mode === "folder" || mode === "link" || mode === "upload") && (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="file-add-name">
-                  {mode === "folder" ? t("room.files.field.folderName") : t("room.files.field.name")}
-                </Label>
-                <Input
-                  id="file-add-name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={
-                    mode === "folder"
-                      ? t("room.files.field.folderName.placeholder")
-                      : t("room.files.field.name.placeholder")
-                  }
-                  maxLength={80}
-                />
-              </div>
-            )}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="file-add-name">
+                {mode === "folder" ? t("room.files.field.folderName") : t("room.files.field.name")}
+              </Label>
+              <Input
+                id="file-add-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={
+                  mode === "folder"
+                    ? t("room.files.field.folderName.placeholder")
+                    : t("room.files.field.name.placeholder")
+                }
+                maxLength={80}
+              />
+            </div>
 
             {mode === "link" && (
               <>
@@ -279,62 +379,84 @@ export function RoomFileAddDialog({
                     id="file-add-url"
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
-                    placeholder="https://example.com/video.mp4"
+                    placeholder={
+                      category === "listen"
+                        ? linkType === "lyric"
+                          ? "https://example.com/song.lrc"
+                          : "https://example.com/song.mp3"
+                        : "https://example.com/video.mp4"
+                    }
                     inputMode="url"
                     maxLength={2048}
                   />
                 </div>
-                {category === "watch" ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      {t("room.files.field.type")}
-                    </span>
-                    {(
-                      [
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {t("room.files.field.type")}
+                  </span>
+                  {(category === "watch"
+                    ? ([
                         ["vod", "room.files.add.type.vod"],
                         ["live", "room.files.add.type.live"],
-                      ] as const
-                    ).map(([value, key]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={linkType === value}
-                        disabled={busy}
-                        onClick={() => setLinkType(value)}
-                        className={cn(
-                          "h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-default",
-                          linkType === value
-                            ? "border-primary/60 bg-primary/20 text-primary"
-                            : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
-                        )}
-                      >
-                        {t(key)}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-mint/25 bg-mint/10 px-2.5 py-1 text-[11px] font-semibold text-mint">
-                    {t("room.files.add.type.audio")}
-                  </p>
-                )}
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="file-add-duration">{t("room.files.field.duration")}</Label>
-                  <Input
-                    id="file-add-duration"
-                    type="number"
-                    min={0}
-                    step={1}
-                    value={duration}
-                    onChange={(e) => setDuration(e.target.value)}
-                    disabled={category === "watch" && linkType === "live"}
-                    placeholder="0"
-                    className="max-w-[180px]"
-                  />
+                      ] as const)
+                    : ([
+                        ["audio", "room.files.add.type.audio"],
+                        ["lyric", "room.files.add.type.lyric"],
+                      ] as const)
+                  ).map(([value, key]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={linkType === value}
+                      disabled={busy}
+                      onClick={() => setLinkType(value)}
+                      className={cn(
+                        "h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-default",
+                        linkType === value
+                          ? "border-primary/60 bg-primary/20 text-primary"
+                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
+                      )}
+                    >
+                      {t(key)}
+                    </button>
+                  ))}
                 </div>
+
+                {category === "listen" && linkType === "audio" && (
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="file-add-lyric-url">{t("room.files.add.lyricLinkLabel")}</Label>
+                    <Input
+                      id="file-add-lyric-url"
+                      value={lyricUrl}
+                      onChange={(e) => setLyricUrl(e.target.value)}
+                      placeholder={t("room.files.add.lyricLinkPlaceholder")}
+                      inputMode="url"
+                      maxLength={2048}
+                    />
+                  </div>
+                )}
+
+                {linkType !== "lyric" && (
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="file-add-duration">{t("room.files.field.duration")}</Label>
+                    <Input
+                      id="file-add-duration"
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={duration}
+                      onChange={(e) => setDuration(e.target.value)}
+                      disabled={linkType === "live"}
+                      placeholder="0"
+                      className="max-w-[180px]"
+                    />
+                  </div>
+                )}
               </>
             )}
 
-            {mode === "upload" && (
+            {mode === "upload" && category === "watch" && (
               <div className="flex flex-col gap-2 rounded-xl border border-dashed border-white/15 bg-white/[0.02] px-3 py-3">
                 <label
                   className={cn(
@@ -349,28 +471,76 @@ export function RoomFileAddDialog({
                   )}
                   {uploading
                     ? t("media.upload.uploading", { percent: progress })
-                    : category === "listen"
-                      ? t("media.upload.audio")
-                      : t("media.upload.video")}
+                    : t("media.upload.video")}
                   <input
                     type="file"
-                    accept={uploadAccept}
+                    accept="video/*,.mp4,.webm,.mkv,.mov,.m4v"
                     className="sr-only"
-                    onChange={handleFileChange}
+                    onChange={handleWatchFile}
                     disabled={busy}
                   />
                 </label>
                 <span className="break-all text-[11px] text-muted-foreground">
-                  {file
-                    ? t("room.files.add.uploadSelected", {
-                        name: file.name,
-                        kind:
-                          category === "listen"
-                            ? t("room.files.add.type.audio")
-                            : t("room.files.add.type.vod"),
-                      })
-                    : t("media.upload.hint")}
+                  {watchFile ? watchFile.name : t("media.upload.hint")}
                 </span>
+              </div>
+            )}
+
+            {mode === "upload" && category === "listen" && (
+              <div className="flex flex-col gap-3 rounded-xl border border-dashed border-white/15 bg-white/[0.02] px-3 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    className={cn(
+                      "inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-white/[0.06]",
+                      busy && "pointer-events-none opacity-60",
+                    )}
+                  >
+                    {uploading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    {uploading
+                      ? t("media.upload.uploading", { percent: progress })
+                      : t("room.files.add.uploadAudio")}
+                    <input
+                      data-stf-file-audio-input
+                      type="file"
+                      accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac"
+                      className="sr-only"
+                      onChange={handleAudioFile}
+                      disabled={busy}
+                    />
+                  </label>
+                  <span className="break-all text-[11px] text-muted-foreground">
+                    {audioFile ? audioFile.name : t("room.files.add.uploadAudioHint")}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    className={cn(
+                      "inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-white/[0.06]",
+                      busy && "pointer-events-none opacity-60",
+                    )}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {t("room.files.add.uploadLyric")}
+                    <input
+                      data-stf-file-lyric-input
+                      type="file"
+                      accept=".lrc,text/plain"
+                      className="sr-only"
+                      onChange={handleLyricFile}
+                      disabled={busy}
+                    />
+                  </label>
+                  <span className="break-all text-[11px] text-muted-foreground">
+                    {lyricFile ? lyricFile.name : t("room.files.add.uploadLyricHint")}
+                  </span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-muted-foreground/75">
+                  {t("room.files.add.uploadBothHint")}
+                </p>
               </div>
             )}
 

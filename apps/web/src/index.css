@@ -157,6 +157,28 @@
   animation: soft-pulse 1.8s ease-in-out infinite;
 }
 
+
+/* Rotating vinyl record used by the music (一起听) player. */
+@keyframes vinyl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-vinyl-spin {
+  animation: vinyl-spin 16s linear infinite;
+}
+
+.vinyl-paused {
+  animation-play-state: paused;
+}
+
+/* Soft top/bottom fade so lyric lines blend into the player card. */
+.lyrics-fade {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+}
+
 /* Cool anime night ambient background for the auth brand panel. */
 .cinema-aurora {
   background:
@@ -175,7 +197,8 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
   .toast-in,
-  .animate-soft-pulse {
+  .animate-soft-pulse,
+  .animate-vinyl-spin {
     animation: none;
   }
 }

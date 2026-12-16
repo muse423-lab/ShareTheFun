@@ -520,7 +520,7 @@ export interface components {
              */
             category: string;
             /**
-             * @description vod, live or audio (empty string for folders)
+             * @description vod, live, audio or lyric (empty string for folders)
              * @example vod
              */
             mediaType: string;
@@ -547,7 +547,7 @@ export interface components {
             name: string;
             parentId?: string | null;
             /**
-             * @description vod, live or audio
+             * @description vod, live, audio or lyric
              * @example vod
              */
             mediaType: string;

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
+  FileText,
   Folder,
   FolderOpen,
   Headphones,
@@ -47,6 +48,7 @@ interface RoomFilesPanelProps {
 }
 
 function FileIcon({ file }: { file: RoomFile }) {
+  if (file.mediaType === "lyric") return <FileText className="h-4 w-4 shrink-0 text-honey" />;
   if (file.mediaType === "live") return <Radio className="h-4 w-4 shrink-0 text-sakura" />;
   if (file.mediaType === "audio") return <Music2 className="h-4 w-4 shrink-0 text-mint" />;
   return <Tv className="h-4 w-4 shrink-0 text-primary" />;
@@ -397,11 +399,13 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                         </p>
                         <p className="truncate text-[10px] text-muted-foreground">
                           {t(
-                            entry.mediaType === "live"
-                              ? "room.files.type.live"
-                              : entry.mediaType === "audio"
-                                ? "room.files.type.audio"
-                                : "room.files.type.vod",
+                            entry.mediaType === "lyric"
+                              ? "room.files.type.lyric"
+                              : entry.mediaType === "live"
+                                ? "room.files.type.live"
+                                : entry.mediaType === "audio"
+                                  ? "room.files.type.audio"
+                                  : "room.files.type.vod",
                           )}
                           {entry.duration > 0 ? ` · ${formatClock(entry.duration)}` : ""}
                         </p>

@@ -71,6 +71,10 @@ func allowedMime(m string) bool {
 }
 
 func resolveMime(headerMime, name string) (string, bool) {
+	// .lrc lyric files are small UTF-8 text attachments used by the music player.
+	if strings.EqualFold(filepath.Ext(name), ".lrc") {
+		return "text/plain; charset=utf-8", true
+	}
 	candidates := []string{headerMime}
 	if ext := strings.ToLower(filepath.Ext(name)); ext != "" {
 		if m := mime.TypeByExtension(ext); m != "" {

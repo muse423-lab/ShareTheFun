@@ -63,6 +63,14 @@ func TestSaveRejectsInvalid(t *testing.T) {
 	if _, err := s.Save(context.Background(), room, owner, "notes.txt", "text/plain", strings.NewReader("hi")); !errors.Is(err, ErrUnsupportedType) {
 		t.Errorf("text upload error = %v, want ErrUnsupportedType", err)
 	}
+	// .lrc lyric attachments are accepted as plain text.
+	lrc, err := s.Save(context.Background(), room, owner, "Song A.lrc", "application/octet-stream", strings.NewReader("[00:01.00]Hi"))
+	if err != nil {
+		t.Fatalf("lrc upload rejected: %v", err)
+	}
+	if !strings.HasPrefix(lrc.Mime, "text/plain") || !strings.HasSuffix(lrc.URL, ".lrc") {
+		t.Fatalf("unexpected lrc info: %+v", lrc)
+	}
 	if _, err := s.Save(context.Background(), room, owner, "empty.mp4", "video/mp4", bytes.NewReader(nil)); !errors.Is(err, ErrEmpty) {
 		t.Errorf("empty upload error = %v, want ErrEmpty", err)
 	}
