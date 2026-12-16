@@ -11,9 +11,9 @@ export function BrandLogo({ className, tone = "dark" }: BrandLogoProps) {
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
       <img
-        src="/favicon.svg"
+        src="/icons/logo-mark.svg"
         alt=""
-        className="h-11 w-11 -rotate-3 rounded-2xl border-2 border-ink shadow-pop-sm"
+        className="h-11 w-11 -rotate-3 rounded-2xl border-2 border-ink bg-white p-1.5 shadow-pop-sm"
       />
       <div className="flex flex-col leading-none">
         <span

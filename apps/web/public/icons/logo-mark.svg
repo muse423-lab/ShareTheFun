@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="48" height="48" role="img" aria-label="木穗动漫">
+  <title>木穗动漫</title>
+  <!-- 三叶草：上、左下、右下，两两相切 -->
+  <g fill="#79c267">
+    <circle cx="12" cy="7.5" r="5"/>
+    <circle cx="7" cy="13.5" r="5"/>
+    <circle cx="17" cy="13.5" r="5"/>
+  </g>
+  <!-- 茎从下方两圆的相切点 (12,15.5) 长出 -->
+  <path d="M12 15.5c0 2.6-1 4.6-2.9 6" fill="none" stroke="#79c267"
+        stroke-width="2.4" stroke-linecap="round"/>
+</svg>
