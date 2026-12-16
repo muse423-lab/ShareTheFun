@@ -10,7 +10,7 @@ export function Label({
   return (
     <LabelPrimitive.Root
       className={cn(
-        "text-xs font-bold tracking-wide text-secondary-foreground/90 select-none",
+        "flex items-center gap-1.5 text-xs font-black tracking-wide text-ink/80 select-none",
         className,
       )}
       {...props}

@@ -1,14 +1,16 @@
 @import "tailwindcss";
 
 /*
- * ShareTheFun design tokens — "二次元暖色调" (warm anime palette).
- * Cream base, coral-orange primary, peach & sakura accents, cocoa text.
+ * ShareTheFun design tokens — 日漫二次元 (Japanese anime) aesthetic.
+ * Warm sunset palette: cream paper, coral-orange, sakura pink, honey yellow,
+ * deep ink outlines, halftone dots and hard comic shadows.
  */
 @theme {
   --color-background: #fff8f0;
-  --color-foreground: #3f2a2e;
+  --color-foreground: #3b2328;
+  --color-ink: #3b2328;
   --color-card: #fffdfa;
-  --color-card-foreground: #3f2a2e;
+  --color-card-foreground: #3b2328;
   --color-primary: #ff7a59;
   --color-primary-foreground: #ffffff;
   --color-primary-deep: #e85d3d;
@@ -16,26 +18,34 @@
   --color-secondary-deep: #ffd9bf;
   --color-secondary-foreground: #6b3f33;
   --color-muted: #fbeedf;
-  --color-muted-foreground: #9a7b72;
+  --color-muted-foreground: #96756c;
   --color-accent: #ffb3c6;
   --color-accent-foreground: #5a2a3a;
   --color-sakura: #ffb3c6;
+  --color-sakura-deep: #ff8fa3;
   --color-honey: #ffc857;
   --color-mint: #7fd1ae;
+  --color-sky: #8fd3f4;
   --color-peach: #ffe3c8;
   --color-destructive: #e5484d;
   --color-destructive-foreground: #ffffff;
   --color-border: #f3d9c4;
-  --color-input: #f3d9c4;
+  --color-input: #3b2328;
   --color-ring: #ff7a59;
 
   --font-sans:
     "Nunito", "Quicksand", ui-rounded, "PingFang SC", "Hiragino Sans GB",
-    "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    "Microsoft YaHei", "Yu Gothic UI", "Hiragino Kaku Gothic ProN", "Meiryo",
+    "Segoe UI", system-ui, sans-serif;
 
-  --shadow-warm: 0 24px 60px -24px rgba(232, 93, 61, 0.35);
+  /* Hard comic-panel shadows (no blur) paired with 2px ink outlines. */
+  --shadow-pop-sm: 2px 2px 0 0 #3b2328;
+  --shadow-pop: 4px 4px 0 0 #3b2328;
+  --shadow-pop-lg: 8px 8px 0 0 #3b2328;
+  --shadow-pop-primary: 4px 4px 0 0 #e85d3d;
   --shadow-soft: 0 10px 30px -12px rgba(232, 93, 61, 0.18);
   --shadow-glow: 0 0 0 6px rgba(255, 122, 89, 0.12);
+  --shadow-warm: 0 24px 60px -24px rgba(232, 93, 61, 0.35);
 
   --radius-4xl: 2rem;
 }
@@ -61,7 +71,7 @@
   }
 
   ::selection {
-    background: rgba(255, 122, 89, 0.25);
+    background: rgba(255, 122, 89, 0.3);
     color: var(--color-foreground);
   }
 
@@ -71,19 +81,96 @@
   }
 }
 
-/* Warm ambient backdrop used on auth / landing screens. */
-.warm-backdrop {
+/* ---------- Anime sky backdrops ---------- */
+
+/* Sunset key-visual sky: warm honey sun glow on the left, sakura glow right. */
+.anime-backdrop {
   background:
-    radial-gradient(1100px 620px at 8% -10%, rgba(255, 200, 87, 0.34), transparent 62%),
-    radial-gradient(900px 600px at 100% 0%, rgba(255, 179, 198, 0.42), transparent 60%),
-    radial-gradient(900px 700px at 50% 115%, rgba(255, 122, 89, 0.24), transparent 62%),
-    linear-gradient(180deg, #fff6ea 0%, #ffeede 52%, #fff8f0 100%);
+    radial-gradient(900px 520px at 12% 0%, rgba(255, 200, 87, 0.6), transparent 60%),
+    radial-gradient(1000px 640px at 96% 4%, rgba(255, 143, 163, 0.55), transparent 62%),
+    linear-gradient(180deg, #ffe7c4 0%, #ffd4c0 36%, #ffe1dc 68%, #fff6ec 100%);
 }
 
-/* Soft paper-dot texture for cards. */
-.dot-grid {
-  background-image: radial-gradient(rgba(232, 93, 61, 0.12) 1px, transparent 1px);
-  background-size: 18px 18px;
+/* Slightly punchier sky used for the auth key visual panel. */
+.anime-sunset {
+  background:
+    radial-gradient(360px 360px at 78% 12%, rgba(255, 245, 214, 0.85), transparent 62%),
+    linear-gradient(165deg, #ffc36b 0%, #ff8b68 42%, #ff7a8f 78%, #ff9fb4 100%);
+}
+
+/* Manga screentone (halftone dots). */
+.halftone {
+  background-image: radial-gradient(rgba(59, 35, 40, 0.2) 1.3px, transparent 1.4px);
+  background-size: 10px 10px;
+}
+
+.halftone-soft {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.34) 1.3px, transparent 1.4px);
+  background-size: 11px 11px;
+}
+
+/* Radial manga speed lines, faded out in the centre. */
+.speed-lines {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0.42) 0deg 2deg,
+    transparent 2deg 9deg
+  );
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0 24%, #000 66%);
+  mask-image: radial-gradient(circle at 50% 50%, transparent 0 24%, #000 66%);
+}
+
+/* Anime title card: white fill, ink stroke, hard drop shadow. */
+.title-pop {
+  color: #fffdf8;
+  -webkit-text-stroke: 2.5px var(--color-ink);
+  paint-order: stroke fill;
+  text-shadow: 4px 4px 0 var(--color-ink);
+  letter-spacing: 0.01em;
+}
+
+.title-pop-soft {
+  color: var(--color-ink);
+  text-shadow: 2.5px 2.5px 0 rgba(255, 122, 89, 0.55);
+}
+
+/* Vertical Japanese caption strip. */
+.writing-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+
+/* Speech bubble with a small tail. */
+.speech-bubble {
+  position: relative;
+  border: 2px solid var(--color-ink);
+  background: #fffdfa;
+  box-shadow: var(--shadow-pop-sm);
+}
+
+.speech-bubble::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: #fffdfa;
+  border-right: 2px solid var(--color-ink);
+  border-bottom: 2px solid var(--color-ink);
+  transform: rotate(45deg);
+  bottom: -9px;
+  left: 30px;
+}
+
+.speech-bubble.tail-right::after {
+  left: auto;
+  right: 30px;
+}
+
+/* Manga panel frame. */
+.manga-panel {
+  border: 3px solid var(--color-ink);
+  background: #fffdfa;
+  box-shadow: var(--shadow-pop-lg);
 }
 
 /* ---------- Sakura petals ---------- */
@@ -94,9 +181,9 @@
   width: var(--petal-size);
   height: calc(var(--petal-size) * 0.82);
   border-radius: 100% 0 100% 0;
-  background: linear-gradient(135deg, #ffd3de 0%, #ff9fb8 100%);
-  opacity: 0.55;
-  filter: blur(0.2px);
+  background: linear-gradient(135deg, #ffd9e3 0%, #ff9fb8 100%);
+  border: 1px solid rgba(59, 35, 40, 0.25);
+  opacity: 0.7;
   animation: petal-fall var(--petal-duration) linear var(--petal-delay) infinite;
   will-change: transform;
 }
@@ -132,11 +219,11 @@
   0%,
   100% {
     opacity: 0.35;
-    transform: scale(0.85);
+    transform: scale(0.85) rotate(-8deg);
   }
   50% {
     opacity: 1;
-    transform: scale(1.1);
+    transform: scale(1.12) rotate(8deg);
   }
 }
 
@@ -144,10 +231,27 @@
   animation: twinkle 2.8s ease-in-out infinite;
 }
 
+@keyframes bubble-pop {
+  0% {
+    transform: scale(0.92) rotate(-2deg);
+  }
+  60% {
+    transform: scale(1.03) rotate(1deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-bubble-pop {
+  animation: bubble-pop 0.35s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .petal,
   .animate-float-soft,
-  .animate-twinkle {
+  .animate-twinkle,
+  .animate-bubble-pop {
     animation: none;
   }
   .petal {

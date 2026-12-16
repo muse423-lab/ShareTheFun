@@ -5,18 +5,19 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-2xl text-sm font-bold transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-55 active:scale-[0.98] [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-2xl border-2 text-sm font-black transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-55 active:translate-x-[3px] active:translate-y-[3px] active:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-soft hover:bg-primary-deep hover:shadow-warm",
+          "border-ink bg-primary text-primary-foreground shadow-pop hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-primary-deep hover:shadow-[6px_6px_0_0_#3b2328]",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary-deep",
+          "border-ink bg-honey text-ink shadow-pop hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#ffd678] hover:shadow-[6px_6px_0_0_#3b2328]",
         outline:
-          "border border-border bg-card/80 text-foreground hover:border-primary/40 hover:bg-secondary",
-        ghost: "text-muted-foreground hover:bg-secondary hover:text-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
+          "border-ink bg-card text-ink shadow-pop-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-secondary hover:shadow-pop",
+        ghost:
+          "border-transparent text-muted-foreground shadow-none hover:border-ink hover:bg-secondary hover:text-ink hover:shadow-pop-sm",
+        link: "border-transparent text-primary shadow-none underline-offset-4 hover:underline active:translate-x-0 active:translate-y-0",
       },
       size: {
         default: "h-11 px-5",
