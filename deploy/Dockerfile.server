@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Build context: repository root.
 FROM golang:1.26-alpine AS build
 WORKDIR /src

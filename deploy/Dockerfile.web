@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Builds the React SPA and serves it through Caddy, which also reverse-proxies
 # /api (including WebSocket upgrades) to the Go server. Context: repo root.
 FROM node:24-alpine AS build
