@@ -182,6 +182,7 @@ export function StagePanel({
           )}
           <StageView
             envelope={stage}
+            roomCode={code}
             canControl={canControl}
             serverNow={serverNow}
             clockOffset={clockOffset}

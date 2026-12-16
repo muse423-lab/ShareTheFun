@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,10 @@ type Config struct {
 	SuperadminEmail    string
 	SuperadminPassword string
 	LogLevel           string
+
+	RelayDir      string
+	RelayTTL      time.Duration
+	RelayMaxBytes int64
 }
 
 // Load reads configuration from the environment, applying development-friendly
@@ -41,6 +46,9 @@ func Load() Config {
 		SuperadminEmail:    getenv("SUPERADMIN_EMAIL", ""),
 		SuperadminPassword: getenv("SUPERADMIN_PASSWORD", ""),
 		LogLevel:           getenv("LOG_LEVEL", "info"),
+		RelayDir:           getenv("RELAY_DIR", filepath.Join(os.TempDir(), "sharethefun-relay")),
+		RelayTTL:           getenvDuration("RELAY_TTL", 6*time.Hour),
+		RelayMaxBytes:      getenvInt64("RELAY_MAX_BYTES", 1<<30),
 	}
 }
 
@@ -56,6 +64,14 @@ func getenv(key, fallback string) string {
 func getenvInt(key string, fallback int) int {
 	v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key)))
 	if err != nil {
+		return fallback
+	}
+	return v
+}
+
+func getenvInt64(key string, fallback int64) int64 {
+	v, err := strconv.ParseInt(strings.TrimSpace(os.Getenv(key)), 10, 64)
+	if err != nil || v <= 0 {
 		return fallback
 	}
 	return v

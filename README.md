@@ -7,7 +7,7 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)
 ![React](https://img.shields.io/badge/React-19-61dafb.svg)
-![Status](https://img.shields.io/badge/status-W3%20sync%20engine-ff7a59.svg)
+![Status](https://img.shields.io/badge/status-W4%20media%20sync-ff7a59.svg)
 
 ## 与 ShareRoom 的差异
 
@@ -51,7 +51,16 @@ ShareTheFun 是一个自部署的多人实时共享房间：把“一起做任�
 - [x] 前端插件注册表（`ActivityPlugin`）、共享 `anchor` 投影函数与漂移决策库、`useRoomRealtime` 暴露 `sendAction / getServerNow / clockOffset`
 - [x] 测试：Go（watch/listen 状态机、service 权限/持久化/事件序号）、Vitest（漂移阈值边界、reducer 活动通道）、双浏览器 Playwright E2E（双端读数同步、暂停冻结、seek +10s、重连恢复）
 
-**下一步（W4）**：一起听/一起看真实媒体播放（直链 + 本地上传临时中继）、HLS/FLV 代理、播放器接入漂移校正与 ready 门控。
+**W4 已完成**
+
+- [x] 真实媒体播放：watch 插件接入 `<video>` + hls.js（HLS/VOD/直播）/ mpegts.js（FLV 直播）/ 原生元素；listen 插件接入 `<audio>`；支持直链 URL 与本地文件上传临时中继
+- [x] 本地媒体临时中继：`POST /api/v1/rooms/{code}/relay` 流式落盘到临时目录（类型/大小校验、上传进度），`GET/HEAD /api/v1/relay/{file}` 成员鉴权 + Range/206；TTL 6h 定时清理、房间删除/最后成员离开立即删除
+- [x] 媒体代理 `/api/v1/proxy/media`：SSRF 防护（解析 + 拨号双重校验、禁内网/CGNAT/链路本地/组播、逐跳重定向校验、不带凭据）、Range 透传、流式 flush、拒绝 HTML、HLS m3u8 内相对/绝对 URI 与 `URI="..."` 属性全量改写走代理
+- [x] 起播门控（ready gate）：起播/切源/切歌时锚点暂存 `now+3000ms`，客户端 `media.ready` 上报，全员就绪提前到 `now+150ms` 并广播，3 秒兜底自然开播；暂停/恢复不重建门控
+- [x] 客户端媒体引擎 `hooks/useMediaEngine.ts`：未来锚点暂停等待、`canplay` 上报 ready、400ms 漂移校正循环（死区/±3% 调速/硬跳转）、自动播放被拦截时的点击开启提示、`ended`/`track.ended` 上报
+- [x] 测试：Go（relay 保存/过期/清理、mediaproxy IP 封禁/URL 校验/播放列表改写、ready 门控时序）、Vitest（格式识别/代理 URL 构造）、Playwright 双浏览器真实 WAV 播放 E2E（双端偏差 ≤0.02s、暂停冻结、seek +10s、后台音乐与主舞台并行、重连恢复）
+
+**下一步（W5）**：P2P mesh 语音、屏幕共享、coturn、控制者权限完善。
 
 ## 技术栈
 

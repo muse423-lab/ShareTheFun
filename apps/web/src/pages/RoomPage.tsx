@@ -275,6 +275,7 @@ export default function RoomPage() {
           />
           <AudioBar
             envelope={state.audio}
+            roomCode={code}
             canControl={canControl}
             serverNow={getServerNow}
             clockOffset={clockOffset}

@@ -21,6 +21,7 @@ import (
 	"sharethefun/server/internal/db"
 	"sharethefun/server/internal/httpapi"
 	"sharethefun/server/internal/realtime"
+	"sharethefun/server/internal/relay"
 	"sharethefun/server/internal/session"
 )
 
@@ -72,9 +73,15 @@ func run() error {
 	sessions := session.NewManager(rdb, cfg.SessionTTL)
 	hub := realtime.NewHub(log)
 	activitySvc := activity.NewService(hub, httpapi.NewSnapshotStore(queries), log)
+	relaySvc, err := relay.NewService(cfg.RelayDir, cfg.RelayTTL, cfg.RelayMaxBytes)
+	if err != nil {
+		return err
+	}
+	go relaySvc.StartJanitor(ctx, 10*time.Minute)
+	log.Info("media relay ready", "dir", relaySvc.Dir(), "ttl", cfg.RelayTTL, "maxBytes", cfg.RelayMaxBytes)
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewServer(cfg, log, pool, queries, sessions, rdb, hub, activitySvc).Router(),
+		Handler:           httpapi.NewServer(cfg, log, pool, queries, sessions, rdb, hub, activitySvc, relaySvc).Router(),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

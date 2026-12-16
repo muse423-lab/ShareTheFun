@@ -152,6 +152,16 @@ type RegisterRequest struct {
 	Username string `json:"username"`
 }
 
+// RelayFile defines model for RelayFile.
+type RelayFile struct {
+	ExpiresAt time.Time `json:"expiresAt"`
+	Id        string    `json:"id"`
+	Mime      string    `json:"mime"`
+	Name      string    `json:"name"`
+	Size      int64     `json:"size"`
+	Url       string    `json:"url"`
+}
+
 // Role defines model for Role.
 type Role string
 
@@ -252,6 +262,11 @@ type TooManyRequests = ErrorResponse
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = ErrorResponse
 
+// ProxyMediaParams defines parameters for ProxyMedia.
+type ProxyMediaParams struct {
+	Url string `form:"url" json:"url"`
+}
+
 // ListPublicRoomsParams defines parameters for ListPublicRooms.
 type ListPublicRoomsParams struct {
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -271,6 +286,11 @@ type ListMessagesParams struct {
 	Limit    *int   `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// UploadRelayMediaMultipartBody defines body for UploadRelayMedia for multipart/form-data ContentType.
+type UploadRelayMediaMultipartBody struct {
+	File openapi_types.File `json:"file"`
+}
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -285,3 +305,6 @@ type UpdateRoomJSONRequestBody = UpdateRoomRequest
 
 // JoinRoomJSONRequestBody defines body for JoinRoom for application/json ContentType.
 type JoinRoomJSONRequestBody = JoinRoomRequest
+
+// UploadRelayMediaMultipartRequestBody defines body for UploadRelayMedia for multipart/form-data ContentType.
+type UploadRelayMediaMultipartRequestBody UploadRelayMediaMultipartBody

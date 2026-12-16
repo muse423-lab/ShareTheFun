@@ -295,6 +295,99 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/rooms/{code}/relay:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    post:
+      operationId: uploadRelayMedia
+      tags: [media]
+      summary: Temporarily upload local audio/video for synced playback
+      description: Stored ephemerally in a temp dir; deleted when the room ends or after the relay TTL.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Uploaded file metadata and relay URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelayFile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          description: File too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/relay/{file}:
+    parameters:
+      - name: file
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getRelayMedia
+      tags: [media]
+      summary: Stream a relayed file with Range support (room members only)
+      responses:
+        "200":
+          description: File content
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/proxy/media:
+    get:
+      operationId: proxyMedia
+      tags: [media]
+      summary: Stream-proxy remote media, HLS playlists/segments or FLV live streams
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Proxied media stream or rewritten playlist
+        "206":
+          description: Partial content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Upstream unreachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   parameters:
     Limit:
@@ -621,6 +714,24 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Message"
+    RelayFile:
+      type: object
+      required: [id, url, name, size, mime, expiresAt]
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+        name:
+          type: string
+        size:
+          type: integer
+          format: int64
+        mime:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
     ErrorBody:
       type: object
       required: [code, message]

@@ -377,11 +377,23 @@ func (s *Server) handleActivityAction(ctx context.Context, client *realtime.Clie
 		return
 	}
 	isController := member.Role == "owner" || member.Role == "admin" || member.IsController
+	actor := activity.Actor{ID: user.ID.String(), DisplayName: user.DisplayName}
 
-	if _, err := s.activity.Apply(ctx, r.ID, activity.Actor{
-		ID:          user.ID.String(),
-		DisplayName: user.DisplayName,
-	}, p.Channel, p.Action, p.Data, isController); err != nil {
+	if p.Action == "media.ready" {
+		if err := s.activity.MarkReady(ctx, r.ID, actor, p.Channel); err != nil {
+			if ue, ok := activity.AsUserError(err); ok {
+				ackFail(ue.Code, ue.Message)
+				return
+			}
+			s.log.Error("activity mark ready", "error", err)
+			ackFail("internal_error", "操作失败，请重试")
+			return
+		}
+		client.SendJSON(realtime.TypeAck, env.AckID, realtime.AckPayload{Ok: true, ClientID: p.ClientID})
+		return
+	}
+
+	if _, err := s.activity.Apply(ctx, r.ID, actor, p.Channel, p.Action, p.Data, isController); err != nil {
 		if ue, ok := activity.AsUserError(err); ok {
 			ackFail(ue.Code, ue.Message)
 			return

@@ -18,6 +18,8 @@ export type ActivityActionSender = (
 /** Props passed to compiled-in activity plugin views. */
 export interface ActivityViewProps {
   envelope: ChannelEnvelope;
+  /** Room code, needed for uploading media to the room relay. */
+  roomCode: string;
   canControl: boolean;
   /** Stable function returning estimated server time in Unix ms. */
   serverNow: () => number;

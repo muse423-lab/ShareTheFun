@@ -186,3 +186,144 @@ func TestServicePublishesSequencedEvents(t *testing.T) {
 		t.Fatalf("hub seq = %d", hub.CurrentSeq(roomID))
 	}
 }
+
+func TestStartGateWaitsForOnlineMembers(t *testing.T) {
+	svc, hub := newTestService(newMemStore())
+	svc.SetGateTiming(150*time.Millisecond, 3*time.Second)
+	ctx := context.Background()
+	roomID := uuid.New()
+	alice := Actor{ID: uuid.NewString(), DisplayName: "alice"}
+	bob := Actor{ID: uuid.NewString(), DisplayName: "bob"}
+	_, _ = hub.Join(roomID, uuid.MustParse(alice.ID))
+	_, _ = hub.Join(roomID, uuid.MustParse(bob.ID))
+
+	// Adding the first track auto-plays and enters the ready gate at now+3000.
+	env, err := svc.Apply(ctx, roomID, alice, ChannelAudio, "queue.add",
+		json.RawMessage(`{"title":"A","url":"https://example.com/a.mp3"}`), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ls ListenState
+	if err := json.Unmarshal(env.State, &ls); err != nil {
+		t.Fatal(err)
+	}
+	if ls.Playback.Status != StatusPlaying || ls.Playback.Anchor.ServerTime != 53_000 {
+		t.Fatalf("gated anchor = %+v, want playing parked at 53000", ls.Playback)
+	}
+	if seq := hub.CurrentSeq(roomID); seq != 1 {
+		t.Fatalf("seq after queue.add = %d", seq)
+	}
+
+	// Only alice is ready: nothing new is published.
+	if err := svc.MarkReady(ctx, roomID, alice, ChannelAudio); err != nil {
+		t.Fatal(err)
+	}
+	if seq := hub.CurrentSeq(roomID); seq != 1 {
+		t.Fatalf("seq advanced before everyone ready: %d", seq)
+	}
+
+	// Bob also ready: start is pulled in to now+150 and broadcast.
+	if err := svc.MarkReady(ctx, roomID, bob, ChannelAudio); err != nil {
+		t.Fatal(err)
+	}
+	if seq := hub.CurrentSeq(roomID); seq != 2 {
+		t.Fatalf("seq after all ready = %d, want 2", seq)
+	}
+	_, audio := svc.Snapshot(ctx, roomID)
+	ls = ListenState{}
+	if err := json.Unmarshal(audio.State, &ls); err != nil {
+		t.Fatal(err)
+	}
+	if ls.Playback.Anchor.ServerTime != 50_150 {
+		t.Fatalf("accelerated start = %d, want 50150", ls.Playback.Anchor.ServerTime)
+	}
+
+	// Extra ready reports are no-ops.
+	if err := svc.MarkReady(ctx, roomID, bob, ChannelAudio); err != nil {
+		t.Fatal(err)
+	}
+	if seq := hub.CurrentSeq(roomID); seq != 2 {
+		t.Fatalf("extra ready published: seq=%d", seq)
+	}
+}
+
+func TestPauseDuringStartGateCancelsIt(t *testing.T) {
+	svc, hub := newTestService(newMemStore())
+	ctx := context.Background()
+	roomID := uuid.New()
+	alice := Actor{ID: uuid.NewString(), DisplayName: "alice"}
+	_, _ = hub.Join(roomID, uuid.MustParse(alice.ID))
+
+	if _, err := svc.Apply(ctx, roomID, alice, ChannelAudio, "queue.add",
+		json.RawMessage(`{"title":"A","url":"https://example.com/a.mp3"}`), true); err != nil {
+		t.Fatal(err)
+	}
+	// Pause while the start is still parked in the future: freezes at pos 0.
+	env, err := svc.Apply(ctx, roomID, alice, ChannelAudio, "pause", nil, true)
+	if err != nil {
+		t.Fatalf("pause during gate: %v", err)
+	}
+	var ls ListenState
+	if err := json.Unmarshal(env.State, &ls); err != nil {
+		t.Fatal(err)
+	}
+	if ls.Playback.Status != StatusPaused || ls.Playback.Anchor.Pos != 0 || ls.Playback.Anchor.Rate != 0 {
+		t.Fatalf("paused state = %+v", ls.Playback)
+	}
+	// Ready reports after cancel must not move the anchor.
+	if err := svc.MarkReady(ctx, roomID, alice, ChannelAudio); err != nil {
+		t.Fatal(err)
+	}
+	if seq := hub.CurrentSeq(roomID); seq != 2 {
+		t.Fatalf("ready after cancel published an event: seq=%d", seq)
+	}
+}
+
+func TestStartGateExpiresOnTimeout(t *testing.T) {
+	svc, hub := newTestService(newMemStore())
+	svc.SetGateTiming(5*time.Millisecond, 25*time.Millisecond)
+	ctx := context.Background()
+	roomID := uuid.New()
+	alice := Actor{ID: uuid.NewString(), DisplayName: "alice"}
+	_, _ = hub.Join(roomID, uuid.MustParse(alice.ID))
+
+	if _, err := svc.Apply(ctx, roomID, alice, ChannelAudio, "queue.add",
+		json.RawMessage(`{"title":"A","url":"https://example.com/a.mp3"}`), true); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(60 * time.Millisecond) // let the real timer expire
+
+	if err := svc.MarkReady(ctx, roomID, alice, ChannelAudio); err != nil {
+		t.Fatal(err)
+	}
+	if seq := hub.CurrentSeq(roomID); seq != 1 {
+		t.Fatalf("ready after timeout must be a no-op, seq=%d", seq)
+	}
+	_, audio := svc.Snapshot(ctx, roomID)
+	var ls ListenState
+	_ = json.Unmarshal(audio.State, &ls)
+	if ls.Playback.Anchor.ServerTime != 50_025 {
+		t.Fatalf("anchor after timeout = %d, want 50025", ls.Playback.Anchor.ServerTime)
+	}
+}
+
+func TestNoGateOnResume(t *testing.T) {
+	svc, hub := newTestService(newMemStore())
+	ctx := context.Background()
+	roomID := uuid.New()
+	alice := Actor{ID: uuid.NewString(), DisplayName: "alice"}
+	_, _ = hub.Join(roomID, uuid.MustParse(alice.ID))
+
+	_, _ = svc.Apply(ctx, roomID, alice, ChannelAudio, "queue.add",
+		json.RawMessage(`{"title":"A","url":"https://example.com/a.mp3"}`), true)
+	_, _ = svc.Apply(ctx, roomID, alice, ChannelAudio, "pause", nil, true)
+	env, err := svc.Apply(ctx, roomID, alice, ChannelAudio, "play", nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ls ListenState
+	_ = json.Unmarshal(env.State, &ls)
+	if ls.Playback.Status != StatusPlaying || ls.Playback.Anchor.ServerTime != 50_000 {
+		t.Fatalf("resume should start immediately at now (50000), got %+v", ls.Playback)
+	}
+}

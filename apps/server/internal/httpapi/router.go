@@ -13,7 +13,9 @@ import (
 	"sharethefun/server/internal/api"
 	"sharethefun/server/internal/config"
 	"sharethefun/server/internal/db"
+	"sharethefun/server/internal/mediaproxy"
 	"sharethefun/server/internal/realtime"
+	"sharethefun/server/internal/relay"
 	"sharethefun/server/internal/session"
 )
 
@@ -27,6 +29,8 @@ type Server struct {
 	rdb      *redis.Client
 	hub      *realtime.Hub
 	activity *activity.Service
+	relay    *relay.Service
+	proxy    *mediaproxy.Proxy
 }
 
 func NewServer(
@@ -38,8 +42,12 @@ func NewServer(
 	rdb *redis.Client,
 	hub *realtime.Hub,
 	activitySvc *activity.Service,
+	relaySvc *relay.Service,
 ) *Server {
-	return &Server{cfg: cfg, log: log, pool: pool, queries: queries, sessions: sessions, rdb: rdb, hub: hub, activity: activitySvc}
+	return &Server{
+		cfg: cfg, log: log, pool: pool, queries: queries, sessions: sessions, rdb: rdb,
+		hub: hub, activity: activitySvc, relay: relaySvc, proxy: mediaproxy.New(),
+	}
 }
 
 // Router builds the Gin engine with all routes registered.
@@ -72,6 +80,9 @@ func (s *Server) Router() *gin.Engine {
 		authed.Use(s.authRequired())
 		{
 			authed.GET("/ws", s.handleWS)
+			authed.GET("/proxy/media", s.handleMediaProxy)
+			authed.GET("/relay/:file", s.handleRelayGet)
+			authed.HEAD("/relay/:file", s.handleRelayGet)
 
 			rooms := authed.Group("/rooms")
 			{
@@ -84,6 +95,7 @@ func (s *Server) Router() *gin.Engine {
 				rooms.POST("/:code/join", s.handleJoinRoom)
 				rooms.POST("/:code/leave", s.handleLeaveRoom)
 				rooms.GET("/:code/messages", s.handleListMessages)
+				rooms.POST("/:code/relay", s.handleRelayUpload)
 			}
 		}
 	}

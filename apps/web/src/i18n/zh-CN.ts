@@ -116,7 +116,7 @@ export const zhCN = {
   "rooms.card.public": "公开",
   "rooms.card.private": "私密",
   "home.join.invalid": "房间码应为 6 位字母或数字",
-  "home.footer.status.w2": "W2 · 房间与实时聊天已就绪",
+  "home.footer.status.w2": "W4 · 一起看 / 一起听已就绪",
   "room.back": "返回首页",
   "room.notFound.title": "房间不见了",
   "room.notFound.desc": "这个房间可能已经被解散，或者房间码不对。",
@@ -135,7 +135,7 @@ export const zhCN = {
   "room.code.copied": "已复制！",
   "room.stage.title": "主舞台",
   "room.stage.placeholder": "主舞台正在搭建中",
-  "room.stage.placeholderDesc": "W3 起这里会同步播放视频、直播、音乐，还能一起玩游戏",
+  "room.stage.placeholderDesc": "一起看 / 一起听已上线：直链、直播代理、本地临时中继，时间轴由服务器同步",
   "room.stage.invite": "把房间码发给朋友，一秒集合",
   "room.stage.upcoming": "即将开放的活动",
   "room.members.title": "成员",
@@ -209,6 +209,19 @@ export const zhCN = {
   "activity.audio.keepPlaying": "切换舞台活动时，后台音乐不会中断",
   "activity.audio.waiting": "等待控制者点歌…",
   "activity.error.generic": "操作失败，请重试",
+
+  "media.error.load": "媒体加载失败，请检查链接或稍后重试",
+  "media.error.hls_unsupported": "当前浏览器不支持 HLS 播放",
+  "media.error.flv_unsupported": "当前浏览器不支持 FLV 直播播放",
+  "media.activate": "点击开启播放",
+  "media.activate.audio": "点击开启声音",
+  "media.preparing": "准备就绪，即将同步开始…",
+  "media.formats": "支持 MP4 / WebM / HLS(.m3u8) / 直播 FLV",
+  "media.upload.video": "上传本地视频（临时中继）",
+  "media.upload.audio": "上传本地音频（临时中继）",
+  "media.upload.uploading": "上传中 {percent}%",
+  "media.upload.done": "已上传：{name}，点击下方按钮开始",
+  "media.upload.hint": "仅房间内临时中转，房间结束或超时后自动删除",
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

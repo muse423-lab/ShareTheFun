@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   AlertCircle,
   ChevronDown,
@@ -12,15 +12,20 @@ import {
   SkipBack,
   SkipForward,
   Trash2,
+  Upload,
 } from "lucide-react";
 
 import { SeekSlider } from "@/components/room/SeekSlider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { useMediaEngine } from "@/hooks/useMediaEngine";
 import { useServerNowTicker } from "@/hooks/useServerNow";
 import { t } from "@/i18n";
 import type { ListenState } from "@/lib/activity-types";
+import { api, ApiError } from "@/lib/api";
+import { detectMediaFormat } from "@/lib/media-source";
+import { readMediaDuration } from "@/lib/media-meta";
 import { formatClock, playbackPosition } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
 import type { ActivityViewProps } from "@/activities/types";
@@ -34,6 +39,7 @@ interface NewTrack {
 
 export function ListenAudioView({
   envelope,
+  roomCode,
   canControl,
   serverNow,
   clockOffset,
@@ -57,6 +63,25 @@ export function ListenAudioView({
   const [formOpen, setFormOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(true);
 
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const activeUrl = current?.url ?? "";
+  const format = activeUrl ? detectMediaFormat(activeUrl, { live: false }) : "native";
+
+  const engine = useMediaEngine<HTMLAudioElement>({
+    mediaRef: audioRef,
+    url: activeUrl,
+    format,
+    live: false,
+    playback: current ? playback : undefined,
+    serverNow,
+    onReady: () => {
+      if (activeUrl) void sendAction("audio", "media.ready");
+    },
+    onEnded: () => {
+      if (current) void sendAction("audio", "track.ended", { trackId: current.id });
+    },
+  });
+
   async function send(action: string, data?: Record<string, unknown>): Promise<boolean> {
     setPending(true);
     setError(null);
@@ -72,8 +97,12 @@ export function ListenAudioView({
     return ok;
   }
 
+  const shownError = engine.error ?? error;
+
   return (
     <Card className="relative overflow-hidden p-0">
+      <audio ref={audioRef} preload="auto" />
+
       <div className="flex items-center justify-between gap-2 border-b-[2.5px] border-ink bg-secondary/60 px-4 py-2.5">
         <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-black">
           <Music2 className="h-4 w-4 shrink-0 text-primary" />
@@ -99,13 +128,15 @@ export function ListenAudioView({
             <p className="text-xs font-bold text-muted-foreground">
               {canControl ? t("activity.audio.empty") : t("activity.audio.waiting")}
             </p>
-            {canControl && <AddTrackForm pending={pending} onAdd={handleAdd} />}
+            {canControl && (
+              <AddTrackForm roomCode={roomCode} pending={pending} onAdd={handleAdd} />
+            )}
           </div>
         ) : (
           <div className="relative flex flex-col gap-2.5">
             <div className="flex items-center gap-3">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-ink bg-gradient-to-br from-sakura to-honey text-ink shadow-pop-sm">
-                <Music2 className="h-5 w-5" />
+                <Music2 className={cn("h-5 w-5", isPlaying && "animate-pulse")} />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-black">{current.title}</p>
@@ -128,6 +159,18 @@ export function ListenAudioView({
                 }}
               />
             </div>
+
+            {engine.needsGesture && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={engine.activate}
+                className="w-fit"
+              >
+                <Play className="h-3.5 w-3.5" />
+                {t("media.activate.audio")}
+              </Button>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               {canControl ? (
@@ -194,7 +237,7 @@ export function ListenAudioView({
             </Button>
             {formOpen && (
               <div className="mt-2">
-                <AddTrackForm pending={pending} onAdd={handleAdd} />
+                <AddTrackForm roomCode={roomCode} pending={pending} onAdd={handleAdd} />
               </div>
             )}
           </div>
@@ -267,13 +310,13 @@ export function ListenAudioView({
           </div>
         )}
 
-        {error && (
+        {shownError && (
           <p
             role="alert"
             className="relative flex items-center gap-1.5 text-[11px] font-bold text-destructive"
           >
             <AlertCircle className="h-3.5 w-3.5" />
-            {error}
+            {shownError}
           </p>
         )}
       </div>
@@ -282,15 +325,39 @@ export function ListenAudioView({
 }
 
 interface AddTrackFormProps {
+  roomCode: string;
   pending: boolean;
   onAdd: (track: NewTrack) => Promise<boolean>;
 }
 
-function AddTrackForm({ pending, onAdd }: AddTrackFormProps) {
+function AddTrackForm({ roomCode, pending, onAdd }: AddTrackFormProps) {
   const [title, setTitle] = useState("");
   const [artist, setArtist] = useState("");
   const [url, setUrl] = useState("");
   const [duration, setDuration] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [uploadMsg, setUploadMsg] = useState<string | null>(null);
+
+  async function handleFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setProgress(0);
+    setUploadMsg(null);
+    try {
+      const res = await api.rooms.uploadRelay(roomCode, file, setProgress);
+      const durationSec = await readMediaDuration(res.url, "audio");
+      setUrl(res.url);
+      setTitle((prev) => prev.trim() || res.name);
+      setDuration(durationSec > 0 ? String(durationSec) : "");
+      setUploadMsg(t("media.upload.done", { name: res.name }));
+    } catch (err) {
+      setUploadMsg(err instanceof ApiError ? err.message : t("activity.error.generic"));
+    }
+    setUploading(false);
+    e.target.value = "";
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -306,6 +373,7 @@ function AddTrackForm({ pending, onAdd }: AddTrackFormProps) {
       setArtist("");
       setUrl("");
       setDuration("");
+      setUploadMsg(null);
     }
   }
 
@@ -352,7 +420,7 @@ function AddTrackForm({ pending, onAdd }: AddTrackFormProps) {
           aria-label={t("activity.audio.add.duration")}
           className="h-10 w-40"
         />
-        <Button type="submit" size="sm" disabled={pending} className="ml-auto">
+        <Button type="submit" size="sm" disabled={pending || uploading} className="ml-auto">
           {pending ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
@@ -360,6 +428,33 @@ function AddTrackForm({ pending, onAdd }: AddTrackFormProps) {
           )}
           {t("activity.audio.add.submit")}
         </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-dashed border-ink/25 bg-secondary/30 px-3 py-2 sm:col-span-2">
+        <label
+          className={cn(
+            "inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 border-ink bg-card px-3 py-1.5 text-xs font-black shadow-pop-sm transition-colors hover:bg-secondary",
+            uploading && "pointer-events-none opacity-70",
+          )}
+        >
+          {uploading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Upload className="h-3.5 w-3.5" />
+          )}
+          {uploading
+            ? t("media.upload.uploading", { percent: progress })
+            : t("media.upload.audio")}
+          <input
+            type="file"
+            accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac"
+            className="sr-only"
+            onChange={(e) => void handleFile(e)}
+            disabled={uploading}
+          />
+        </label>
+        <span className="text-[10px] font-semibold text-muted-foreground">
+          {uploadMsg ?? t("media.upload.hint")}
+        </span>
       </div>
     </form>
   );

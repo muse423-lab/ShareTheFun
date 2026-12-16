@@ -17,6 +17,7 @@ export type UpdateRoomRequest = components["schemas"]["UpdateRoomRequest"];
 export type Message = components["schemas"]["Message"];
 export type MessageKind = components["schemas"]["MessageKind"];
 export type MessageListResponse = components["schemas"]["MessageListResponse"];
+export type RelayFile = components["schemas"]["RelayFile"];
 
 /** Error thrown for non-2xx API responses, carrying the server error envelope. */
 export class ApiError extends Error {
@@ -130,6 +131,51 @@ export const api = {
     messages: (code: string, opts: { beforeId?: number; limit?: number } = {}) =>
       request<MessageListResponse>(`/rooms/${encodeURIComponent(code)}/messages`, {
         query: opts,
+      }),
+    /** Upload a local audio/video file to the room's ephemeral relay (XHR for progress). */
+    uploadRelay: (
+      code: string,
+      file: File,
+      onProgress?: (percent: number) => void,
+    ): Promise<RelayFile> =>
+      new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `/api/v1/rooms/${encodeURIComponent(code)}/relay`);
+        xhr.withCredentials = true;
+        xhr.responseType = "json";
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable && onProgress) {
+            onProgress(Math.round((event.loaded / event.total) * 100));
+          }
+        };
+        xhr.onerror = () => {
+          reject(new ApiError("网络连接失败，请检查网络后重试", "network_error", 0));
+        };
+        xhr.onload = () => {
+          let data: unknown = xhr.response;
+          if (typeof data === "string") {
+            try {
+              data = JSON.parse(data);
+            } catch {
+              data = null;
+            }
+          }
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(data as RelayFile);
+            return;
+          }
+          const envelope = data as Partial<ErrorResponse> | null;
+          reject(
+            new ApiError(
+              envelope?.error?.message ?? "上传失败，请稍后再试",
+              envelope?.error?.code ?? "unknown_error",
+              xhr.status,
+            ),
+          );
+        };
+        const form = new FormData();
+        form.append("file", file);
+        xhr.send(form);
       }),
   },
 };

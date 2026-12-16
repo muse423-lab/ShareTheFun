@@ -496,6 +496,7 @@ func (s *Server) handleDeleteRoom(c *gin.Context) {
 	_, _ = s.hub.Publish(r.ID, realtime.TypeRoomDeleted, wsRoomDeletedPayload{RoomID: r.ID.String()})
 	s.hub.CloseRoom(r.ID)
 	s.activity.DeleteRoom(r.ID)
+	s.relay.DeleteByRoom(r.ID)
 	c.Status(http.StatusNoContent)
 }
 
@@ -615,6 +616,7 @@ func (s *Server) handleLeaveRoom(c *gin.Context) {
 			_, _ = s.hub.Publish(r.ID, realtime.TypeRoomDeleted, wsRoomDeletedPayload{RoomID: r.ID.String()})
 			s.hub.CloseRoom(r.ID)
 			s.activity.DeleteRoom(r.ID)
+			s.relay.DeleteByRoom(r.ID)
 			c.Status(http.StatusNoContent)
 			return
 		}
