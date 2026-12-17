@@ -210,8 +210,6 @@ export function ListenView({
   const showPlaylist = playlistOpen && queue.length > 0;
   const modeLabel = t(modeLabelKey(mode));
   const ModeIcon = mode === "one" ? Repeat1 : mode === "shuffle" ? Shuffle : Repeat;
-  const initial = (current?.title || "♪").trim().slice(0, 1).toUpperCase();
-  const currentGradient = coverGradient((current?.title ?? "") + (current?.url ?? ""));
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
@@ -261,12 +259,15 @@ export function ListenView({
                   className="absolute inset-0 rounded-full bg-[conic-gradient(from_140deg,transparent_0deg,rgba(155,231,255,0.16)_55deg,transparent_120deg,rgba(196,181,253,0.14)_230deg,transparent_300deg)]"
                 />
                 <div
-                  className={cn(
-                    "relative flex aspect-square h-[47%] w-[47%] items-center justify-center overflow-hidden rounded-full border border-white/30 bg-gradient-to-br text-2xl font-black text-[#081226] shadow-glow",
-                    currentGradient,
-                  )}
+                  data-stf-vinyl-icon
+                  className="relative flex aspect-square h-[54%] w-[54%] items-center justify-center rounded-full border border-white/35 bg-[#eef4ff] shadow-glow"
                 >
-                  {initial}
+                  <img
+                    src="/icons/vinyl-player.svg"
+                    alt=""
+                    draggable={false}
+                    className="h-[82%] w-[82%] select-none object-contain"
+                  />
                 </div>
               </div>
               {/* Tonearm */}
