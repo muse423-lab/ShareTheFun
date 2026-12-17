@@ -57,6 +57,28 @@ func validateLibraryURL(raw string) (string, error) {
 	return raw, nil
 }
 
+// relayFileID extracts the relay id from a stored /api/v1/relay/<id>.<ext> URL.
+func relayFileID(fileURL string) (string, bool) {
+	if !strings.HasPrefix(fileURL, relayURLPrefix) {
+		return "", false
+	}
+	name := strings.TrimPrefix(fileURL, relayURLPrefix)
+	if i := strings.IndexAny(name, "?#"); i >= 0 {
+		name = name[:i]
+	}
+	if i := strings.Index(name, "/"); i >= 0 {
+		return "", false
+	}
+	id := name
+	if i := strings.Index(name, "."); i >= 0 {
+		id = name[:i]
+	}
+	if id == "" {
+		return "", false
+	}
+	return id, true
+}
+
 func toAPIRoomFile(f db.RoomFile) api.RoomFile {
 	var parentID *string
 	if f.ParentID != nil {
@@ -145,6 +167,21 @@ func (s *Server) handleListRoomFiles(c *gin.Context) {
 	}
 	items := make([]api.RoomFile, 0, len(rows))
 	for _, row := range rows {
+		// Relay uploads are ephemeral (room-scoped temp files). Drop library
+		// entries whose relay file has expired or disappeared after a restart so
+		// the file list never advertises files that can no longer be played.
+		if row.Kind == libraryKindItem && row.Url != nil && s.relay != nil {
+			if relayID, ok := relayFileID(*row.Url); ok {
+				if _, live := s.relay.Get(relayID); !live {
+					if _, delErr := s.queries.DeleteRoomFile(c.Request.Context(), db.DeleteRoomFileParams{
+						ID: row.ID, RoomID: row.RoomID,
+					}); delErr != nil {
+						s.log.Warn("prune expired relay library item", "error", delErr)
+					}
+					continue
+				}
+			}
+		}
 		items = append(items, toAPIRoomFile(row))
 	}
 	c.JSON(http.StatusOK, api.RoomFileListResponse{Items: items})
