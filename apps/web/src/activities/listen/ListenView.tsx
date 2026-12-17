@@ -44,23 +44,6 @@ function modeLabelKey(mode: ListenPlayMode): MessageKey {
   return "activity.listen.mode.list";
 }
 
-const COVERS = [
-  "from-[#3b6fe0] via-[#5b8cff] to-[#9be7ff]",
-  "from-[#7b6cf6] via-[#a78bfa] to-[#ff9ed2]",
-  "from-[#1e88e5] via-[#4cc9f0] to-[#7ce8d5]",
-  "from-[#5b8cff] via-[#7dd3fc] to-[#c4b5fd]",
-  "from-[#6d5efc] via-[#9b7bff] to-[#6ea8ff]",
-  "from-[#ff9ed2] via-[#c4b5fd] to-[#7dd3fc]",
-];
-
-function coverGradient(seed: string): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) {
-    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  }
-  return COVERS[hash % COVERS.length];
-}
-
 /**
  * "Listen together" stage activity styled after the NetEase Cloud Music
  * desktop player: a large rotating vinyl with tonearm on the left, the track
@@ -444,15 +427,15 @@ export function ListenView({
                           onClick={() => void send("play", { index: idx })}
                           className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left disabled:cursor-default"
                         >
-                          <span
-                            className={cn(
-                              "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-gradient-to-br text-sm font-black text-[#081226]",
-                              coverGradient(track.title + track.url),
-                            )}
-                          >
-                            {(track.title || "♪").trim().slice(0, 1).toUpperCase()}
+                          <span className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/10 bg-[#eef4ff]">
+                            <img
+                              src="/icons/vinyl-player.svg"
+                              alt=""
+                              draggable={false}
+                              className="h-[82%] w-[82%] select-none object-contain"
+                            />
                             {active && isPlaying && (
-                              <span className="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full bg-night/80" />
+                              <span className="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full bg-primary ring-1 ring-night" />
                             )}
                           </span>
                           <span className="min-w-0 flex-1">
