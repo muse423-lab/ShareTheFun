@@ -11,6 +11,8 @@ export default defineConfig({
     },
   },
   server: {
+    host: "0.0.0.0",
+    allowedHosts: true,
     port: 5173,
     strictPort: true,
     proxy: {
@@ -20,6 +22,10 @@ export default defineConfig({
         ws: true,
       },
     },
+  },
+  preview: {
+    host: "0.0.0.0",
+    allowedHosts: true,
   },
   test: {
     environment: "jsdom",

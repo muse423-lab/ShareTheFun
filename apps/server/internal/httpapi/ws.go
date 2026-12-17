@@ -103,8 +103,14 @@ func (s *Server) handleWS(c *gin.Context) {
 		return
 	}
 
+	originPatterns := s.wsOriginPatterns()
+	// Accept same-host origins too (e.g. accessing the web app via a LAN IP,
+	// 0.0.0.0 or a production reverse-proxy host without listing every name).
+	if host := c.Request.Host; host != "" && !strings.ContainsAny(host, "*?[\\") {
+		originPatterns = append(originPatterns, host)
+	}
 	conn, err := websocket.Accept(c.Writer, c.Request, &websocket.AcceptOptions{
-		OriginPatterns: s.wsOriginPatterns(),
+		OriginPatterns: originPatterns,
 	})
 	if err != nil {
 		s.log.Warn("ws accept failed", "error", err)
@@ -181,7 +187,11 @@ func (s *Server) wsOriginPatterns() []string {
 		patterns = append(patterns, u.Host)
 	}
 	if !s.cfg.IsProduction() {
-		patterns = append(patterns, "localhost:*", "127.0.0.1:*")
+		// Development supports localhost, 127.0.0.1, 0.0.0.0 and LAN/network
+		// access from phones/other devices on the same network.
+		patterns = append(patterns, "localhost:*", "127.0.0.1:*", "0.0.0.0:*", "*:*")
+	} else {
+		patterns = append(patterns, "0.0.0.0:*")
 	}
 	return patterns
 }
