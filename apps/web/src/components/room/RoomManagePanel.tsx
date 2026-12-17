@@ -215,9 +215,6 @@ export function RoomManagePanel({
           <div id="room-activity-controls" className="flex flex-col gap-2">
         {canControl ? (
           <>
-            <p className="text-[11px] leading-relaxed text-muted-foreground/75">
-              {t("rooms.manage.activitiesDesc")}
-            </p>
             {gameActive && (
               <p className="text-[11px] text-muted-foreground">
                 {t("games.current", {

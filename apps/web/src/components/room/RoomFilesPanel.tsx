@@ -242,10 +242,6 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
           </Button>
         )}
       </div>
-      <p className="text-[11px] leading-relaxed text-muted-foreground/75">
-        {t("room.files.desc")}
-      </p>
-
       {/* Separate trees for 一起看 (video/live) and 一起听 (audio). */}
       <div
         data-stf-files-category
