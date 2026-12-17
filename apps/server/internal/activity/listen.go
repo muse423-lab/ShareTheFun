@@ -1,10 +1,17 @@
 package activity
 
 import (
+	"math/rand/v2"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+)
+
+const (
+	ListenModeList    = "list"
+	ListenModeOne     = "one"
+	ListenModeShuffle = "shuffle"
 )
 
 // Track is one queue entry of the background listening channel.
@@ -22,6 +29,9 @@ type ListenState struct {
 	Queue        []Track  `json:"queue"`
 	CurrentIndex int      `json:"currentIndex"`
 	Playback     Playback `json:"playback"`
+	// Mode controls what happens when a track ends: list (default loop),
+	// one (repeat current track) or shuffle.
+	Mode string `json:"mode"`
 }
 
 // ListenActivity syncs a background music queue independently of the stage.
@@ -34,6 +44,7 @@ func (ListenActivity) NewState() any {
 		Queue:        []Track{},
 		CurrentIndex: -1,
 		Playback:     Playback{Status: StatusIdle, Anchor: Anchor{Rate: 1}},
+		Mode:         ListenModeList,
 	}
 }
 
@@ -48,6 +59,7 @@ func (ListenActivity) ControlActions() map[string]bool {
 		"playNow":      true,
 		"queue.remove": true,
 		"queue.clear":  true,
+		"mode.set":     true,
 		"track.ended":  false,
 	}
 }
@@ -59,6 +71,9 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 	}
 	if st.Queue == nil {
 		st.Queue = []Track{}
+	}
+	if st.Mode == "" {
+		st.Mode = ListenModeList
 	}
 	if st.CurrentIndex >= len(st.Queue) {
 		st.CurrentIndex = -1
@@ -299,6 +314,21 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		st.Playback = idleAt(act.Now)
 		return st, nil
 
+	case "mode.set":
+		var p struct {
+			Mode string `json:"mode"`
+		}
+		if err := decodePayload(act.Payload, &p); err != nil {
+			return nil, err
+		}
+		switch p.Mode {
+		case ListenModeList, ListenModeOne, ListenModeShuffle:
+			st.Mode = p.Mode
+			return st, nil
+		default:
+			return nil, userErr("invalid_mode", "播放模式不正确")
+		}
+
 	case "track.ended":
 		var p struct {
 			TrackID string `json:"trackId"`
@@ -312,11 +342,27 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		if st.Queue[st.CurrentIndex].ID != p.TrackID {
 			return st, nil
 		}
-		if st.CurrentIndex+1 < len(st.Queue) {
-			st.CurrentIndex++
+		switch st.Mode {
+		case ListenModeOne:
+			// Repeat the current track from the start.
 			st.Playback = playingAt(0, act.Now)
-		} else {
-			st.Playback = idleAt(act.Now)
+		case ListenModeShuffle:
+			if len(st.Queue) > 1 {
+				next := rand.IntN(len(st.Queue) - 1)
+				if next >= st.CurrentIndex {
+					next++
+				}
+				st.CurrentIndex = next
+			}
+			st.Playback = playingAt(0, act.Now)
+		default:
+			// List loop: advance and wrap from the last track to the first.
+			if st.CurrentIndex+1 < len(st.Queue) {
+				st.CurrentIndex++
+			} else {
+				st.CurrentIndex = 0
+			}
+			st.Playback = playingAt(0, act.Now)
 		}
 		return st, nil
 

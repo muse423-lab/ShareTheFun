@@ -263,15 +263,15 @@ func TestListenQueueLifecycle(t *testing.T) {
 		t.Fatalf("after removing current last: %+v", st)
 	}
 
-	// Final track ended -> idle but queue retained.
+	// Final track ended in the default list-loop mode wraps to the first track.
 	next, err = apply(t, act, state, "track.ended", map[string]any{"trackId": trackA}, 33_000)
 	if err != nil {
 		t.Fatal(err)
 	}
 	state = next
 	st = state.(*ListenState)
-	if st.Playback.Status != StatusIdle || len(st.Queue) != 1 {
-		t.Fatalf("after final ended: %+v", st)
+	if st.Playback.Status != StatusPlaying || st.CurrentIndex != 0 || len(st.Queue) != 1 {
+		t.Fatalf("after final ended (list loop): %+v", st)
 	}
 
 	// Clear empties everything.
@@ -430,5 +430,82 @@ func TestListenSeekWhilePausedStaysPaused(t *testing.T) {
 	}
 	if got := st.Playback.Anchor.Target(99_000); got != 30 {
 		t.Fatalf("paused listen seek target drifted to %v, want 30", got)
+	}
+}
+
+func TestListenPlayModes(t *testing.T) {
+	var act Activity = ListenActivity{}
+	state := act.NewState()
+	if got := state.(*ListenState).Mode; got != ListenModeList {
+		t.Fatalf("default mode = %q, want list", got)
+	}
+	next, err := apply(t, act, state, "queue.add", map[string]any{
+		"title": "Song A", "url": "https://example.com/a.mp3", "duration": 100,
+	}, 10_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state = next
+	next, err = apply(t, act, state, "queue.add", map[string]any{
+		"title": "Song B", "url": "https://example.com/b.mp3", "duration": 100,
+	}, 11_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state = next
+	st := state.(*ListenState)
+	trackA := st.Queue[0].ID
+
+	// Repeat-one mode keeps the current index and restarts it.
+	next, err = apply(t, act, state, "mode.set", map[string]any{"mode": "one"}, 12_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state = next
+	next, err = apply(t, act, state, "track.ended", map[string]any{"trackId": trackA}, 20_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state = next
+	st = state.(*ListenState)
+	if st.Mode != ListenModeOne || st.CurrentIndex != 0 || st.Playback.Status != StatusPlaying || st.Playback.Anchor.ServerTime != 20_000 {
+		t.Fatalf("repeat-one ended: %+v", st)
+	}
+
+	// Shuffle picks a different track when more than one exists.
+	next, err = apply(t, act, state, "mode.set", map[string]any{"mode": "shuffle"}, 21_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state = next
+	next, err = apply(t, act, state, "track.ended", map[string]any{"trackId": trackA}, 22_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st = next.(*ListenState)
+	if st.Mode != ListenModeShuffle || st.CurrentIndex != 1 || st.Playback.Status != StatusPlaying {
+		t.Fatalf("shuffle ended: %+v", st)
+	}
+
+	// List-loop wraps from the last track back to index 0.
+	state = next
+	next, err = apply(t, act, state, "mode.set", map[string]any{"mode": "list"}, 23_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state = next
+	next, err = apply(t, act, state, "track.ended", map[string]any{"trackId": st.Queue[1].ID}, 24_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st = next.(*ListenState)
+	if st.Mode != ListenModeList || st.CurrentIndex != 0 || st.Playback.Status != StatusPlaying {
+		t.Fatalf("list-loop ended: %+v", st)
+	}
+
+	if _, err := apply(t, act, state, "mode.set", map[string]any{"mode": "bogus"}, 25_000); err == nil {
+		t.Fatal("invalid mode should fail")
+	} else {
+		assertUserErr(t, err, "invalid_mode")
 	}
 }

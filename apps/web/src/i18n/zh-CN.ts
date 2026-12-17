@@ -452,6 +452,13 @@ export const zhCN = {
   "room.files.lyricsHidden": "已隐藏 {count} 个 .lrc 歌词文件，点击眼睛按钮显示",
   "rooms.manage.activitiesCollapse": "折叠活动控制",
   "rooms.manage.activitiesExpand": "展开活动控制",
+  "activity.listen.volume": "音量",
+  "activity.listen.mute": "静音",
+  "activity.listen.unmute": "取消静音",
+  "activity.listen.mode": "播放模式",
+  "activity.listen.mode.list": "列表循环",
+  "activity.listen.mode.one": "单曲循环",
+  "activity.listen.mode.shuffle": "随机播放",
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

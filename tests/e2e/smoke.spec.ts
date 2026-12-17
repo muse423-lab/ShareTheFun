@@ -556,9 +556,12 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(aliceStage.locator("[data-stf-lyrics]")).toContainText("Hello lyric line");
   await expect(aliceStage.locator("[data-stf-lyrics]")).toContainText("Second lyric line");
   await expect(aliceStage.locator("[data-stf-lyric-line][data-active='true']")).toHaveCount(1);
-  const vinyl = aliceStage.locator("[data-stf-vinyl]");
-  await expect(vinyl).toHaveAttribute("data-playing", "true");
-  await expect(vinyl).toHaveClass(/animate-vinyl-spin/);
+  const controls = aliceStage.locator("[data-stf-listen-controls]");
+  await expect(controls).toBeVisible();
+  await expect(controls.locator("[data-stf-listen-title]")).toHaveText("Song C");
+  await expect(controls.locator("[data-stf-volume-slider]")).toBeVisible();
+  await controls.getByRole("button", { name: "播放模式：列表循环" }).click();
+  await expect(controls.getByRole("button", { name: "播放模式：单曲循环" })).toBeVisible();
   // Stage also no longer offers any add-song dialog button.
   await expect(aliceStage.getByRole("button", { name: "添加歌曲" })).toHaveCount(0);
 

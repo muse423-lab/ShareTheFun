@@ -25,10 +25,13 @@ export interface ListenTrack {
   addedBy?: string;
 }
 
+export type ListenPlayMode = "list" | "one" | "shuffle";
+
 export interface ListenState {
   queue: ListenTrack[];
   currentIndex: number;
   playback: Playback;
+  mode?: ListenPlayMode;
 }
 
 export interface WatchSource {
