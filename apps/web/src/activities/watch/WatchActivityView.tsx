@@ -401,9 +401,9 @@ export function WatchActivityView({
   const shownError = playerError ?? error;
 
   return (
-    <div className="relative flex min-h-full flex-col p-4 sm:p-5">
+    <div className="relative flex h-full min-h-[360px] flex-col overflow-hidden">
       {!hasSource ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4 py-12 text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/8 bg-white/[0.04] text-primary">
             <Tv className="h-6 w-6" />
           </span>
@@ -421,12 +421,11 @@ export function WatchActivityView({
           )}
         </div>
       ) : (
-        <>
-          <div
-            data-stf-watch-pos={pos.toFixed(3)}
-            data-stf-watch-duration={dur}
-            className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/8 bg-black"
-          >
+        <div
+          data-stf-watch-pos={pos.toFixed(3)}
+          data-stf-watch-duration={dur}
+          className="relative min-h-0 w-full flex-1 overflow-hidden bg-black"
+        >
             <div
               ref={containerRef}
               data-stf-artplayer
@@ -471,18 +470,17 @@ export function WatchActivityView({
                 </Button>
               </div>
             )}
-          </div>
 
-          {shownError && (
-            <p
-              role="alert"
-              className="mt-3 flex items-center gap-1.5 text-xs font-medium text-[#ffc3d2]"
-            >
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              {shownError}
-            </p>
-          )}
-        </>
+            {shownError && (
+              <p
+                role="alert"
+                className="pointer-events-none absolute bottom-20 left-1/2 z-20 flex max-w-[90%] -translate-x-1/2 items-center gap-1.5 rounded-full border border-destructive/35 bg-black/70 px-3 py-1 text-xs font-medium text-[#ffc3d2] backdrop-blur-sm"
+              >
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                {shownError}
+              </p>
+            )}
+        </div>
       )}
     </div>
   );

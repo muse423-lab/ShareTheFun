@@ -155,11 +155,11 @@ export function ListenView({
   const percent = dur > 0 ? Math.min(100, (pos / dur) * 100) : 0;
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col p-4 sm:p-5">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
       <audio ref={audioRef} preload="auto" />
 
       {!current ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4 py-12 text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/8 bg-white/[0.04] text-primary">
             <Music2 className="h-6 w-6" />
           </span>
@@ -176,7 +176,7 @@ export function ListenView({
           )}
         </div>
       ) : (
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/8 bg-gradient-to-br from-white/[0.07] to-white/[0.02] shadow-card">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-gradient-to-br from-white/[0.03] to-transparent">
           {/* Integrated NetEase-style player + playlist surface */}
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div
