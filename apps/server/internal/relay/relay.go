@@ -1,10 +1,13 @@
-// Package relay implements the ephemeral local-media relay: members upload a
-// local audio/video file which is streamed back with HTTP Range support and
-// deleted when the room ends or after a TTL. Nothing is kept long-term.
+// Package relay implements the room-scoped local-media relay: members upload
+// a local audio/video/lyric file which is streamed back with HTTP Range
+// support. Files have no expiry: metadata is persisted next to the file on
+// disk so uploads survive restarts and remain valid until their room is
+// deleted (or the file is explicitly removed).
 package relay
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime"
@@ -27,12 +30,11 @@ var (
 
 // FileInfo describes one relayed file. JSON tags match api.RelayFile.
 type FileInfo struct {
-	ID        string    `json:"id"`
-	URL       string    `json:"url"`
-	Name      string    `json:"name"`
-	Size      int64     `json:"size"`
-	Mime      string    `json:"mime"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	ID   string `json:"id"`
+	URL  string `json:"url"`
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+	Mime string `json:"mime"`
 
 	RoomID    uuid.UUID `json:"-"`
 	OwnerID   uuid.UUID `json:"-"`
@@ -41,10 +43,21 @@ type FileInfo struct {
 	CreatedAt time.Time `json:"-"`
 }
 
+type persistedMeta struct {
+	ID        string    `json:"id"`
+	URL       string    `json:"url"`
+	Name      string    `json:"name"`
+	Size      int64     `json:"size"`
+	Mime      string    `json:"mime"`
+	RoomID    string    `json:"roomId"`
+	OwnerID   string    `json:"ownerId"`
+	FileName  string    `json:"fileName"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 type Service struct {
 	mu       sync.Mutex
 	dir      string
-	ttl      time.Duration
 	maxBytes int64
 	files    map[string]*FileInfo
 	now      func() time.Time
@@ -102,44 +115,107 @@ func resolveMime(headerMime, name string) (string, bool) {
 	return "", false
 }
 
-func NewService(dir string, ttl time.Duration, maxBytes int64) (*Service, error) {
+func (s *Service) metaPath(id string) string {
+	return filepath.Join(s.dir, id+".meta.json")
+}
+
+func NewService(dir string, maxBytes int64) (*Service, error) {
 	if dir == "" {
 		dir = filepath.Join(os.TempDir(), "sharethefun-relay")
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	if ttl <= 0 {
-		ttl = 6 * time.Hour
-	}
 	if maxBytes <= 0 {
 		maxBytes = 1 << 30
 	}
 	s := &Service{
 		dir:      dir,
-		ttl:      ttl,
 		maxBytes: maxBytes,
 		files:    make(map[string]*FileInfo),
 		now:      time.Now,
 	}
-	s.cleanupStaleOnDisk()
+	s.loadPersisted()
 	return s, nil
 }
 
-// cleanupStaleOnDisk removes files left over from a previous process that are
-// older than the TTL.
-func (s *Service) cleanupStaleOnDisk() {
+// loadPersisted restores metadata saved beside uploaded files and removes
+// orphaned/corrupt leftovers. Metadata is stored as <id>.meta.json.
+func (s *Service) loadPersisted() {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		return
 	}
-	cutoff := s.now().Add(-s.ttl)
+	known := make(map[string]bool)
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
 		}
-		if info, err := e.Info(); err == nil && info.ModTime().Before(cutoff) {
-			_ = os.Remove(filepath.Join(s.dir, e.Name()))
+		name := e.Name()
+		if !strings.HasSuffix(name, ".meta.json") {
+			continue
+		}
+		metaFull := filepath.Join(s.dir, name)
+		raw, err := os.ReadFile(metaFull)
+		if err != nil {
+			_ = os.Remove(metaFull)
+			continue
+		}
+		var m persistedMeta
+		if err := json.Unmarshal(raw, &m); err != nil || m.ID == "" || m.FileName == "" {
+			_ = os.Remove(metaFull)
+			continue
+		}
+		if name != m.ID+".meta.json" || m.FileName != filepath.Base(m.FileName) ||
+			strings.ContainsAny(m.FileName, `/\`) {
+			_ = os.Remove(metaFull)
+			continue
+		}
+		dataPath := filepath.Join(s.dir, m.FileName)
+		if st, err := os.Stat(dataPath); err != nil || st.IsDir() {
+			_ = os.Remove(metaFull)
+			continue
+		}
+		roomID, err := uuid.Parse(m.RoomID)
+		if err != nil {
+			_ = os.Remove(metaFull)
+			continue
+		}
+		ownerID := uuid.Nil
+		if m.OwnerID != "" {
+			if parsed, err := uuid.Parse(m.OwnerID); err == nil {
+				ownerID = parsed
+			}
+		}
+		url := m.URL
+		if url == "" {
+			url = "/api/v1/relay/" + m.FileName
+		}
+		s.files[m.ID] = &FileInfo{
+			ID:        m.ID,
+			URL:       url,
+			Name:      m.Name,
+			Size:      m.Size,
+			Mime:      m.Mime,
+			RoomID:    roomID,
+			OwnerID:   ownerID,
+			Path:      dataPath,
+			FileName:  m.FileName,
+			CreatedAt: m.CreatedAt,
+		}
+		known[m.FileName] = true
+	}
+	// Remove incomplete uploads and data files with no valid metadata.
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if strings.HasSuffix(name, ".meta.json") {
+			continue
+		}
+		if strings.HasSuffix(name, ".part") || !known[name] {
+			_ = os.Remove(filepath.Join(s.dir, name))
 		}
 	}
 }
@@ -151,12 +227,11 @@ func (s *Service) SetClock(fn func() time.Time) {
 	}
 }
 
-func (s *Service) MaxBytes() int64    { return s.maxBytes }
-func (s *Service) TTL() time.Duration { return s.ttl }
-func (s *Service) Dir() string        { return s.dir }
+func (s *Service) MaxBytes() int64 { return s.maxBytes }
+func (s *Service) Dir() string     { return s.dir }
 
-// Save streams r to a temp file in the relay directory. The caller retains
-// ownership of r. On any error the partial file is removed.
+// Save streams r to a file in the relay directory and persists its metadata.
+// The caller retains ownership of r. On any error the partial file is removed.
 func (s *Service) Save(ctx context.Context, roomID, ownerID uuid.UUID, name, headerMime string, r io.Reader) (*FileInfo, error) {
 	name = filepath.Base(strings.TrimSpace(name))
 	if name == "" || name == "." || name == string(filepath.Separator) {
@@ -211,12 +286,37 @@ func (s *Service) Save(ctx context.Context, roomID, ownerID uuid.UUID, name, hea
 		Name:      name,
 		Size:      written,
 		Mime:      m,
-		ExpiresAt: now.Add(s.ttl),
 		RoomID:    roomID,
 		OwnerID:   ownerID,
 		Path:      finalPath,
 		FileName:  fileName,
 		CreatedAt: now,
+	}
+	meta := persistedMeta{
+		ID:        info.ID,
+		URL:       info.URL,
+		Name:      info.Name,
+		Size:      info.Size,
+		Mime:      info.Mime,
+		RoomID:    roomID.String(),
+		OwnerID:   ownerID.String(),
+		FileName:  fileName,
+		CreatedAt: now,
+	}
+	raw, err := json.Marshal(meta)
+	if err != nil {
+		_ = os.Remove(finalPath)
+		return nil, err
+	}
+	metaTmp := s.metaPath(id) + ".part"
+	if err := os.WriteFile(metaTmp, raw, 0o600); err != nil {
+		_ = os.Remove(finalPath)
+		return nil, err
+	}
+	if err := os.Rename(metaTmp, s.metaPath(id)); err != nil {
+		_ = os.Remove(metaTmp)
+		_ = os.Remove(finalPath)
+		return nil, err
 	}
 	s.mu.Lock()
 	s.files[id] = info
@@ -236,7 +336,8 @@ func (c ctxReader) Read(p []byte) (int, error) {
 	return c.r.Read(p)
 }
 
-// Get looks up a live relayed file. Expired entries are removed.
+// Get looks up a relayed file. Files do not expire; if the file vanished from
+// disk its metadata is cleaned up and it is reported as missing.
 func (s *Service) Get(id string) (*FileInfo, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -244,9 +345,9 @@ func (s *Service) Get(id string) (*FileInfo, bool) {
 	if !ok {
 		return nil, false
 	}
-	if !s.now().Before(info.ExpiresAt) {
+	if st, err := os.Stat(info.Path); err != nil || st.IsDir() {
 		delete(s.files, id)
-		_ = os.Remove(info.Path)
+		_ = os.Remove(s.metaPath(id))
 		return nil, false
 	}
 	return info, true
@@ -260,6 +361,7 @@ func (s *Service) DeleteByRoom(roomID uuid.UUID) {
 		if info.RoomID == roomID {
 			delete(s.files, id)
 			_ = os.Remove(info.Path)
+			_ = os.Remove(s.metaPath(id))
 		}
 	}
 }
@@ -271,38 +373,25 @@ func (s *Service) Delete(id string) {
 	if info, ok := s.files[id]; ok {
 		delete(s.files, id)
 		_ = os.Remove(info.Path)
+		_ = os.Remove(s.metaPath(id))
 	}
 }
 
-// Cleanup expires old files and returns how many were removed.
-func (s *Service) Cleanup() int {
+// PruneOrphans removes relayed files whose room no longer exists (keep
+// reports whether a room is still valid). Used on startup to reconcile disk
+// state with the database.
+func (s *Service) PruneOrphans(keep func(roomID uuid.UUID) bool) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := s.now()
 	removed := 0
 	for id, info := range s.files {
-		if !now.Before(info.ExpiresAt) {
-			delete(s.files, id)
-			_ = os.Remove(info.Path)
-			removed++
+		if keep != nil && keep(info.RoomID) {
+			continue
 		}
+		delete(s.files, id)
+		_ = os.Remove(info.Path)
+		_ = os.Remove(s.metaPath(id))
+		removed++
 	}
 	return removed
-}
-
-// StartJanitor periodically cleans expired files until ctx is cancelled.
-func (s *Service) StartJanitor(ctx context.Context, interval time.Duration) {
-	if interval <= 0 {
-		interval = 10 * time.Minute
-	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			s.Cleanup()
-		}
-	}
 }

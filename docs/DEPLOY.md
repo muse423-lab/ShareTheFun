@@ -29,7 +29,7 @@ Compose 会构建两个镜像：
 | `postgres` | `postgres:17-alpine` | 数据卷 `pgdata`；仅容器网络内可达，不暴露端口 |
 | `redis` | `redis:7-alpine` | 会话/限流；数据卷 `redisdata` |
 | `coturn` | `coturn/coturn:4.6.3-r0` | 配置 `deploy/coturn/turnserver.conf`，映射 3478 与 34500-34520/udp |
-| `server` | `deploy/Dockerfile.server`（多阶段，静态二进制 + alpine，非 root） | 启动时自动执行 SQL 迁移；临时媒体中继落在命名卷 `relaydata` |
+| `server` | `deploy/Dockerfile.server`（多阶段，静态二进制 + alpine，非 root） | 启动时自动执行 SQL 迁移；房间本地媒体文件持久落在命名卷 `relaydata` |
 | `web` | `deploy/Dockerfile.web`（node 构建 → Caddy） | Caddy 提供 SPA 静态文件并反代 `/api/*`（含 WebSocket Upgrade） |
 
 启动后访问 `http://<主机地址>/`（默认 `SITE_ADDRESS=:80`）。
@@ -73,13 +73,13 @@ COOKIE_SECURE=true
 | `WEB_ORIGIN` | `http://localhost` | 允许的前端 Origin（跨源 CORS / Cookie 配置） |
 | `COOKIE_SECURE` | `false` | HTTPS 必须设为 `true` |
 | `SESSION_TTL` | `168h` | 登录会话滑动过期时间 |
-| `RELAY_TTL` / `RELAY_MAX_BYTES` | `6h` / `1 GiB` | 本地媒体临时中继的过期时间与单文件上限 |
+| `RELAY_DIR` / `RELAY_MAX_BYTES` | `/data/relay` / `1 GiB` | 房间本地文件持久存储目录与单文件上限（不过期，随房间删除清理） |
 | `TURN_URLS` / `TURN_SECRET` / `TURN_TTL` / `STUN_URLS` | 见上文 | WebRTC ICE 配置 |
 | `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` / `SUPERADMIN_EMAIL` | 空 | 启动时创建超管或把同名已有用户提升为超管（不会修改已有用户的密码） |
 
 ## 数据、备份与升级
 
-- 持久数据：`pgdata`（账号、房间、消息、表情、快照）、`redisdata`（会话，丢失只会要求重新登录）、`relaydata`（仅临时中继文件，重启/过期自动清理）。
+- 持久数据：`pgdata`（账号、房间、消息、表情、快照）、`redisdata`（会话，丢失只会要求重新登录）、`relaydata`（房间本地上传文件，持久保存无过期时间，仅随房间删除清理；服务重启自动恢复元数据并清理无房间孤儿文件）。
 - 备份 PostgreSQL：
 
   ```bash

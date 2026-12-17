@@ -12,6 +12,7 @@ import {
   type ChatRecalledPayload,
   type MemberLeftPayload,
   type MemberPayload,
+  type MemberRolePayload,
   type PresencePayload,
   type RealtimeEvent,
   type ResumeEventsPayload,
@@ -143,6 +144,13 @@ export function applyEvent(state: RoomLiveState, event: RealtimeEvent): RoomLive
           next.room = { ...state.room, memberCount: next.members.length };
         }
       }
+      break;
+    }
+    case WS_EVENT_TYPES.roomMemberUpdated: {
+      const { userId, role } = event.payload as MemberRolePayload;
+      next.members = state.members.map((m) =>
+        m.userId === userId ? { ...m, role } : m,
+      );
       break;
     }
     case WS_EVENT_TYPES.roomUpdated: {

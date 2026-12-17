@@ -175,12 +175,11 @@ type RegisterRequest struct {
 
 // RelayFile defines model for RelayFile.
 type RelayFile struct {
-	ExpiresAt time.Time `json:"expiresAt"`
-	Id        string    `json:"id"`
-	Mime      string    `json:"mime"`
-	Name      string    `json:"name"`
-	Size      int64     `json:"size"`
-	Url       string    `json:"url"`
+	Id   string `json:"id"`
+	Mime string `json:"mime"`
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+	Url  string `json:"url"`
 }
 
 // Role defines model for Role.
@@ -295,6 +294,19 @@ type RoomMember struct {
 // RoomVisibility defines model for RoomVisibility.
 type RoomVisibility string
 
+// TransferRoomRequest defines model for TransferRoomRequest.
+type TransferRoomRequest struct {
+	UserId string `json:"userId"`
+}
+
+// UpdateRoomMemberRoleRequest defines model for UpdateRoomMemberRoleRequest.
+type UpdateRoomMemberRoleRequest struct {
+	// Role admin or member
+	//
+	// Example: admin
+	Role string `json:"role"`
+}
+
 // UpdateRoomRequest defines model for UpdateRoomRequest.
 type UpdateRoomRequest struct {
 	Description *string `json:"description,omitempty"`
@@ -401,5 +413,11 @@ type RenameRoomFileJSONRequestBody = RoomFileUpdateRequest
 // JoinRoomJSONRequestBody defines body for JoinRoom for application/json ContentType.
 type JoinRoomJSONRequestBody = JoinRoomRequest
 
+// UpdateRoomMemberRoleJSONRequestBody defines body for UpdateRoomMemberRole for application/json ContentType.
+type UpdateRoomMemberRoleJSONRequestBody = UpdateRoomMemberRoleRequest
+
 // UploadRelayMediaMultipartRequestBody defines body for UploadRelayMedia for multipart/form-data ContentType.
 type UploadRelayMediaMultipartRequestBody UploadRelayMediaMultipartBody
+
+// TransferRoomOwnershipJSONRequestBody defines body for TransferRoomOwnership for application/json ContentType.
+type TransferRoomOwnershipJSONRequestBody = TransferRoomRequest

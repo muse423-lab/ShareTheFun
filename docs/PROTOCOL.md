@@ -165,7 +165,7 @@
 
 每次成功应用动作后，服务端将 `{ stage, audio }` 快照写入 `room_snapshots`（含当时 `seq`）；服务重启或房间首次被访问时自动恢复。连接时 `room.snapshot` 总是携带当前 `stage` 与 `audio`。
 
-## 媒体代理与临时中继（W4）
+## 媒体代理与房间本地文件中继（W4）
 
 ### 媒体代理 `GET /api/v1/proxy/media?url=<绝对地址>`
 
@@ -175,14 +175,14 @@
 - 流式转发：32 KiB 缓冲边读边 flush，不缓存、不落盘，适合 FLV 直播长连接。
 - HLS/M3U 播放列表（`Content-Type` 含 `mpegurl`/`m3u8`，或最终 URL 路径以 `.m3u8`/`.m3u` 结尾）：读取整份播放列表（上限 4 MiB），把每个 URI 行以及注释行中的 `URI="..."` 属性解析为绝对地址（相对于重定向后的最终 URL）并改写为 `/api/v1/proxy/media?url=<url-encoded 绝对地址>`；`data:`、`skd:` 等非 http(s) 引用保持不变；返回 `Content-Type: application/vnd.apple.mpegurl; charset=utf-8`。由于 m3u8 内所有分片/密钥/子列表都已被改写，播放器后续请求会继续经过代理。
 
-### 本地媒体临时中继
+### 房间本地文件中继
 
 | 接口 | 说明 |
 |---|---|
-| `POST /api/v1/rooms/{code}/relay` | 房间成员上传本地音视频（multipart 字段 `file`）。仅接受 `audio/*`、`video/*`、`application/ogg`，或带音视频扩展名的 `application/octet-stream`；默认上限 1 GiB（`RELAY_MAX_BYTES`，可配）。流式写入 `RELAY_DIR`（默认 `<系统临时目录>/sharethefun-relay`），返回 `{ id, url, name, size, mime, expiresAt }`，`url` 形如 `/api/v1/relay/<uuid>.<ext>`（保留扩展名供播放器识别格式）。 |
+| `POST /api/v1/rooms/{code}/relay` | 房间成员上传本地音视频（multipart 字段 `file`）。仅接受 `audio/*`、`video/*`、`application/ogg`，或带音视频扩展名的 `application/octet-stream`；默认上限 1 GiB（`RELAY_MAX_BYTES`，可配）。流式写入 `RELAY_DIR`（默认 `<系统临时目录>/sharethefun-relay`），返回 `{ id, url, name, size, mime }`，`url` 形如 `/api/v1/relay/<uuid>.<ext>`（保留扩展名供播放器识别格式）。 |
 | `GET` / `HEAD /api/v1/relay/{file}` | 仅该文件所属房间的成员可访问；基于 `http.ServeContent` 支持 `Range`（206 / Content-Range / Accept-Ranges）与条件请求；响应带 `Content-Type`、`Content-Disposition: inline`、`Cache-Control: private, max-age=3600`。 |
 
-生命周期：默认 TTL 6 小时（`RELAY_TTL`），后台每 10 分钟清理过期文件；房间被删除或最后一名成员离开时立即删除该房间全部中继文件；服务重启时清理超过 TTL 的残留文件。内容只做房间内临时中转，结束后即删。
+生命周期：文件**没有过期时间**；元数据以 `<id>.meta.json` 与文件一同持久化在 `RELAY_DIR`，服务重启后自动恢复；房间被删除或最后一名成员离开时立即删除该房间全部中继文件；启动时根据数据库清理已不存在房间的孤儿文件。
 
 ## WebRTC 语音与屏幕共享（W5）
 

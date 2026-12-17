@@ -578,3 +578,69 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await alice.context.close();
   await bob.context.close();
 });
+
+test("members left-click menu: grant/revoke admin, transfer ownership and kick", async ({
+  browser,
+}) => {
+  const alice = await newUserWithContext(browser, "alice");
+  const bob = await newUserWithContext(browser, "bob");
+  const carol = await newUserWithContext(browser, "carol");
+  const code = await createPublicRoom(alice.page, uniqueName("Members"));
+  await joinRoom(bob.page, code);
+  await joinRoom(carol.page, code);
+
+  await alice.page.getByRole("tab", { name: "成员" }).click();
+  const rowFor = (page: Page, name: string) =>
+    page.locator("aside li button", { hasText: name }).first();
+
+  // Left-clicking another member opens the management submenu.
+  await rowFor(alice.page, bob.username).click();
+  const menu = alice.page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "转让房主" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "赋予管理权限" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "踢出房间" })).toBeVisible();
+
+  // Grant admin to Bob, verify Bob sees the admin badge, then revoke and re-grant.
+  await menu.getByRole("menuitem", { name: "赋予管理权限" }).click();
+  await expect(menu).toHaveCount(0);
+  await bob.page.getByRole("tab", { name: "成员" }).click();
+  await expect(bob.page.locator("aside").getByText("管理员").first()).toBeVisible();
+
+  await rowFor(alice.page, bob.username).click();
+  await alice.page.getByRole("menu").getByRole("menuitem", { name: "取消管理权限" }).click();
+  await expect(bob.page.locator("aside").getByText("管理员")).toHaveCount(0);
+  await rowFor(alice.page, bob.username).click();
+  await alice.page.getByRole("menu").getByRole("menuitem", { name: "赋予管理权限" }).click();
+  await expect(bob.page.locator("aside").getByText("管理员").first()).toBeVisible();
+
+  // Transfer ownership to Bob (Alice becomes admin).
+  await rowFor(alice.page, bob.username).click();
+  await alice.page.getByRole("menu").getByRole("menuitem", { name: "转让房主" }).click();
+  const transferDialog = alice.page.getByRole("dialog");
+  await expect(transferDialog).toContainText("转让房主");
+  await transferDialog.getByRole("button", { name: "确认转让" }).click();
+  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  await expect(bob.page.locator("aside").getByText("房主").first()).toBeVisible();
+  await expect(alice.page.locator("aside").getByText("管理员").first()).toBeVisible();
+
+  // Admin Alice no longer gets a menu for the new owner Bob.
+  await rowFor(alice.page, bob.username).click();
+  await expect(alice.page.getByRole("menu")).toHaveCount(0);
+
+  // New owner Bob kicks Carol; Carol is redirected to the lobby.
+  await rowFor(bob.page, carol.username).click();
+  const bobMenu = bob.page.getByRole("menu");
+  await bobMenu.getByRole("menuitem", { name: "踢出房间" }).click();
+  const kickDialog = bob.page.getByRole("dialog");
+  await expect(kickDialog).toContainText("移出成员");
+  await kickDialog.getByRole("button", { name: "移出" }).click();
+  await expect(bob.page.getByRole("dialog")).toHaveCount(0);
+  await expect(carol.page).toHaveURL(/\/$/);
+  await expect(carol.page.getByText("你已被移出房间")).toBeVisible();
+  await expect(bob.page.locator("aside li button", { hasText: carol.username })).toHaveCount(0);
+
+  await alice.context.close();
+  await bob.context.close();
+  await carol.context.close();
+});

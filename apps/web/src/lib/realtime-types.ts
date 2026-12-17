@@ -55,6 +55,11 @@ export interface MemberLeftPayload {
   userId: string;
 }
 
+export interface MemberRolePayload {
+  userId: string;
+  role: "owner" | "admin" | "member";
+}
+
 export interface RoomUpdatedPayload {
   room: Room;
 }
@@ -145,6 +150,8 @@ export const WS_EVENT_TYPES = {
   presenceLeft: "presence.left",
   roomMemberJoined: "room.member.joined",
   roomMemberLeft: "room.member.left",
+  roomMemberUpdated: "room.member.updated",
+  roomKicked: "room.kicked",
   roomUpdated: "room.updated",
   roomDeleted: "room.deleted",
   chatNew: "chat.new",

@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -73,12 +74,15 @@ func run() error {
 	sessions := session.NewManager(rdb, cfg.SessionTTL)
 	hub := realtime.NewHub(log)
 	activitySvc := activity.NewService(hub, httpapi.NewSnapshotStore(queries), log)
-	relaySvc, err := relay.NewService(cfg.RelayDir, cfg.RelayTTL, cfg.RelayMaxBytes)
+	relaySvc, err := relay.NewService(cfg.RelayDir, cfg.RelayMaxBytes)
 	if err != nil {
 		return err
 	}
-	go relaySvc.StartJanitor(ctx, 10*time.Minute)
-	log.Info("media relay ready", "dir", relaySvc.Dir(), "ttl", cfg.RelayTTL, "maxBytes", cfg.RelayMaxBytes)
+	removedOrphans := relaySvc.PruneOrphans(func(roomID uuid.UUID) bool {
+		_, err := queries.GetRoomByID(ctx, roomID)
+		return err == nil
+	})
+	log.Info("media relay ready", "dir", relaySvc.Dir(), "maxBytes", cfg.RelayMaxBytes, "prunedOrphans", removedOrphans)
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           httpapi.NewServer(cfg, log, pool, queries, sessions, rdb, hub, activitySvc, relaySvc).Router(),

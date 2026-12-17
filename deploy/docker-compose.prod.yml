@@ -61,7 +61,6 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       RELAY_DIR: /data/relay
-      RELAY_TTL: ${RELAY_TTL:-6h}
       RELAY_MAX_BYTES: ${RELAY_MAX_BYTES:-1073741824}
       TURN_URLS: ${TURN_URLS:-turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp}
       TURN_SECRET: ${TURN_SECRET:-sharethefun-dev-secret}

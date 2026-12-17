@@ -53,6 +53,15 @@ type wsMemberLeftPayload struct {
 	UserID string `json:"userId"`
 }
 
+type wsMemberUpdatedPayload struct {
+	UserID string `json:"userId"`
+	Role   string `json:"role"`
+}
+
+type wsRoomKickedPayload struct {
+	RoomID string `json:"roomId"`
+}
+
 type wsRoomUpdatedPayload struct {
 	Room api.Room `json:"room"`
 }

@@ -251,6 +251,74 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /api/v1/rooms/{code}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      operationId: updateRoomMemberRole
+      tags: [rooms]
+      summary: Grant or revoke room admin privileges (owner only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRoomMemberRoleRequest"
+      responses:
+        "204":
+          description: Role updated
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: kickRoomMember
+      tags: [rooms]
+      summary: Remove a member from the room (owner or admin)
+      responses:
+        "204":
+          description: Member removed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/rooms/{code}/transfer:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    post:
+      operationId: transferRoomOwnership
+      tags: [rooms]
+      summary: Transfer room ownership to another member (owner only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferRoomRequest"
+      responses:
+        "204":
+          description: Ownership transferred
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/rooms/{code}/leave:
     parameters:
       - $ref: "#/components/parameters/RoomCode"
@@ -875,7 +943,7 @@ components:
             $ref: "#/components/schemas/Message"
     RelayFile:
       type: object
-      required: [id, url, name, size, mime, expiresAt]
+      required: [id, url, name, size, mime]
       properties:
         id:
           type: string
@@ -888,9 +956,6 @@ components:
           format: int64
         mime:
           type: string
-        expiresAt:
-          type: string
-          format: date-time
     IceServer:
       type: object
       required: [urls]
@@ -998,6 +1063,20 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+    UpdateRoomMemberRoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          description: admin or member
+          example: admin
+    TransferRoomRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
     ErrorBody:
       type: object
       required: [code, message]

@@ -25,7 +25,6 @@ type Config struct {
 	LogLevel           string
 
 	RelayDir      string
-	RelayTTL      time.Duration
 	RelayMaxBytes int64
 
 	TurnURLs   []string
@@ -52,7 +51,6 @@ func Load() Config {
 		SuperadminPassword: getenv("SUPERADMIN_PASSWORD", ""),
 		LogLevel:           getenv("LOG_LEVEL", "info"),
 		RelayDir:           getenv("RELAY_DIR", filepath.Join(os.TempDir(), "sharethefun-relay")),
-		RelayTTL:           getenvDuration("RELAY_TTL", 6*time.Hour),
 		RelayMaxBytes:      getenvInt64("RELAY_MAX_BYTES", 1<<30),
 		TurnURLs:           getenvList("TURN_URLS", "turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp"),
 		TurnSecret:         getenv("TURN_SECRET", "sharethefun-dev-secret"),

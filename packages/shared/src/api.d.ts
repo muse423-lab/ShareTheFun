@@ -166,6 +166,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rooms/{code}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a member from the room (owner or admin) */
+        delete: operations["kickRoomMember"];
+        options?: never;
+        head?: never;
+        /** Grant or revoke room admin privileges (owner only) */
+        patch: operations["updateRoomMemberRole"];
+        trace?: never;
+    };
+    "/api/v1/rooms/{code}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer room ownership to another member (owner only) */
+        post: operations["transferRoomOwnership"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rooms/{code}/leave": {
         parameters: {
             query?: never;
@@ -492,8 +534,6 @@ export interface components {
             /** Format: int64 */
             size: number;
             mime: string;
-            /** Format: date-time */
-            expiresAt: string;
         };
         IceServer: {
             urls: string[];
@@ -557,6 +597,16 @@ export interface components {
         };
         RoomFileUpdateRequest: {
             name: string;
+        };
+        UpdateRoomMemberRoleRequest: {
+            /**
+             * @description admin or member
+             * @example admin
+             */
+            role: string;
+        };
+        TransferRoomRequest: {
+            userId: string;
         };
         ErrorBody: {
             /** @example invalid_credentials */
@@ -936,6 +986,91 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    kickRoomMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Member removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateRoomMemberRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRoomMemberRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Role updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    transferRoomOwnership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferRoomRequest"];
+            };
+        };
+        responses: {
+            /** @description Ownership transferred */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     leaveRoom: {

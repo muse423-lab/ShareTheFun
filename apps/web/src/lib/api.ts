@@ -140,6 +140,21 @@ export const api = {
       }),
     leave: (code: string) =>
       request<void>(`/rooms/${encodeURIComponent(code)}/leave`, { method: "POST" }),
+    updateMemberRole: (code: string, userId: string, role: "admin" | "member") =>
+      request<void>(
+        `/rooms/${encodeURIComponent(code)}/members/${encodeURIComponent(userId)}`,
+        { method: "PATCH", body: JSON.stringify({ role }) },
+      ),
+    kickMember: (code: string, userId: string) =>
+      request<void>(
+        `/rooms/${encodeURIComponent(code)}/members/${encodeURIComponent(userId)}`,
+        { method: "DELETE" },
+      ),
+    transferOwner: (code: string, userId: string) =>
+      request<void>(`/rooms/${encodeURIComponent(code)}/transfer`, {
+        method: "POST",
+        body: JSON.stringify({ userId }),
+      }),
     files: (code: string) =>
       request<RoomFileListResponse>(`/rooms/${encodeURIComponent(code)}/files`),
     createFolder: (code: string, body: RoomFolderCreateRequest) =>

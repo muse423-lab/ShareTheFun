@@ -162,16 +162,15 @@ func (s *Server) handleRelayUpload(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, api.RelayFile{
-		Id:        info.ID,
-		Url:       info.URL,
-		Name:      info.Name,
-		Size:      info.Size,
-		Mime:      info.Mime,
-		ExpiresAt: info.ExpiresAt.UTC(),
+		Id:   info.ID,
+		Url:  info.URL,
+		Name: info.Name,
+		Size: info.Size,
+		Mime: info.Mime,
 	})
 }
 
-// handleRelayGet serves an ephemeral relayed file with Range support to room members.
+// handleRelayGet serves a room relayed file with Range support to room members.
 func (s *Server) handleRelayGet(c *gin.Context) {
 	user, _ := currentUser(c)
 	fileParam := c.Param("file")

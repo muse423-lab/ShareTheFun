@@ -32,6 +32,7 @@ import { MediaMeshProvider, useMediaMesh } from "@/hooks/useMediaMesh";
 import { useRoomRealtime } from "@/hooks/useRoomRealtime";
 import { t } from "@/i18n";
 import { api, ApiError, type Room, type RoomDetail, type RoomMember } from "@/lib/api";
+import { WS_EVENT_TYPES } from "@/lib/realtime-types";
 import { useAuthStore } from "@/stores/auth";
 import { cn } from "@/lib/utils";
 
@@ -95,6 +96,18 @@ export default function RoomPage() {
     queryClient.removeQueries({ queryKey: ["room-messages", code] });
     navigate("/", { replace: true });
   }, [state.deleted, code, navigate, queryClient, toast]);
+
+  // If an owner/admin removes this user from the room, leave the room view.
+  useEffect(() => {
+    return subscribe((env) => {
+      if (env.type !== WS_EVENT_TYPES.roomKicked) return;
+      toast(t("room.kicked"), "info");
+      void queryClient.invalidateQueries({ queryKey: ["rooms"] });
+      queryClient.removeQueries({ queryKey: ["room", code] });
+      queryClient.removeQueries({ queryKey: ["room-messages", code] });
+      navigate("/", { replace: true });
+    });
+  }, [subscribe, code, navigate, queryClient, toast]);
 
   async function handleCopy() {
     try {
@@ -201,8 +214,14 @@ export default function RoomPage() {
         detail.members.filter((m) => m.online).map((m) => [m.userId, true as const]),
       );
   const myMember = members.find((m) => m.userId === user.id);
+  // Keep the caller's effective role in sync with live member role updates
+  // (ownership transfer / admin grant or revoke).
+  const effectiveRoom: Room =
+    myMember && myMember.role !== room.myRole ? { ...room, myRole: myMember.role } : room;
   const canControl =
-    room.myRole === "owner" || room.myRole === "admin" || Boolean(myMember?.isController);
+    effectiveRoom.myRole === "owner" ||
+    effectiveRoom.myRole === "admin" ||
+    Boolean(myMember?.isController);
 
   return (
     <>
@@ -215,7 +234,7 @@ export default function RoomPage() {
         <FileMeshProvider myUserId={user.id} sendSignal={sendSignal} subscribe={subscribe}>
           <MemberRoomView
             code={code}
-            room={room}
+            room={effectiveRoom}
             members={members}
             online={online}
             canControl={canControl}
@@ -546,6 +565,7 @@ function MemberRoomView({
               {panelTab === "members" && (
                 <div className="h-full overflow-y-auto p-4">
                   <MembersPanel
+                    code={code}
                     members={members}
                     online={online}
                     currentUserId={user.id}
