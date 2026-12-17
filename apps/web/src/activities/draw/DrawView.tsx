@@ -248,9 +248,9 @@ export function DrawView({
   );
 
   return (
-    <div className="relative flex min-h-full flex-col p-4 sm:p-5">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
-        <div className="flex min-w-0 flex-col gap-3">
+    <div className="relative flex h-full min-h-[420px] flex-col overflow-y-auto p-3 sm:p-4">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-4 lg:grid-cols-[minmax(0,1fr)_220px] lg:grid-rows-1">
+        <div className="flex min-h-0 min-w-0 flex-col gap-2.5">
           {/* Header row */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -283,7 +283,7 @@ export function DrawView({
 
           {/* Lobby / ended */}
           {(phase === "lobby" || phase === "ended") && (
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-white/12 bg-white/[0.02] p-8 text-center">
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto rounded-xl border border-dashed border-white/12 bg-white/[0.02] p-6 text-center">
               <p className="text-lg font-bold text-foreground">
                 {phase === "ended" ? t("draw.ended") : t("feature.draw")}
               </p>
@@ -329,7 +329,7 @@ export function DrawView({
 
           {/* Choosing */}
           {phase === "choosing" && (
-            <div className="flex flex-col items-center gap-4 rounded-xl border border-white/8 bg-white/[0.03] p-8 text-center">
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.03] p-6 text-center">
               <p className="text-sm font-semibold text-foreground">
                 {isDrawer
                   ? t("draw.choosing.drawer")
@@ -402,41 +402,43 @@ export function DrawView({
                 )}
               </div>
 
-              <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-white/8 bg-white shadow-card">
-                <canvas
-                  ref={canvasRef}
-                  width={CANVAS_W}
-                  height={CANVAS_H}
-                  data-stf-canvas
-                  className={cn(
-                    "absolute inset-0 h-full w-full touch-none",
-                    canDraw ? "cursor-crosshair" : "cursor-default",
-                  )}
-                  onPointerDown={handlePointerDown}
-                  onPointerMove={handlePointerMove}
-                  onPointerUp={handlePointerUp}
-                  onPointerCancel={handlePointerUp}
-                />
-                {phase === "roundEnd" && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0b1020]/75 p-4 text-center backdrop-blur-[2px]">
-                    <p className="rounded-xl border border-primary/40 bg-[#111831] px-5 py-2 text-xl font-bold text-foreground shadow-float">
-                      {t("draw.answer", { word: state.revealedWord ?? "" })}
-                    </p>
-                    {canControl && (
-                      <Button
-                        onClick={() => void send("next")}
-                        disabled={pending}
-                      >
-                        {pending ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Play className="h-4 w-4" />
-                        )}
-                        {state.round < state.totalRounds ? t("draw.nextRound") : t("draw.finish")}
-                      </Button>
+              <div className="draw-canvas-area relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+                <div className="draw-canvas-frame relative overflow-hidden rounded-xl border border-white/8 bg-white shadow-card">
+                  <canvas
+                    ref={canvasRef}
+                    width={CANVAS_W}
+                    height={CANVAS_H}
+                    data-stf-canvas
+                    className={cn(
+                      "absolute inset-0 h-full w-full touch-none",
+                      canDraw ? "cursor-crosshair" : "cursor-default",
                     )}
-                  </div>
-                )}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                  />
+                  {phase === "roundEnd" && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0b1020]/75 p-4 text-center backdrop-blur-[2px]">
+                      <p className="rounded-xl border border-primary/40 bg-[#111831] px-5 py-2 text-xl font-bold text-foreground shadow-float">
+                        {t("draw.answer", { word: state.revealedWord ?? "" })}
+                      </p>
+                      {canControl && (
+                        <Button
+                          onClick={() => void send("next")}
+                          disabled={pending}
+                        >
+                          {pending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Play className="h-4 w-4" />
+                          )}
+                          {state.round < state.totalRounds ? t("draw.nextRound") : t("draw.finish")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Drawer tools */}
@@ -565,7 +567,7 @@ export function DrawView({
         </div>
 
         {/* Sidebar: scores + notices */}
-        <div className="flex flex-col gap-2.5">
+        <div className="flex min-h-0 flex-col gap-2.5 overflow-y-auto">
           <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
               <Trophy className="h-3.5 w-3.5 text-primary" />

@@ -497,6 +497,14 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(aliceStage).toContainText("Song B");
   await expect(bobStage).toContainText("Song B");
 
+  // The playlist is hidden until the queue toggle button in the control bar is clicked.
+  await expect(bobStage.locator("[data-stf-playlist]")).toHaveCount(0);
+  const queueToggle = bobStage.getByRole("button", { name: "播放队列列表" });
+  await expect(queueToggle).toHaveAttribute("aria-pressed", "false");
+  await queueToggle.click();
+  await expect(queueToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(bobStage.locator("[data-stf-playlist]")).toBeVisible();
+
   // Playing a song already in the playlist from the file manager switches to
   // the existing queue entry instead of appending a duplicate.
   await filesSection
@@ -555,7 +563,9 @@ test("file manager: folders, empty location, add while playing, switch watch and
   await expect(aliceStage.locator("[data-stf-listen-title]")).toHaveText("Song C");
   await expect(aliceStage.locator("[data-stf-lyrics]")).toContainText("Hello lyric line");
   await expect(aliceStage.locator("[data-stf-lyrics]")).toContainText("Second lyric line");
+  await expect(aliceStage.locator("[data-stf-lyric-line='0']")).toHaveAttribute("data-time", "0");
   await expect(aliceStage.locator("[data-stf-lyric-line][data-active='true']")).toHaveCount(1);
+  await expect(aliceStage.locator("[data-stf-playlist]")).toHaveCount(0);
   const controls = aliceStage.locator("[data-stf-listen-controls]");
   await expect(controls).toBeVisible();
   await expect(controls.locator("[data-stf-listen-title]")).toHaveText("Song C");

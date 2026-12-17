@@ -460,6 +460,8 @@ export const zhCN = {
   "activity.listen.mode.one": "单曲循环",
   "activity.listen.mode.shuffle": "随机播放",
   "activity.listen.clear": "清空",
+  "activity.listen.playlistToggle": "播放队列列表",
+  "activity.listen.seekLine": "跳转到这句歌词",
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

@@ -60,7 +60,7 @@ export function ScreenActivityView({ envelope, canControl, sendAction }: Activit
 
   if (!presenterId) {
     return (
-      <div className="flex min-h-full flex-col items-center justify-center gap-3 p-10 text-center">
+      <div className="flex h-full min-h-[360px] flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
         <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/8 bg-white/[0.04] text-primary">
           <MonitorUp className="h-6 w-6" />
         </span>
@@ -70,57 +70,60 @@ export function ScreenActivityView({ envelope, canControl, sendAction }: Activit
   }
 
   return (
-    <div className="relative flex min-h-full flex-col p-4 sm:p-5">
-      <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/8 bg-black">
-        <video
-          ref={videoRef}
-          className="absolute inset-0 h-full w-full object-contain"
-          muted
-          playsInline
-          autoPlay
-        />
+    <div className="relative h-full min-h-[360px] w-full overflow-hidden bg-black">
+      <video
+        ref={videoRef}
+        className="absolute inset-0 h-full w-full object-contain"
+        muted
+        playsInline
+        autoPlay
+      />
 
-        {!hasVideo && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-4 text-center text-white">
-            <MonitorUp className="h-9 w-9 text-primary" />
-            <p className="text-sm font-semibold">{t("screen.connecting")}</p>
-            <p className="max-w-md text-xs text-white/55">
-              {t("screen.presenting", { name: presenterName })}
-            </p>
-          </div>
-        )}
-
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
-          <span className="max-w-[60%] truncate rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-sm">
-            {t("feature.screen")}
-            {state?.title ? ` · ${state.title}` : ""}
-          </span>
-          {(isPresenter || canControl) && (
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={() => void handleStop()}
-              className="pointer-events-auto bg-black/60"
-            >
-              <Square className="h-3.5 w-3.5" />
-              {t("screen.stop")}
-            </Button>
-          )}
+      {!hasVideo && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-4 text-center text-white">
+          <MonitorUp className="h-9 w-9 text-primary" />
+          <p className="text-sm font-semibold">{t("screen.connecting")}</p>
+          <p className="max-w-md text-xs text-white/55">
+            {t("screen.presenting", { name: presenterName })}
+          </p>
         </div>
+      )}
+
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-3">
+        <span className="max-w-[60%] truncate rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-sm">
+          {t("feature.screen")}
+          {state?.title ? ` · ${state.title}` : ""}
+        </span>
+        {(isPresenter || canControl) && (
+          <Button
+            size="sm"
+            variant="destructive"
+            onClick={() => void handleStop()}
+            className="pointer-events-auto bg-black/60"
+          >
+            <Square className="h-3.5 w-3.5" />
+            {t("screen.stop")}
+          </Button>
+        )}
       </div>
 
-      <p className="mt-3 text-xs text-muted-foreground">
-        {isPresenter
-          ? t("screen.hint.presenter")
-          : t("screen.hint.viewer", { name: presenterName })}
-      </p>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-2 p-3">
+        <p className="max-w-[70%] rounded-md border border-white/10 bg-black/55 px-2 py-1 text-[11px] text-white/75 backdrop-blur-sm">
+          {isPresenter
+            ? t("screen.hint.presenter")
+            : t("screen.hint.viewer", { name: presenterName })}
+        </p>
         {mesh.audioBlocked && (
-          <Button size="sm" variant="secondary" onClick={mesh.activateAudio}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="pointer-events-auto"
+            onClick={mesh.activateAudio}
+          >
             {t("voice.activateAudio")}
           </Button>
         )}
-        <span className="text-[11px] text-muted-foreground/70 lg:hidden">
+        <span className="text-[11px] text-white/45 lg:hidden">
           {t("common.desktopRecommended")}
         </span>
       </div>

@@ -210,6 +210,16 @@
   }
 }
 
+/* Draw canvas area: constrain a 4:3 canvas to fit inside the available stage box. */
+.draw-canvas-area {
+  container-type: size;
+}
+
+.draw-canvas-frame {
+  width: min(100%, calc(100cqh * 4 / 3));
+  aspect-ratio: 4 / 3;
+}
+
 /* Soft top/bottom fade so lyric lines blend into the player card. */
 .lyrics-fade {
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);

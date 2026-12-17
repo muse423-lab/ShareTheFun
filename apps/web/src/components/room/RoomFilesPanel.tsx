@@ -82,6 +82,13 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
   const [renamePending, setRenamePending] = useState(false);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [showLyrics, setShowLyrics] = useState(false);
+
+  const isFileActivity = stage.kind === "" || stage.kind === "watch" || stage.kind === "listen";
+  // Follow the activity selected above: 一起看 -> watch tree, 一起听 -> listen tree.
+  useEffect(() => {
+    if (stage.kind === "watch") setCategory("watch");
+    else if (stage.kind === "listen") setCategory("listen");
+  }, [stage.kind]);
   const [localError, setLocalError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RoomFile | null>(null);
   const [deletePending, setDeletePending] = useState(false);
@@ -212,6 +219,9 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
   }
 
   const shownError = localError;
+
+  // 一起玩 / 共享屏幕 do not use the media library; hide it until a file activity is active.
+  if (!isFileActivity) return null;
 
   return (
     <section className="flex flex-col gap-2" data-stf-files-section>

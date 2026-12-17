@@ -107,9 +107,9 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
   };
 
   return (
-    <div className="relative flex min-h-full flex-col p-4 sm:p-5">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_230px]">
-        <div className="flex min-w-0 flex-col gap-3">
+    <div className="relative flex h-full min-h-[420px] flex-col overflow-y-auto p-3 sm:p-4">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-4 lg:grid-cols-[minmax(0,1fr)_230px] lg:grid-rows-1">
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 rounded-lg border border-white/8 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-foreground">
               <span
@@ -126,9 +126,10 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
             </span>
           </div>
 
+          <div className="flex min-h-0 flex-1 items-center justify-center">
           <svg
             viewBox="0 0 560 560"
-            className="mx-auto w-full max-w-[540px] touch-none select-none rounded-xl shadow-card"
+            className="h-full max-h-full w-full max-w-full touch-none select-none rounded-xl shadow-card"
             role="img"
             aria-label={t("feature.gomoku")}
             data-stf-gomoku-board
@@ -226,8 +227,9 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
               )),
             )}
           </svg>
+          </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
             {canControl || myColor !== 0 ? (
               <div className="flex flex-wrap items-center gap-2">
                 {myColor !== 0 && state.status === "playing" && (
@@ -262,7 +264,7 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
           </div>
         </div>
 
-        <div className="flex flex-col gap-2.5">
+        <div className="flex min-h-0 flex-col gap-2.5 overflow-y-auto">
           {seatCard("black", black)}
           {seatCard("white", white)}
           <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3 text-[11px] leading-relaxed text-muted-foreground">

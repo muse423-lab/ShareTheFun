@@ -95,6 +95,7 @@ export function ListenView({
   const [pending, setPending] = useState(false);
   const [volume, setVolume] = useState(0.8);
   const [muted, setMuted] = useState(false);
+  const [playlistOpen, setPlaylistOpen] = useState(false);
 
   // ---- Lyrics: find a matching .lrc in the 一起听 file library ----
   const lyricFile = useMemo(
@@ -144,7 +145,7 @@ export function ListenView({
     [lyrics, pos],
   );
   const lyricsBoxRef = useRef<HTMLDivElement | null>(null);
-  const activeLineRef = useRef<HTMLParagraphElement | null>(null);
+  const activeLineRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     const box = lyricsBoxRef.current;
     const line = activeLineRef.current;
@@ -198,8 +199,15 @@ export function ListenView({
     await send("mode.set", { mode: next });
   }
 
+  function handleLyricSeek(time: number) {
+    if (!canControl || pending) return;
+    const target = Math.max(0, dur > 0 ? Math.min(dur, time) : time);
+    void send("seek", { position: target });
+  }
+
   const shownError = engine.error ?? error;
   const percent = dur > 0 ? Math.min(100, (pos / dur) * 100) : 0;
+  const showPlaylist = playlistOpen && queue.length > 0;
   const modeLabel = t(modeLabelKey(mode));
   const ModeIcon = mode === "one" ? Repeat1 : mode === "shuffle" ? Shuffle : Repeat;
   const initial = (current?.title || "♪").trim().slice(0, 1).toUpperCase();
@@ -231,7 +239,7 @@ export function ListenView({
           <div
             className={cn(
               "listen-stage-grid",
-              queue.length === 0 && "listen-no-playlist",
+              !showPlaylist && "listen-no-playlist",
             )}
           >
             {/* Left: large rotating vinyl disc with tonearm */}
@@ -329,24 +337,39 @@ export function ListenView({
                     </p>
                   </div>
                 ) : (
-                  <div className="flex min-h-full flex-col justify-center gap-3.5 py-6 text-left">
+                  <div className="flex min-h-full flex-col justify-center gap-1 py-6 text-left">
                     {lyrics.map((line, idx) => {
                       const active = idx === activeLyricIndex;
                       return (
-                        <p
+                        <button
                           key={`${line.time}-${idx}`}
                           ref={active ? activeLineRef : undefined}
+                          type="button"
+                          disabled={!canControl}
+                          onClick={() => handleLyricSeek(line.time)}
                           data-stf-lyric-line={idx}
+                          data-time={line.time}
                           data-active={active ? "true" : undefined}
+                          title={canControl ? t("activity.listen.seekLine") : undefined}
                           className={cn(
-                            "origin-left text-left text-base leading-relaxed transition-all duration-300 sm:text-[17px]",
+                            "flex w-full origin-left cursor-pointer items-baseline gap-3 rounded-lg px-2 py-1.5 text-left transition-all duration-300 disabled:cursor-default",
                             active
-                              ? "scale-[1.03] font-bold text-primary drop-shadow-[0_0_12px_rgba(110,168,255,0.35)]"
-                              : "text-white/35",
+                              ? "scale-[1.02] font-bold text-primary drop-shadow-[0_0_12px_rgba(110,168,255,0.35)]"
+                              : "text-white/35 hover:bg-white/[0.04] hover:text-white/60",
                           )}
                         >
-                          {line.text}
-                        </p>
+                          <span
+                            className={cn(
+                              "tabular w-11 shrink-0 font-mono text-[11px] font-normal",
+                              active ? "text-primary/75" : "text-white/25",
+                            )}
+                          >
+                            {formatClock(line.time)}
+                          </span>
+                          <span className="min-w-0 flex-1 text-base leading-relaxed sm:text-[17px]">
+                            {line.text}
+                          </span>
+                        </button>
                       );
                     })}
                   </div>
@@ -369,8 +392,8 @@ export function ListenView({
               )}
             </div>
 
-            {/* Right (desktop): floating playlist panel like the reference */}
-            {queue.length > 0 && (
+            {/* Right (desktop): playlist panel, shown after clicking the queue toggle */}
+            {showPlaylist && (
               <aside
                 data-stf-playlist
                 className="flex min-h-0 max-h-[190px] flex-col overflow-hidden border-t border-white/8 bg-night/40 xl:max-h-none xl:border-l xl:border-t-0"
@@ -486,7 +509,7 @@ export function ListenView({
             className="relative flex h-20 shrink-0 items-center gap-2 border-t border-white/8 bg-night/60 px-3 backdrop-blur-sm sm:gap-4 sm:px-6"
           >
             {/* Left: song title (14px) + artist */}
-            <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-1 basis-0 flex-col justify-center">
               <p
                 data-stf-listen-title
                 className="truncate text-sm font-semibold text-foreground"
@@ -500,7 +523,7 @@ export function ListenView({
             </div>
 
             {/* Middle: prev / play-pause / next + progress bar */}
-            <div className="flex min-w-0 flex-[1.8] flex-col items-center justify-center gap-1">
+            <div className="flex min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1">
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <Button
                   variant="ghost"
@@ -547,8 +570,8 @@ export function ListenView({
                   <SkipForward className="h-4 w-4" />
                 </Button>
               </div>
-              <div className="flex w-full max-w-[520px] items-center gap-2">
-                <span className="tabular w-9 shrink-0 text-right font-mono text-[10px] text-muted-foreground">
+              <div className="flex w-full max-w-[420px] items-center gap-2">
+                <span className="tabular hidden w-9 shrink-0 text-right font-mono text-[10px] text-muted-foreground sm:block">
                   {formatClock(pos)}
                 </span>
                 {canControl ? (
@@ -557,7 +580,7 @@ export function ListenView({
                     position={pos}
                     disabled={pending || dur <= 0}
                     onCommit={(v) => void send("seek", { position: v })}
-                    className="min-w-0"
+                    className="min-w-0 w-full"
                   />
                 ) : (
                   <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/10">
@@ -567,14 +590,14 @@ export function ListenView({
                     />
                   </div>
                 )}
-                <span className="tabular w-9 shrink-0 font-mono text-[10px] text-muted-foreground">
+                <span className="tabular hidden w-9 shrink-0 font-mono text-[10px] text-muted-foreground sm:block">
                   {formatClock(dur)}
                 </span>
               </div>
             </div>
 
-            {/* Right: volume + play mode */}
-            <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-2">
+            {/* Right: volume + play mode + playlist toggle */}
+            <div className="flex min-w-0 flex-1 basis-0 items-center justify-end gap-0.5 sm:gap-1.5">
               <button
                 type="button"
                 onClick={() => setMuted((v) => !v)}
@@ -601,7 +624,7 @@ export function ListenView({
                   if (next > 0) setMuted(false);
                 }}
                 aria-label={t("activity.listen.volume")}
-                className="h-1.5 w-14 cursor-pointer accent-[#6ea8ff] sm:w-24"
+                className="hidden h-1.5 w-16 cursor-pointer accent-[#6ea8ff] sm:block lg:w-24"
               />
               <button
                 type="button"
@@ -609,9 +632,25 @@ export function ListenView({
                 disabled={!canControl || pending}
                 title={`${t("activity.listen.mode")}：${modeLabel}`}
                 aria-label={`${t("activity.listen.mode")}：${modeLabel}`}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <ModeIcon className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlaylistOpen((v) => !v)}
+                disabled={queue.length === 0}
+                aria-pressed={showPlaylist}
+                aria-label={t("activity.listen.playlistToggle")}
+                title={t("activity.listen.playlistToggle")}
+                className={cn(
+                  "inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-40",
+                  showPlaylist
+                    ? "bg-primary/15 text-primary"
+                    : "text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",
+                )}
+              >
+                <ListMusic className="h-4 w-4" />
               </button>
             </div>
           </div>
