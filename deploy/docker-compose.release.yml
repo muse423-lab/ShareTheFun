@@ -1,0 +1,12 @@
+# Override picked automatically by deploy.sh inside a prebuilt release bundle
+# (folder containing `sharethefun-server` and `web/`): use the prebuilt binary
+# and static frontend instead of building from source.
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server.release
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web.release

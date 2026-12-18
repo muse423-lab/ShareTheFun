@@ -112,6 +112,19 @@ cp deploy/.env.example deploy/.env   # 修改密码、TURN_SECRET、SITE_ADDRESS
 
 设置 `SITE_ADDRESS=你的域名` 后 Caddy 自动申请并续期 Let's Encrypt 证书。完整说明（HTTPS、TURN/NAT、备份升级、排障）见 [`docs/DEPLOY.md`](docs/DEPLOY.md)。
 
+### 使用预编译发布包部署（无需源码构建）
+
+从 [Releases](https://github.com/muse423-lab/ShareTheFun/releases) 下载对应平台的发布包并解压（以 `linux-amd64` 为例）：
+
+```bash
+tar -xzf ShareTheFun-v0.0.1-linux-amd64.tar.gz
+cd ShareTheFun-v0.0.1-linux-amd64
+cp deploy/.env.example deploy/.env   # 修改 SITE_ADDRESS / WEB_ORIGIN / 密码 / TURN_EXTERNAL_IP 等
+sudo bash ./deploy/deploy.sh         # 自动识别发布包，直接用内置二进制与 web/ 静态产物启动
+```
+
+发布包内已包含编译好的 `sharethefun-server` 与构建好的 `web/`，`deploy.sh` 会自动改用 `Dockerfile.server.release` / `Dockerfile.web.release`，无需编译 Go 或前端，部署通常只需几秒（首次仅拉取基础镜像）。Windows 包内为 `sharethefun-server.exe` 与 `web/`，可在 Windows 直接运行服务端并使用任意静态服务器托管 `web/`。
+
 ## 测试与检查
 
 | 命令 | 说明 |

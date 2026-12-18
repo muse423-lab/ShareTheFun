@@ -53,6 +53,7 @@ jobs:
             cp "dist/bin/${target}/sharethefun-server" "$dir/"
             cp -R apps/web/dist/. "$dir/web/"
             cp -R deploy/. "$dir/deploy/"
+            cp .dockerignore "$dir/"
             cp apps/server/.env.example "$dir/server.env.example"
             cp README.md LICENSE "$dir/"
             printf '%s\n' \
@@ -63,6 +64,10 @@ jobs:
               "deploy/              Compose, Caddyfile, coturn & env examples" \
               "server.env.example   Server environment variables reference" \
               "README.md / LICENSE" \
+              "" \
+              "Quick start (Linux, Docker + Compose):" \
+              "  cp deploy/.env.example deploy/.env   # edit SITE_ADDRESS / WEB_ORIGIN / secrets" \
+              "  sudo bash ./deploy/deploy.sh         # uses prebuilt binary & web assets" \
               > "$dir/RUN.txt"
             tar -C dist -czf "dist/${name}.tar.gz" "${name}"
             rm -rf "$dir"
@@ -74,6 +79,7 @@ jobs:
           cp dist/bin/windows-amd64/sharethefun-server.exe "$dir/"
           cp -R apps/web/dist/. "$dir/web/"
           cp -R deploy/. "$dir/deploy/"
+          cp .dockerignore "$dir/"
           cp apps/server/.env.example "$dir/server.env.example"
           cp README.md LICENSE "$dir/"
           printf '%s\n' \
