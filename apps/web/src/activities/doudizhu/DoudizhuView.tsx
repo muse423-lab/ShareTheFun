@@ -254,7 +254,7 @@ export function DoudizhuView({
             </span>
           </div>
 
-          <div className="game-felt flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-2xl p-4">
+          <div className="game-felt force-dark flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-2xl p-4">
             {state.kitty && state.kitty.length > 0 && (
               <div className="flex flex-col items-center gap-1">
                 <span className="text-[10px] font-semibold tracking-wider text-muted-foreground">

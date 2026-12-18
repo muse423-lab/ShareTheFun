@@ -419,7 +419,7 @@ export function DrawView({
                     onPointerCancel={handlePointerUp}
                   />
                   {phase === "roundEnd" && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/60 p-4 text-center backdrop-blur-[2px]">
+                    <div className="force-dark absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/60 p-4 text-center backdrop-blur-[2px]">
                       <p className="acrylic rounded-2xl px-5 py-2 text-xl font-bold text-foreground">
                         {t("draw.answer", { word: state.revealedWord ?? "" })}
                       </p>

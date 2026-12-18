@@ -335,7 +335,7 @@ export function ListenView({
           )}
         </div>
       ) : (
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#04070f]">
+        <div className="listen-stage-bg relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {current.source === "netease" && (
             <span className="acrylic-soft pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold text-primary">
               <Music2 className="h-3 w-3" />
@@ -344,7 +344,6 @@ export function ListenView({
           )}
           {/* Dark studio backdrop with neon glow, mist, bokeh particles and depth of field */}
           <div aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-            <div className="absolute inset-0 bg-[radial-gradient(120%_95%_at_14%_16%,#0d2650_0%,#09162f_38%,#040711_78%)]" />
             {current.cover && (
               <img
                 src={current.cover}
@@ -364,8 +363,8 @@ export function ListenView({
             {/* Studio floor light pool + vignette for depth of field */}
             <div className="listen-glow-primary absolute bottom-[12%] left-[18%] h-16 w-[38%] -translate-x-1/2 rounded-[100%] blur-3xl" />
             <div className="listen-glow-accent absolute bottom-[11%] right-[10%] h-14 w-[32%] rounded-[100%] blur-3xl" />
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_38%,rgba(2,4,12,0.58)_100%)]" />
-            <div className="absolute inset-x-0 bottom-0 h-36 bg-[linear-gradient(180deg,transparent,rgba(3,6,14,0.75))]" />
+            <div className="listen-stage-vignette absolute inset-0" />
+            <div className="listen-bottom-fade absolute inset-x-0 bottom-0 h-36" />
             {LISTEN_PARTICLES.map((p, i) => (
               <span
                 key={i}
@@ -398,7 +397,7 @@ export function ListenView({
           >
             <div className="listen-pair relative flex min-h-0 min-w-0">
             {/* Left: rotating vinyl disc, concentric sound waves and neon aura */}
-            <div className="relative hidden min-h-0 w-[360px] shrink-0 items-center justify-center p-5 xl:flex">
+            <div className="force-dark relative hidden min-h-0 w-[360px] shrink-0 items-center justify-center p-5 xl:flex">
               {/* Neon blue/magenta blooms */}
               <div
                 aria-hidden
@@ -520,18 +519,18 @@ export function ListenView({
                   className="lyrics-fade relative min-h-0 flex-1 overflow-y-auto px-2 py-2 sm:px-3"
                 >
                   {lyricsStatus === "loading" ? (
-                    <div className="flex h-full items-center justify-center text-white/50">
+                    <div className="flex h-full items-center justify-center text-muted-foreground">
                       <Loader2 className="h-5 w-5 animate-spin" />
                     </div>
                   ) : lyrics.length === 0 ? (
                     <div className="flex h-full flex-col items-center justify-center gap-2 px-3 text-center">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-white/35">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-muted-foreground/70">
                         <Music2 className="h-5 w-5" />
                       </span>
-                      <p className="text-sm font-semibold text-white/60">
+                      <p className="text-sm font-semibold text-muted-foreground">
                         {t("activity.listen.noLyrics")}
                       </p>
-                      <p className="max-w-xs text-[11px] leading-relaxed text-white/35">
+                      <p className="max-w-xs text-[11px] leading-relaxed text-muted-foreground/75">
                         {t("activity.listen.noLyricsHint")}
                       </p>
                     </div>
@@ -567,7 +566,7 @@ export function ListenView({
                               "group flex w-fit max-w-full cursor-pointer flex-col items-start justify-center rounded-2xl px-4 py-1 text-left transition-all duration-[650ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] disabled:cursor-default will-change-transform",
                               active
                                 ? "listen-lyric-active"
-                                : "text-white/40 hover:bg-white/[0.05] hover:text-white/75",
+                                : "text-muted-foreground/80 hover:bg-white/[0.05] hover:text-foreground",
                             )}
                           >
                             <span
@@ -612,17 +611,17 @@ export function ListenView({
                 className="acrylic-soft flex min-h-0 max-h-[190px] flex-col overflow-hidden border-t border-white/10 xl:max-h-none xl:border-l xl:border-t-0"
               >
                 <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2.5 pt-3.5 sm:px-4">
-                  <h4 className="flex min-w-0 items-center gap-2 text-sm font-bold text-white">
+                  <h4 className="flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
                       <ListMusic className="h-4 w-4" />
                     </span>
                     <span className="truncate">{t("activity.listen.queueTitle")}</span>
-                    <span className="tabular shrink-0 rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-white/55">
+                    <span className="tabular shrink-0 rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
                       {queue.length}
                     </span>
                   </h4>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="hidden items-center gap-1 text-[10px] text-white/35 2xl:inline-flex">
+                    <span className="hidden items-center gap-1 text-[10px] text-muted-foreground/70 2xl:inline-flex">
                       <Clock className="h-3 w-3" />
                       {clockSynced
                         ? t("activity.clock", { offset: Math.round(clockOffset) })
@@ -633,7 +632,7 @@ export function ListenView({
                         type="button"
                         onClick={() => void send("queue.clear")}
                         disabled={pending}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-white/50 transition-colors hover:bg-white/[0.08] hover:text-white disabled:cursor-default disabled:opacity-50"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-white/[0.08] hover:text-foreground disabled:cursor-default disabled:opacity-50"
                       >
                         <Trash2 className="h-3 w-3" />
                         {t("activity.listen.clear")}
@@ -690,18 +689,18 @@ export function ListenView({
                             <span
                               className={cn(
                                 "block truncate text-xs font-medium",
-                                active ? "text-primary" : "text-white/85",
+                                active ? "text-primary" : "text-foreground/90",
                               )}
                             >
                               {track.title}
                             </span>
-                            <span className="mt-0.5 block truncate text-[10px] text-white/40">
+                            <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
                               {track.artist || "—"}
                             </span>
                           </span>
                         </button>
                         {track.duration ? (
-                          <span className="tabular shrink-0 font-mono text-[10px] text-white/40">
+                          <span className="tabular shrink-0 font-mono text-[10px] text-muted-foreground">
                             {formatClock(track.duration)}
                           </span>
                         ) : null}
@@ -712,7 +711,7 @@ export function ListenView({
                             onClick={() => void send("queue.remove", { trackId: track.id })}
                             aria-label={t("activity.audio.remove")}
                             title={t("activity.audio.remove")}
-                            className="cursor-pointer rounded-md p-1 text-white/40 transition-colors hover:bg-white/[0.08] hover:text-destructive disabled:opacity-50"
+                            className="cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-white/[0.08] hover:text-destructive disabled:opacity-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
