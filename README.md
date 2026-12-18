@@ -57,17 +57,16 @@ ShareTheFun 是一个可自托管的多人实时共享房间平台：无论相�
 ## 技术架构
 
 ```text
-Browser (React 19 SPA)                      Caddy (:80/:443, static + /api proxy)
- ├─ OpenAPI-generated TS types ──┐              │
- ├─ Room WebSocket /api/v1/ws  ──┼──────────────┤   ┌──────────────────────────────┐
- │   (seq events, ack, clock,   │              ├──▶│ Go API server (Gin)           │
- │    activity.action, rtc.signal)              │   │  auth · rooms · chat          │
- ├─ WebRTC media mesh (voice/screen)           │   │  realtime hub (seq/buffer)    │
- ├─ WebRTC data mesh (P2P files)               │   │  activity engine (watch/... ) │
- └─ REST (rooms/chat history/relay/proxy/ice) ─┘   │  media proxy · relay · turn   │
-        │ P2P media/data (STUN/TURN)              └───────┬──────────┬────────────┘
-        ▼                                                  │          │
-   Other browsers                                    PostgreSQL     Redis        coturn
+Browser (React 19 SPA)                       Single all-in-one container (web + coturn ports)
+ ├─ OpenAPI-generated TS types ──┐            ┌─────────────────────────────────────────────┐
+ ├─ Web UI + REST + WS /api/v1  ┼───────────▶│ sharethefun-server (Go / Gin)                │
+ │   (same web port: HTTP_PORT)  │            │  static SPA · auth · rooms · chat · realtime │
+ ├─ WebRTC media mesh (voice/screen)          │  activities · media proxy · relay · TURN     │
+ ├─ WebRTC data mesh (P2P files)              ├─────────────────────────────────────────────┤
+ └─ REST / WebSocket / ICE ──────┘            │ PostgreSQL 17 · Redis 7 · coturn (同容器)    │
+        │ P2P media/data (STUN/TURN)           └─────────────────────────────────────────────┘
+        ▼
+   Other browsers
 ```
 
 | 层 | 选型 |
@@ -76,7 +75,7 @@ Browser (React 19 SPA)                      Caddy (:80/:443, static + /api proxy
 | 后端 | Go · Gin · coder/websocket · pgx/v5 + sqlc · go-redis · Argon2id · slog |
 | 数据 | PostgreSQL 17（账号、房间、消息、表情、快照）· Redis 7（会话、限流） |
 | 媒体 | WebRTC P2P mesh + DataChannel 文件网格 + coturn（短期 HMAC 凭据） |
-| 部署 | Docker Compose + Caddy 自动 HTTPS |
+| 部署 | 单个 all-in-one Docker 镜像（内置 PostgreSQL 17 + Redis 7 + coturn + Go API/SPA），仅暴露 Web 与 coturn 端口 |
 
 ## 快速开始（本机开发）
 
@@ -103,14 +102,19 @@ npm run dev:web
 
 打开 <http://localhost:5173>，或通过 <http://本机局域网IP:5173> 在同一局域网的其他设备访问，注册账号即可使用。常用环境变量见 `apps/server/.env.example`，其中 `PORT`（默认 8080）、`DATABASE_URL`、`REDIS_ADDR`、`WEB_ORIGIN`、`RELAY_DIR`、`TURN_URLS/TURN_SECRET/STUN_URLS`、`SUPERADMIN_USERNAME/SUPERADMIN_PASSWORD`、`BINDING_SECRET` 可按需配置。
 
-## 生产部署（一键 Compose）
+## 生产部署（单 Docker 镜像）
+
+所有组件打包在**一个** Docker 镜像内：PostgreSQL 17 + Redis 7 + coturn + Go API 服务端 + 构建好的前端 SPA（无需 Caddy）。对外只需暴露两组端口：
+
+- **Web 端口**：`HTTP_PORT`（默认 `80`）→ 容器 `8080`，同端口提供 SPA 静态资源、REST API 与 WebSocket
+- **coturn 端口**：`3478/tcp`、`3478/3478/udp` 信令，以及连续中继端口段 `34500-34520/udp`
 
 ```bash
-cp deploy/.env.example deploy/.env   # 修改密码、TURN_SECRET、SITE_ADDRESS 等
-./deploy/deploy.sh                   # 构建并启动 postgres / redis / coturn / server / web(Caddy)
+cp deploy/.env.example deploy/.env   # 修改 WEB_ORIGIN / TURN_SECRET / TURN_EXTERNAL_IP / 密码等
+./deploy/deploy.sh                   # 构建并启动单个 all-in-one 容器（数据持久化在 appdata 卷 /data）
 ```
 
-设置 `SITE_ADDRESS=你的域名` 后 Caddy 自动申请并续期 Let's Encrypt 证书。完整说明（HTTPS、TURN/NAT、备份升级、排障）见 [`docs/DEPLOY.md`](docs/DEPLOY.md)。
+HTTP 场景直接访问 `http://<主机地址>/` 即可；如需 HTTPS，在主机前自行加 Nginx / Cloudflare 等反向代理并转发 WebSocket Upgrade，同时设置 `WEB_ORIGIN=https://你的域名` 与 `COOKIE_SECURE=true`。数据卷、备份升级、TURN/NAT 与排障见 [`docs/DEPLOY.md`](docs/DEPLOY.md)。
 
 ### 使用预编译发布包部署（无需源码构建）
 
@@ -119,11 +123,11 @@ cp deploy/.env.example deploy/.env   # 修改密码、TURN_SECRET、SITE_ADDRESS
 ```bash
 tar -xzf ShareTheFun-v0.0.1-linux-amd64.tar.gz
 cd ShareTheFun-v0.0.1-linux-amd64
-cp deploy/.env.example deploy/.env   # 修改 SITE_ADDRESS / WEB_ORIGIN / 密码 / TURN_EXTERNAL_IP 等
-sudo bash ./deploy/deploy.sh         # 自动识别发布包，直接用内置二进制与 web/ 静态产物启动
+cp deploy/.env.example deploy/.env   # 修改 WEB_ORIGIN / HTTP_PORT / TURN_EXTERNAL_IP / 密钥
+sudo bash ./deploy/deploy.sh         # 自动识别发布包，使用 all-in-one 的 Dockerfile.release
 ```
 
-发布包内已包含编译好的 `sharethefun-server` 与构建好的 `web/`，`deploy.sh` 会自动改用 `Dockerfile.server.release` / `Dockerfile.web.release`，无需编译 Go 或前端，部署通常只需几秒（首次仅拉取基础镜像）。Windows 包内为 `sharethefun-server.exe` 与 `web/`，可在 Windows 直接运行服务端并使用任意静态服务器托管 `web/`。
+发布包内已包含编译好的 `sharethefun-server` 与构建好的 `web/`，`deploy.sh` 会自动改用 `deploy/Dockerfile.release`，无需编译 Go 或前端，直接构建单容器镜像（首次仅拉取基础镜像与安装 redis/coturn）。Windows 包内为 `sharethefun-server.exe` 与 `web/`，可在 Windows 直接运行服务端并使用任意静态服务器托管 `web/`。
 
 ## 测试与检查
 
@@ -160,7 +164,7 @@ sudo bash ./deploy/deploy.sh         # 自动识别发布包，直接用内置�
 │       ├── cmd/server/
 │       └── internal/              # activity / auth / httpapi / mediaproxy / relay / realtime / room / turn / db ...
 ├── packages/shared/               # openapi.yaml（唯一契约）+ 生成的 TS 类型
-├── deploy/                        # Compose、Dockerfile、Caddyfile、coturn、deploy.sh
+├── deploy/                        # Compose、all-in-one Dockerfile/allinone 入口、开发基础设施、deploy.sh
 ├── docs/                          # 功能、路线图、设计、协议、部署、演示与截图
 ├── tests/e2e/                     # Playwright 冒烟测试
 └── scripts/                       # 代码生成脚本

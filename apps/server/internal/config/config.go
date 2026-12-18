@@ -28,6 +28,10 @@ type Config struct {
 	RelayDir      string
 	RelayMaxBytes int64
 
+	// WebDir optionally serves the built frontend SPA from a local directory
+	// (production all-in-one image); empty disables static serving.
+	WebDir string
+
 	TurnURLs   []string
 	TurnSecret string
 	TurnTTL    time.Duration
@@ -54,6 +58,7 @@ func Load() Config {
 		LogLevel:           getenv("LOG_LEVEL", "info"),
 		RelayDir:           getenv("RELAY_DIR", filepath.Join(os.TempDir(), "sharethefun-relay")),
 		RelayMaxBytes:      getenvInt64("RELAY_MAX_BYTES", 1<<30),
+		WebDir:             getenv("WEB_DIR", ""),
 		TurnURLs:           getenvList("TURN_URLS", "turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp"),
 		TurnSecret:         getenv("TURN_SECRET", "sharethefun-dev-secret"),
 		TurnTTL:            getenvDuration("TURN_TTL", time.Hour),

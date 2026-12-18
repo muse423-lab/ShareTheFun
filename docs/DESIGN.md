@@ -22,7 +22,7 @@
 - **数据**：PostgreSQL（users / rooms / room_members / messages / room_snapshots / files）、Redis（会话、限流、断线重连、事件总线）。
 - **实时媒体**：WebRTC P2P Mesh（≤8 人）+ coturn；信令协议与 SFU 解耦，二期可接 LiveKit。
 - **契约**：`packages/shared/openapi.yaml` 生成 `packages/shared/src/api.d.ts` 与 `apps/server/internal/api/types.gen.go`。
-- **部署**：Docker Compose（server / web / postgres / redis / coturn / Caddy 自动 HTTPS）；开发期 Windows 本机 Go + Vite，PostgreSQL/Redis 由 Docker 提供。
+- **部署**：单个 all-in-one Docker 镜像（PostgreSQL 17 + Redis 7 + coturn + Go API 服务端 + 前端 SPA，仅暴露 Web 与 coturn 端口，不使用 Caddy）；开发期 Windows 本机 Go + Vite，PostgreSQL/Redis 由 Docker 提供。
 - **质量**：go test、Vitest、Playwright 双上下文冒烟（W8）、GitHub Actions。
 
 ## 4. 核心机制
@@ -73,7 +73,7 @@ ShareTheFun/
 │       ├── cmd/server/
 │       └── internal/{api,auth,config,db,httpapi,session}
 ├── packages/shared/        # openapi.yaml + 生成物
-├── deploy/                 # docker-compose.yml（后续加入 server/web/caddy/coturn）
+├── deploy/                 # docker-compose.yml（开发基础设施）与 all-in-one 生产镜像/Compose
 ├── docs/                   # 功能、路线图、设计文档与协议规范
 ├── scripts/                # 代码生成脚本
 ├── tests/e2e/              # Playwright（W8）

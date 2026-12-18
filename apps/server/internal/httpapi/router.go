@@ -3,6 +3,7 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -147,6 +148,9 @@ func (s *Server) Router() *gin.Engine {
 				rooms.DELETE("/:code/files/:fileId", s.handleDeleteRoomFile)
 			}
 		}
+	}
+	if strings.TrimSpace(s.cfg.WebDir) != "" {
+		s.registerStaticSPA(r)
 	}
 	return r
 }

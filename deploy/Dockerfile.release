@@ -1,0 +1,28 @@
+# All-in-one runtime image for prebuilt release bundles (build context: bundle
+# root containing `sharethefun-server`, `web/` and `deploy/`). Uses the
+# cross-compiled binary and built frontend directly — no compilation needed.
+FROM postgres:17-alpine
+RUN apk add --no-cache ca-certificates tzdata redis coturn supervisor \
+    && addgroup -S app && adduser -S -G app app
+
+COPY sharethefun-server /usr/local/bin/sharethefun-server
+COPY web /srv/web
+COPY deploy/allinone/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY deploy/allinone/wait-and-run.sh /usr/local/bin/wait-and-run.sh
+COPY deploy/allinone/supervisord.conf /etc/supervisord.conf
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh /usr/local/bin/wait-and-run.sh /etc/supervisord.conf \
+    && chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/wait-and-run.sh /usr/local/bin/sharethefun-server
+
+ENV PGDATA=/data/pgdata \
+    APP_ENV=production \
+    PORT=8080 \
+    WEB_DIR=/srv/web \
+    RELAY_DIR=/data/relay \
+    DATABASE_URL=postgres://sharethefun@127.0.0.1:5432/sharethefun?sslmode=disable \
+    REDIS_ADDR=127.0.0.1:6379
+
+EXPOSE 8080 3478/tcp 3478/udp 34500-34520/udp
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:8080/api/v1/health || exit 1
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

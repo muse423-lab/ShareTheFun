@@ -1,73 +1,31 @@
 name: sharethefun
 
-# Full self-hosted stack: PostgreSQL + Redis + coturn (TURN) + Go API server +
-# Caddy (static SPA + reverse proxy + optional automatic HTTPS).
+# Single all-in-one container: PostgreSQL + Redis + coturn + Go API server
+# serving the built frontend SPA. Only the web port and coturn ports are
+# exposed to the outside world:
+#   - HTTP_PORT (default 80) -> 8080/tcp  web UI + API + WebSocket
+#   - 3478/tcp + 3478/udp                 coturn STUN/TURN signalling
+#   - 34500-34520/udp                     coturn relay media range (contiguous)
 #
-#   cp deploy/.env.example deploy/.env    # then review secrets / SITE_ADDRESS
+#   cp deploy/.env.example deploy/.env    # then review secrets / WEB_ORIGIN
 #   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
 #
-# Development infrastructure only (Postgres/Redis/coturn without app services)
-# lives in deploy/docker-compose.yml.
+# Data (PostgreSQL cluster, Redis AOF and uploaded room relay files) lives in
+# the `appdata` volume mounted at /data.
 
 services:
-  postgres:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: sharethefun
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sharethefun}
-      POSTGRES_DB: sharethefun
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sharethefun -d sharethefun"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
-
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    volumes:
-      - redisdata:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
-
-  coturn:
-    image: coturn/coturn:4.6.3-r0
-    restart: unless-stopped
-    environment:
-      # Set to the host's LAN/public IP so coturn advertises a reachable relay
-      # address when running in Docker (needed for cross-device P2P).
-      TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
-    entrypoint: ["sh", "-c"]
-    command:
-      - |
-        if [ -n "$$TURN_EXTERNAL_IP" ]; then
-          exec turnserver -c /etc/coturn/turnserver.conf --external-ip="$$TURN_EXTERNAL_IP"
-        else
-          exec turnserver -c /etc/coturn/turnserver.conf
-        fi
-    volumes:
-      - ./coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
-    ports:
-      - "3478:3478/udp"
-      - "3478:3478/tcp"
-      - "34500-34520:34500-34520/udp"
-
-  server:
+  sharethefun:
     build:
       context: ..
-      dockerfile: deploy/Dockerfile.server
+      dockerfile: deploy/Dockerfile
+    image: sharethefun:latest
     restart: unless-stopped
     environment:
       APP_ENV: production
       PORT: "8080"
-      DATABASE_URL: postgres://sharethefun:${POSTGRES_PASSWORD:-sharethefun}@postgres:5432/sharethefun?sslmode=disable
-      REDIS_ADDR: redis:6379
+      WEB_DIR: /srv/web
+      DATABASE_URL: postgres://sharethefun@127.0.0.1:5432/sharethefun?sslmode=disable
+      REDIS_ADDR: 127.0.0.1:6379
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -78,31 +36,17 @@ services:
       TURN_SECRET: ${TURN_SECRET:-sharethefun-dev-secret}
       TURN_TTL: ${TURN_TTL:-1h}
       STUN_URLS: ${STUN_URLS:-}
+      TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
       SUPERADMIN_USERNAME: ${SUPERADMIN_USERNAME:-}
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
-    volumes:
-      - relaydata:/data/relay
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  web:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile.web
-    restart: unless-stopped
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     ports:
-      - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:443"
-    depends_on:
-      - server
+      - "${HTTP_PORT:-80}:8080"
+      - "3478:3478/tcp"
+      - "3478:3478/udp"
+      - "34500-34520:34500-34520/udp"
+    volumes:
+      - appdata:/data
 
 volumes:
-  pgdata:
-  redisdata:
-  relaydata:
+  appdata:

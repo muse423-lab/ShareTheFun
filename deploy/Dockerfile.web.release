@@ -1,6 +1,0 @@
-# Static SPA image for prebuilt release bundles (build context: bundle root).
-# Uses the already-built `web/` directory instead of running npm ci/build.
-FROM caddy:2-alpine
-COPY deploy/Caddyfile /etc/caddy/Caddyfile
-COPY web /srv
-EXPOSE 80 443
