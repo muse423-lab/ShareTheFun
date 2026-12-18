@@ -12,6 +12,8 @@ export interface MediaSourceDescriptor {
   cid?: number;
   liveRoomId?: number;
   neteaseId?: number;
+  /** Room code used to share the room owner's NetEase binding (VIP tracks). */
+  roomCode?: string;
 }
 
 export interface ResolvedMediaSource {
@@ -38,6 +40,7 @@ export function useMediaSourceUrl({
   cid,
   liveRoomId,
   neteaseId,
+  roomCode,
 }: MediaSourceDescriptor): ResolvedMediaSource {
   const isBilibiliLive =
     source === "bilibili" && typeof liveRoomId === "number" && liveRoomId > 0;
@@ -66,7 +69,7 @@ export function useMediaSourceUrl({
         ? await api.bilibili.livePlay(liveRoomId!, direct)
         : isBilibili && bvid && cid
           ? await api.bilibili.play(bvid, cid)
-          : await api.netease.play(neteaseId!);
+          : await api.netease.play(neteaseId!, roomCode);
       return res;
     };
     load()
@@ -86,7 +89,7 @@ export function useMediaSourceUrl({
     return () => {
       cancelled = true;
     };
-  }, [isBilibili, isNetease, isBilibiliLive, bvid, cid, liveRoomId, neteaseId, direct, nonce]);
+  }, [isBilibili, isNetease, isBilibiliLive, bvid, cid, liveRoomId, neteaseId, direct, nonce, roomCode]);
 
   const refresh = useCallback(() => setNonce((n) => n + 1), []);
 

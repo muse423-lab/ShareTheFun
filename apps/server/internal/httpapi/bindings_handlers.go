@@ -16,6 +16,7 @@ import (
 	"sharethefun/server/internal/api"
 	"sharethefun/server/internal/db"
 	"sharethefun/server/internal/netease"
+	"sharethefun/server/internal/room"
 )
 
 const pendingBindingTTL = 3 * time.Minute
@@ -86,6 +87,31 @@ func (s *Server) bindingCookie(ctx context.Context, userID uuid.UUID, platform s
 		return ""
 	}
 	return string(raw)
+}
+
+// roomSharedBinding returns the room owner's binding cookie for platform when
+// the requesting user is a member of the room identified by roomCode. This
+// lets room members share the owner's bound account privileges (for example
+// NetEase VIP playback) without binding accounts of their own.
+func (s *Server) roomSharedBinding(ctx context.Context, roomCode, platform string, userID uuid.UUID) string {
+	code := room.NormalizeCode(roomCode)
+	if code == "" || !room.ValidateCode(code) {
+		return ""
+	}
+	r, err := s.queries.GetRoomByCode(ctx, code)
+	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			s.log.Warn("room shared binding lookup", "error", err)
+		}
+		return ""
+	}
+	if _, isMember, err := s.membership(ctx, r.ID, userID); err != nil || !isMember {
+		return ""
+	}
+	if r.OwnerID == userID {
+		return ""
+	}
+	return s.bindingCookie(ctx, r.OwnerID, platform)
 }
 
 func (s *Server) handleListBindings(c *gin.Context) {

@@ -256,6 +256,7 @@ export function ListenView({
     bvid: current?.bvid,
     cid: current?.cid,
     neteaseId: current?.neteaseId,
+    roomCode,
   });
 
   useEffect(() => {

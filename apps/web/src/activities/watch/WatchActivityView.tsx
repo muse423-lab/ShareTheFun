@@ -42,6 +42,7 @@ interface LocalControlHandlers {
  */
 export function WatchActivityView({
   envelope,
+  roomCode,
   canControl,
   serverNow,
   clockOffset,
@@ -68,6 +69,7 @@ export function WatchActivityView({
     bvid: source?.bvid,
     cid: source?.cid,
     liveRoomId: source?.liveRoomId,
+    roomCode,
   });
   const format = formatHint ?? detectedFormat;
 

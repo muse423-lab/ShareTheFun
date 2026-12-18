@@ -770,12 +770,18 @@ type GetNeteaseLyricParams struct {
 // ResolveNeteasePlayParams defines parameters for ResolveNeteasePlay.
 type ResolveNeteasePlayParams struct {
 	Id int64 `form:"id" json:"id"`
+
+	// Room Optional room code; members inherit the room owner's NetEase binding (VIP tracks shared in the room)
+	Room *string `form:"room,omitempty" json:"room,omitempty"`
 }
 
 // ResolveNeteaseParams defines parameters for ResolveNetease.
 type ResolveNeteaseParams struct {
 	// Input NetEase URL, song?id=/playlist?id= fragment or bare song id
 	Input string `form:"input" json:"input"`
+
+	// Room Optional room code; members inherit the room owner's NetEase binding (VIP tracks shared in the room)
+	Room *string `form:"room,omitempty" json:"room,omitempty"`
 }
 
 // ProxyMediaParams defines parameters for ProxyMedia.

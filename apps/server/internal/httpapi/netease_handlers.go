@@ -42,7 +42,8 @@ func (s *Server) handleNeteaseResolve(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_input", "请输入网易云歌曲/歌单链接或 ID")
 		return
 	}
-	res, err := s.netease.Resolve(c.Request.Context(), input)
+	ctx := c.Request.Context()
+	res, err := s.netease.Resolve(ctx, input)
 	if err != nil {
 		s.writeNeteaseError(c, err, "解析网易云内容失败，请稍后重试")
 		return
@@ -55,11 +56,15 @@ func (s *Server) handleNeteaseResolve(c *gin.Context) {
 		Total:   res.Total,
 	}
 	user, _ := currentUser(c)
-	bound := s.bindingCookie(c.Request.Context(), user.ID, "netease") != ""
+	bound := s.bindingCookie(ctx, user.ID, "netease") != ""
+	if !bound {
+		bound = s.roomSharedBinding(ctx, c.Query("room"), "netease", user.ID) != ""
+	}
 	for _, song := range res.Songs {
 		playable := song.Playable
 		if bound && song.Fee != 4 {
-			// A bound NetEase account can play VIP tracks too.
+			// A bound NetEase account (own or shared by the room owner) can
+			// play VIP tracks too.
 			playable = true
 		}
 		resp.Songs = append(resp.Songs, api.NeteaseSong{
@@ -76,17 +81,52 @@ func (s *Server) handleNeteaseResolve(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// neteasePlayCandidates returns the binding cookies to try for a play request,
+// in priority order: the caller's own binding, the room owner's shared binding,
+// then no cookie (for free tracks). Duplicates and empty non-final entries are
+// dropped.
+func neteasePlayCandidates(own, shared string) []string {
+	candidates := make([]string, 0, 3)
+	add := func(cookie string) {
+		if cookie == "" {
+			return
+		}
+		for _, existing := range candidates {
+			if existing == cookie {
+				return
+			}
+		}
+		candidates = append(candidates, cookie)
+	}
+	add(own)
+	add(shared)
+	candidates = append(candidates, "")
+	return candidates
+}
+
 func (s *Server) handleNeteasePlay(c *gin.Context) {
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Query("id")), 10, 64)
 	if err != nil || id <= 0 {
 		abortError(c, http.StatusBadRequest, "invalid_input", "歌曲 ID 不正确")
 		return
 	}
+	ctx := c.Request.Context()
 	user, _ := currentUser(c)
-	cookie := s.bindingCookie(c.Request.Context(), user.ID, "netease")
-	info, err := s.netease.PlayWithCookie(c.Request.Context(), id, cookie)
-	if err != nil {
-		s.writeNeteaseError(c, err, "获取歌曲播放地址失败，请稍后重试")
+	own := s.bindingCookie(ctx, user.ID, "netease")
+	shared := s.roomSharedBinding(ctx, c.Query("room"), "netease", user.ID)
+	var info *netease.PlayInfo
+	var lastErr error
+	for _, cookie := range neteasePlayCandidates(own, shared) {
+		got, err := s.netease.PlayWithCookie(ctx, id, cookie)
+		if err == nil {
+			info = got
+			lastErr = nil
+			break
+		}
+		lastErr = err
+	}
+	if info == nil {
+		s.writeNeteaseError(c, lastErr, "获取歌曲播放地址失败，请稍后重试")
 		return
 	}
 	c.JSON(http.StatusOK, api.NeteasePlayResponse{Url: info.URL, Bitrate: info.Bitrate})

@@ -229,7 +229,7 @@ export function RoomFileAddDialog({
     }
     setNeteaseLoading(true);
     try {
-      const info = await api.netease.resolve(input);
+      const info = await api.netease.resolve(input, code);
       if (reqId !== neteaseReqRef.current) return;
       setNeteaseInfo(info);
       const songs = info.songs ?? [];

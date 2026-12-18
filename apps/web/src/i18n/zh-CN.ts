@@ -52,7 +52,7 @@ export const zhCN = {
   "profile.desc": "管理你的头像、昵称、邮箱与登录密码",
   "profile.section.basic": "基本信息",
   "profile.section.bindings": "账号绑定",
-  "profile.bindings.hint": "绑定第三方平台账号后，可使用对应平台的登录权益（B 站高清画质、网易云 VIP 歌曲等）。",
+  "profile.bindings.hint": "绑定第三方平台账号后，可使用对应平台的登录权益（B 站高清画质、网易云 VIP 歌曲等）；网易云 VIP 权益会在你所在的房间内共享。",
   "profile.bindings.bilibili": "哔哩哔哩",
   "profile.bindings.bilibiliDesc": "绑定后可在「一起看」播放 B 站高清视频",
   "profile.bindings.netease": "网易云音乐",

@@ -2407,6 +2407,8 @@ export interface operations {
             query: {
                 /** @description NetEase URL, song?id=/playlist?id= fragment or bare song id */
                 input: string;
+                /** @description Optional room code; members inherit the room owner's NetEase binding (VIP tracks shared in the room) */
+                room?: string;
             };
             header?: never;
             path?: never;
@@ -2440,6 +2442,8 @@ export interface operations {
         parameters: {
             query: {
                 id: number;
+                /** @description Optional room code; members inherit the room owner's NetEase binding (VIP tracks shared in the room) */
+                room?: string;
             };
             header?: never;
             path?: never;

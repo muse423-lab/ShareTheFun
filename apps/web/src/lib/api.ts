@@ -201,10 +201,14 @@ export const api = {
   },
 
   netease: {
-    resolve: (input: string) =>
-      request<NeteaseResolveResponse>("/netease/resolve", { query: { input } }),
-    play: (id: number) =>
-      request<NeteasePlayResponse>("/netease/play", { query: { id } }),
+    resolve: (input: string, room?: string) =>
+      request<NeteaseResolveResponse>("/netease/resolve", {
+        query: { input, ...(room ? { room } : {}) },
+      }),
+    play: (id: number, room?: string) =>
+      request<NeteasePlayResponse>("/netease/play", {
+        query: { id, ...(room ? { room } : {}) },
+      }),
     lyric: (id: number) =>
       request<NeteaseLyricResponse>("/netease/lyric", { query: { id } }),
   },
