@@ -151,16 +151,33 @@ func (s *Server) handleBilibiliPlay(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_input", "BV 号或分P标识不正确")
 		return
 	}
+	ctx := c.Request.Context()
 	user, _ := currentUser(c)
-	cookie := s.bindingCookie(c.Request.Context(), user.ID, "bilibili")
-	info, err := s.bilibili.PlayWithCookie(c.Request.Context(), bvid, cid, cookie)
-	if err != nil {
-		s.writeBilibiliError(c, err, "获取视频播放地址失败，请稍后重试")
+	own := s.bindingCookie(ctx, user.ID, "bilibili")
+	shared := s.roomSharedBinding(ctx, c.Query("room"), "bilibili", user.ID)
+	var best *bilibili.PlayInfo
+	var lastErr error
+	for _, cookie := range playbackCredentialCandidates(own, shared) {
+		// Anonymous fallback only when no bound credential worked.
+		if cookie == "" && best != nil {
+			continue
+		}
+		got, err := s.bilibili.PlayWithCookie(ctx, bvid, cid, cookie)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if best == nil || got.Quality > best.Quality {
+			best = got
+		}
+	}
+	if best == nil {
+		s.writeBilibiliError(c, lastErr, "获取视频播放地址失败，请稍后重试")
 		return
 	}
 	c.JSON(http.StatusOK, api.BilibiliPlayResponse{
-		Url:      info.URL,
-		Quality:  info.Quality,
-		Duration: float32(info.Duration),
+		Url:      best.URL,
+		Quality:  best.Quality,
+		Duration: float32(best.Duration),
 	})
 }

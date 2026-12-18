@@ -190,8 +190,10 @@ export const api = {
   bilibili: {
     resolve: (input: string) =>
       request<BilibiliResolveResponse>("/bilibili/resolve", { query: { input } }),
-    play: (bvid: string, cid: number) =>
-      request<BilibiliPlayResponse>("/bilibili/play", { query: { bvid, cid } }),
+    play: (bvid: string, cid: number, room?: string) =>
+      request<BilibiliPlayResponse>("/bilibili/play", {
+        query: { bvid, cid, ...(room ? { room } : {}) },
+      }),
     danmaku: (cid: number) =>
       request<BilibiliDanmakuListResponse>("/bilibili/danmaku", { query: { cid } }),
     livePlay: (roomId: number, direct: boolean) =>

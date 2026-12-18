@@ -68,7 +68,7 @@ export function useMediaSourceUrl({
       const res = isBilibiliLive
         ? await api.bilibili.livePlay(liveRoomId!, direct)
         : isBilibili && bvid && cid
-          ? await api.bilibili.play(bvid, cid)
+          ? await api.bilibili.play(bvid, cid, roomCode)
           : await api.netease.play(neteaseId!, roomCode);
       return res;
     };

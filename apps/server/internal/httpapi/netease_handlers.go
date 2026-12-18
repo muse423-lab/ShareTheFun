@@ -81,11 +81,11 @@ func (s *Server) handleNeteaseResolve(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// neteasePlayCandidates returns the binding cookies to try for a play request,
-// in priority order: the caller's own binding, the room owner's shared binding,
-// then no cookie (for free tracks). Duplicates and empty non-final entries are
-// dropped.
-func neteasePlayCandidates(own, shared string) []string {
+// playbackCredentialCandidates returns the binding cookies to try for a play
+// request, in priority order: the caller's own binding, the room owner's shared
+// binding, then no cookie (for free tracks). Duplicates and empty non-final
+// entries are dropped.
+func playbackCredentialCandidates(own, shared string) []string {
 	candidates := make([]string, 0, 3)
 	add := func(cookie string) {
 		if cookie == "" {
@@ -116,7 +116,7 @@ func (s *Server) handleNeteasePlay(c *gin.Context) {
 	shared := s.roomSharedBinding(ctx, c.Query("room"), "netease", user.ID)
 	var info *netease.PlayInfo
 	var lastErr error
-	for _, cookie := range neteasePlayCandidates(own, shared) {
+	for _, cookie := range playbackCredentialCandidates(own, shared) {
 		got, err := s.netease.PlayWithCookie(ctx, id, cookie)
 		if err == nil {
 			info = got

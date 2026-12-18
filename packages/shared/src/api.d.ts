@@ -2545,6 +2545,8 @@ export interface operations {
             query: {
                 bvid: string;
                 cid: number;
+                /** @description Optional room code; members inherit the room owner's Bilibili binding (higher quality shared in the room) */
+                room?: string;
             };
             header?: never;
             path?: never;

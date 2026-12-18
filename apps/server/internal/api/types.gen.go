@@ -754,6 +754,9 @@ type ResolveBilibiliLivePlayParams struct {
 type ResolveBilibiliPlayParams struct {
 	Bvid string `form:"bvid" json:"bvid"`
 	Cid  int64  `form:"cid" json:"cid"`
+
+	// Room Optional room code; members inherit the room owner's Bilibili binding (higher quality shared in the room)
+	Room *string `form:"room,omitempty" json:"room,omitempty"`
 }
 
 // ResolveBilibiliParams defines parameters for ResolveBilibili.

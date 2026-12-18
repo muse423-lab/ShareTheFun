@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestNeteasePlayCandidates(t *testing.T) {
+func TestPlaybackCredentialCandidates(t *testing.T) {
 	cases := []struct {
 		name   string
 		own    string
@@ -20,9 +20,9 @@ func TestNeteasePlayCandidates(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := neteasePlayCandidates(tc.own, tc.shared)
+			got := playbackCredentialCandidates(tc.own, tc.shared)
 			if !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("neteasePlayCandidates(%q, %q) = %v, want %v", tc.own, tc.shared, got, tc.want)
+				t.Fatalf("playbackCredentialCandidates(%q, %q) = %v, want %v", tc.own, tc.shared, got, tc.want)
 			}
 		})
 	}
