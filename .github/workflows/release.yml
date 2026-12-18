@@ -10,20 +10,96 @@ permissions:
 
 jobs:
   release:
-    name: Source-only GitHub Release
+    name: Build & publish release packages
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Creates a GitHub Release with only GitHub's auto-generated source
-      # archives (Source code zip / tar.gz) — no binaries or build artifacts.
-      - name: Create release
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/server/go.mod
+          cache-dependency-path: apps/server/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build frontend
+        run: |
+          npm ci
+          npm run build:web
+      - name: Cross-compile server
+        run: |
+          set -euo pipefail
+          mkdir -p dist/bin/linux-amd64 dist/bin/linux-arm64 dist/bin/windows-amd64
+          (
+            cd apps/server
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" \
+              -o ../../dist/bin/linux-amd64/sharethefun-server ./cmd/server
+            CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" \
+              -o ../../dist/bin/linux-arm64/sharethefun-server ./cmd/server
+            CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" \
+              -o ../../dist/bin/windows-amd64/sharethefun-server.exe ./cmd/server
+          )
+      - name: Package release archives
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+
+          for target in linux-amd64 linux-arm64; do
+            name="ShareTheFun-${TAG}-${target}"
+            dir="dist/${name}"
+            mkdir -p "$dir/web" "$dir/deploy"
+            cp "dist/bin/${target}/sharethefun-server" "$dir/"
+            cp -R apps/web/dist/. "$dir/web/"
+            cp -R deploy/. "$dir/deploy/"
+            cp apps/server/.env.example "$dir/server.env.example"
+            cp README.md LICENSE "$dir/"
+            printf '%s\n' \
+              "ShareTheFun ${TAG} (${target})" \
+              "" \
+              "sharethefun-server   Static Go API server binary (CGO disabled)" \
+              "web/                 Built frontend static files" \
+              "deploy/              Compose, Caddyfile, coturn & env examples" \
+              "server.env.example   Server environment variables reference" \
+              "README.md / LICENSE" \
+              > "$dir/RUN.txt"
+            tar -C dist -czf "dist/${name}.tar.gz" "${name}"
+            rm -rf "$dir"
+          done
+
+          name="ShareTheFun-${TAG}-windows-amd64"
+          dir="dist/${name}"
+          mkdir -p "$dir/web" "$dir/deploy"
+          cp dist/bin/windows-amd64/sharethefun-server.exe "$dir/"
+          cp -R apps/web/dist/. "$dir/web/"
+          cp -R deploy/. "$dir/deploy/"
+          cp apps/server/.env.example "$dir/server.env.example"
+          cp README.md LICENSE "$dir/"
+          printf '%s\n' \
+            "ShareTheFun ${TAG} (windows-amd64)" \
+            "" \
+            "sharethefun-server.exe  Static Go API server binary (CGO disabled)" \
+            "web/                    Built frontend static files" \
+            "deploy/                 Compose, Caddyfile, coturn & env examples" \
+            "server.env.example      Server environment variables reference" \
+            "README.md / LICENSE" \
+            > "$dir/RUN.txt"
+          (cd dist && zip -qr "${name}.zip" "${name}")
+          rm -rf "$dir"
+
+          (cd dist && sha256sum ShareTheFun-${TAG}-*.tar.gz ShareTheFun-${TAG}-*.zip > SHA256SUMS)
+          cat dist/SHA256SUMS
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "ShareTheFun ${GITHUB_REF_NAME}" \
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          # Replace any previous release bound to this tag (e.g. source-only v0.0.1).
+          gh release delete "$TAG" --yes || true
+          gh release create "$TAG" dist/ShareTheFun-*.tar.gz dist/ShareTheFun-*.zip dist/SHA256SUMS \
+            --title "ShareTheFun ${TAG}" \
             --generate-notes \
             --verify-tag \
             --latest

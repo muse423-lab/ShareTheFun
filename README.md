@@ -165,7 +165,13 @@ cp deploy/.env.example deploy/.env   # 修改密码、TURN_SECRET、SITE_ADDRESS
 
 ## 版本
 
-当前版本 **v0.0.1**：首个开源版本，仅提供源代码——GitHub Releases 仅附自动生成的 Source code 归档，不包含预编译二进制或 Docker 镜像。版本记录见 [Releases](https://github.com/muse423-lab/ShareTheFun/releases)。
+当前版本 **v0.0.1**：在 [Releases](https://github.com/muse423-lab/ShareTheFun/releases) 提供预编译发布包：
+
+- `ShareTheFun-v0.0.1-linux-amd64.tar.gz` / `ShareTheFun-v0.0.1-linux-arm64.tar.gz`
+- `ShareTheFun-v0.0.1-windows-amd64.zip`
+- `SHA256SUMS` 校验文件
+
+每个发布包内包含 `sharethefun-server` 静态二进制、`web/` 前端构建产物、`deploy/` 部署示例与 `server.env.example`；同时 GitHub 自动提供源代码归档（Source code zip / tar.gz）。
 
 ## 开源协议
 
