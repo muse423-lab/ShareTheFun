@@ -56,18 +56,26 @@ type Room struct {
 }
 
 type RoomFile struct {
-	ID        uuid.UUID  `json:"id"`
-	RoomID    uuid.UUID  `json:"room_id"`
-	ParentID  *uuid.UUID `json:"parent_id"`
-	Kind      string     `json:"kind"`
-	Name      string     `json:"name"`
-	MediaType *string    `json:"media_type"`
-	Url       *string    `json:"url"`
-	Duration  float64    `json:"duration"`
-	CreatedBy *uuid.UUID `json:"created_by"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
-	Category  string     `json:"category"`
+	ID         uuid.UUID  `json:"id"`
+	RoomID     uuid.UUID  `json:"room_id"`
+	ParentID   *uuid.UUID `json:"parent_id"`
+	Kind       string     `json:"kind"`
+	Name       string     `json:"name"`
+	MediaType  *string    `json:"media_type"`
+	Url        *string    `json:"url"`
+	Duration   float64    `json:"duration"`
+	CreatedBy  *uuid.UUID `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	Category   string     `json:"category"`
+	Direct     bool       `json:"direct"`
+	Source     string     `json:"source"`
+	Bvid       *string    `json:"bvid"`
+	Cid        *int64     `json:"cid"`
+	NeteaseID  *int64     `json:"netease_id"`
+	Artist     *string    `json:"artist"`
+	Cover      *string    `json:"cover"`
+	LiveRoomID *int64     `json:"live_room_id"`
 }
 
 type RoomMember struct {
@@ -97,4 +105,15 @@ type User struct {
 	Status       string    `json:"status"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type UserBinding struct {
+	UserID      uuid.UUID `json:"user_id"`
+	Platform    string    `json:"platform"`
+	PlatformUid string    `json:"platform_uid"`
+	DisplayName string    `json:"display_name"`
+	AvatarUrl   *string   `json:"avatar_url"`
+	Credential  string    `json:"credential"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }

@@ -8,6 +8,8 @@ import {
 } from "react";
 
 import { t } from "@/i18n";
+import { sha256Hex } from "@/lib/sha256";
+import { uuid } from "@/lib/utils";
 import { api } from "@/lib/api";
 import {
   WS_EVENT_TYPES,
@@ -49,11 +51,6 @@ export function useFileMesh(): FileMeshContextValue {
   const ctx = useContext(FileMeshContext);
   if (!ctx) throw new Error("useFileMesh must be used inside FileMeshProvider");
   return ctx;
-}
-
-async function sha256Hex(data: BufferSource): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 interface PeerEntry {
@@ -168,7 +165,7 @@ class FileMeshEngine {
   async seedFile(file: File, opts?: { durationMs?: number }): Promise<FileMeta> {
     const sha256 = await sha256Hex(await file.arrayBuffer());
     const meta: FileMeta = {
-      id: crypto.randomUUID(),
+      id: uuid(),
       name: file.name || "file",
       size: file.size,
       mime: file.type || "application/octet-stream",
@@ -202,7 +199,7 @@ class FileMeshEngine {
 
     this.ensureChannel(ownerUserId)
       .then((ch) => {
-        const transferId = crypto.randomUUID();
+        const transferId = uuid();
         const timeout = window.setTimeout(() => {
           if (!this.pending.delete(transferId)) return;
           this.setTransfer(meta.id, {

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -11,9 +12,12 @@ import (
 
 	"sharethefun/server/internal/activity"
 	"sharethefun/server/internal/api"
+	"sharethefun/server/internal/bilibili"
+	"sharethefun/server/internal/bindingbox"
 	"sharethefun/server/internal/config"
 	"sharethefun/server/internal/db"
 	"sharethefun/server/internal/mediaproxy"
+	"sharethefun/server/internal/netease"
 	"sharethefun/server/internal/realtime"
 	"sharethefun/server/internal/relay"
 	"sharethefun/server/internal/session"
@@ -31,6 +35,12 @@ type Server struct {
 	activity *activity.Service
 	relay    *relay.Service
 	proxy    *mediaproxy.Proxy
+	bilibili *bilibili.Client
+	netease  *netease.Client
+
+	bindingBox      *bindingbox.Box
+	bindingMu       sync.Mutex
+	bindingSessions map[string]*pendingBinding
 }
 
 func NewServer(
@@ -47,6 +57,11 @@ func NewServer(
 	return &Server{
 		cfg: cfg, log: log, pool: pool, queries: queries, sessions: sessions, rdb: rdb,
 		hub: hub, activity: activitySvc, relay: relaySvc, proxy: mediaproxy.New(),
+		bilibili: bilibili.NewClient(),
+		netease:  netease.NewClient(),
+
+		bindingBox:      bindingbox.New(cfg.BindingSecret),
+		bindingSessions: make(map[string]*pendingBinding),
 	}
 }
 
@@ -80,10 +95,35 @@ func (s *Server) Router() *gin.Engine {
 		authed.Use(s.authRequired())
 		{
 			authed.GET("/ws", s.handleWS)
+			authed.PATCH("/auth/me", s.handleUpdateProfile)
+			authed.POST("/auth/password", s.handleChangePassword)
+			authed.GET("/auth/me/bindings", s.handleListBindings)
+			authed.DELETE("/auth/me/bindings/:platform", s.handleDeleteBinding)
+			authed.POST("/auth/me/bindings/:platform/qr", s.handleStartBindingQR)
+			authed.GET("/auth/me/bindings/:platform/qr/:sessionId", s.handlePollBindingQR)
+			authed.POST("/auth/me/bindings/:platform/qr/:sessionId/captcha", s.handleSubmitBindingCaptcha)
 			authed.GET("/proxy/media", s.handleMediaProxy)
+			authed.GET("/bilibili/resolve", s.handleBilibiliResolve)
+			authed.GET("/bilibili/play", s.handleBilibiliPlay)
+			authed.GET("/bilibili/danmaku", s.handleBilibiliDanmaku)
+			authed.GET("/bilibili/live/play", s.handleBilibiliLivePlay)
+			authed.GET("/netease/resolve", s.handleNeteaseResolve)
+			authed.GET("/netease/play", s.handleNeteasePlay)
+			authed.GET("/netease/lyric", s.handleNeteaseLyric)
 			authed.GET("/rtc/ice", s.handleRTCIce)
 			authed.GET("/relay/:file", s.handleRelayGet)
 			authed.HEAD("/relay/:file", s.handleRelayGet)
+
+			admin := authed.Group("/admin")
+			admin.Use(s.superadminRequired())
+			{
+				admin.GET("/users", s.handleAdminListUsers)
+				admin.PATCH("/users/:userId/status", s.handleAdminUpdateUserStatus)
+				admin.DELETE("/users/:userId", s.handleAdminDeleteUser)
+				admin.POST("/users/:userId/password", s.handleAdminResetUserPassword)
+				admin.GET("/rooms", s.handleAdminListRooms)
+				admin.DELETE("/rooms/:code", s.handleAdminDeleteRoom)
+			}
 
 			rooms := authed.Group("/rooms")
 			{

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Artplayer, { type Option } from "artplayer";
+import artplayerPluginDanmuku, { type Danmu } from "artplayer-plugin-danmuku";
 import Hls from "hls.js";
 import mpegts from "mpegts.js";
 import {
@@ -13,11 +14,13 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { api } from "@/lib/api";
 import { useArtPlayerSync, type ArtPlayerSyncControls } from "@/hooks/useArtPlayerSync";
+import { useMediaSourceUrl } from "@/hooks/useMediaSourceUrl";
 import { useServerNowTicker } from "@/hooks/useServerNow";
 import { t } from "@/i18n";
 import type { WatchState } from "@/lib/activity-types";
-import { detectMediaFormat, proxiedMediaUrl } from "@/lib/media-source";
+import { detectMediaFormat } from "@/lib/media-source";
 import { playbackPosition } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
 import type { ActivityViewProps } from "@/activities/types";
@@ -51,11 +54,30 @@ export function WatchActivityView({
   const hasSource = Boolean(source?.url);
   const activeUrl = hasSource ? (source?.url ?? "") : "";
   const isLive = source?.kind === "live";
-  const format = activeUrl ? detectMediaFormat(activeUrl, { live: isLive }) : "native";
+  const direct = Boolean(source?.direct);
+  const detectedFormat = activeUrl ? detectMediaFormat(activeUrl, { live: isLive }) : "native";
+  const {
+    mediaUrl,
+    loading: resolvingSource,
+    error: resolveError,
+    formatHint,
+  } = useMediaSourceUrl({
+    url: activeUrl,
+    direct,
+    source: source?.source,
+    bvid: source?.bvid,
+    cid: source?.cid,
+    liveRoomId: source?.liveRoomId,
+  });
+  const format = formatHint ?? detectedFormat;
 
   const { toast } = useToast();
   const [error, setError] = useState<string | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
+  const bilibiliCid =
+    source?.source === "bilibili" && typeof source?.cid === "number" && source.cid > 0
+      ? source.cid
+      : 0;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
@@ -234,7 +256,7 @@ export function WatchActivityView({
   // ---- ArtPlayer instance (recreated when the source / live mode changes) ----
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || !activeUrl) {
+    if (!container || !mediaUrl) {
       setVideo(null);
       return;
     }
@@ -246,7 +268,7 @@ export function WatchActivityView({
     const fail = (message: string) => {
       if (!disposed) setPlayerError(message);
     };
-    const proxied = proxiedMediaUrl(activeUrl);
+    const proxied = mediaUrl;
     const type = format === "hls" ? "m3u8" : format === "flv" ? "flv" : "native";
     const customControls: NonNullable<Option["controls"]> = [];
     if (canControl && !isLive) {
@@ -288,7 +310,7 @@ export function WatchActivityView({
       lang: "zh-cn",
       autoplay: false,
       muted: false,
-      volume: 0.8,
+      volume: 0.3,
       isLive,
       playsInline: true,
       autoSize: false,
@@ -343,8 +365,11 @@ export function WatchActivityView({
         flv: (media: HTMLVideoElement, url: string) => {
           if (disposed) return;
           if (mpegts.isSupported()) {
+            // mpegts.js fetches inside a Worker, where relative URLs cannot be
+            // resolved; always pass an absolute URL (e.g. for the /api proxy).
+            const flvUrl = new URL(url, window.location.href).toString();
             const player = mpegts.createPlayer(
-              { type: "flv", isLive, url, cors: true, hasAudio: true, hasVideo: true },
+              { type: "flv", isLive, url: flvUrl, cors: true, hasAudio: true, hasVideo: true },
               {
                 enableWorker: true,
                 enableStashBuffer: false,
@@ -374,6 +399,42 @@ export function WatchActivityView({
     art.on("seek", (currentTime: number) => controlRef.current?.onSeek(currentTime));
     art.on("error", () => fail(t("media.error.load")));
 
+    // Bilibili danmaku via ArtPlayer's official danmaku plugin.
+    if (bilibiliCid > 0) {
+      const pluginFactory = artplayerPluginDanmuku({
+        danmuku: (): Promise<Danmu[]> =>
+          api.bilibili
+            .danmaku(bilibiliCid)
+            .then((res) => {
+              const list: Danmu[] = [];
+              for (const it of res.items ?? []) {
+                if (!it.text || it.mode < 1 || it.mode > 5) continue;
+                const mode: 0 | 1 | 2 = it.mode === 4 ? 2 : it.mode === 5 ? 1 : 0;
+                list.push({
+                  text: it.text,
+                  time: it.time,
+                  mode,
+                  color: `#${(it.color & 0xffffff).toString(16).padStart(6, "0")}`,
+                });
+              }
+              return list;
+            })
+            .catch(() => []),
+        speed: 7,
+        opacity: 1,
+        margin: [8, "16%"],
+        fontSize: 18,
+        color: "#ffffff",
+        mode: 0,
+        antiOverlap: true,
+        synchronousPlayback: true,
+        visible: true,
+        emitter: false,
+        theme: "dark",
+      });
+      art.plugins.add(pluginFactory);
+    }
+
     setVideo(art.video);
 
     return () => {
@@ -393,12 +454,20 @@ export function WatchActivityView({
         }
         flv = null;
       }
+      const media = art.video;
+      try {
+        media.pause();
+        media.removeAttribute("src");
+        media.load();
+      } catch {
+        // ignore
+      }
       art.destroy(true);
       setVideo(null);
     };
-  }, [activeUrl, format, isLive, canControl]);
+  }, [mediaUrl, format, isLive, canControl, bilibiliCid]);
 
-  const shownError = playerError ?? error;
+  const shownError = playerError ?? error ?? resolveError;
 
   return (
     <div className="relative flex h-full min-h-[360px] flex-col overflow-hidden">
@@ -452,6 +521,15 @@ export function WatchActivityView({
                 {source?.title || t("feature.watch")}
               </span>
             </div>
+
+            {resolvingSource && (
+              <div className="pointer-events-none absolute left-1/2 top-14 z-10 -translate-x-1/2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-black/65 px-3 py-1 text-[11px] font-medium text-primary backdrop-blur-sm">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  {t("media.preparing")}
+                </span>
+              </div>
+            )}
 
             {gated && !sync.needsGesture && (
               <div className="pointer-events-none absolute left-1/2 top-14 z-10 -translate-x-1/2">

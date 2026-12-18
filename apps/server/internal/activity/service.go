@@ -549,8 +549,37 @@ func (s *Service) MarkReady(ctx context.Context, roomID uuid.UUID, actor Actor, 
 	return nil
 }
 
+// pausePlayback freezes a playing watch/listen timeline at its current
+// position. Live streams cannot be paused and are left untouched.
+func pausePlayback(state any, nowMs int64) bool {
+	switch st := state.(type) {
+	case *WatchState:
+		if st.Playback.Status != StatusPlaying || st.Source.Kind == "live" {
+			return false
+		}
+		pos := clampPos(st.Playback.Anchor.Target(nowMs), st.Source.Duration)
+		st.Playback = pausedAt(pos, nowMs)
+		return true
+	case *ListenState:
+		if st.Playback.Status != StatusPlaying {
+			return false
+		}
+		dur := 0.0
+		if st.CurrentIndex >= 0 && st.CurrentIndex < len(st.Queue) {
+			dur = st.Queue[st.CurrentIndex].Duration
+		}
+		pos := clampPos(st.Playback.Anchor.Target(nowMs), dur)
+		st.Playback = pausedAt(pos, nowMs)
+		return true
+	default:
+		return false
+	}
+}
+
 // HandleUserOffline clears ephemeral stage state owned by a user who has no
-// live connections left (currently the screen-share presenter).
+// live connections left (currently the screen-share presenter) and, when the
+// room has no online members left at all, pauses any running video/audio
+// timeline so nothing keeps playing in an empty room.
 func (s *Service) HandleUserOffline(ctx context.Context, roomID uuid.UUID, userID string) {
 	s.mu.Lock()
 	live, ok := s.rooms[roomID]
@@ -558,30 +587,55 @@ func (s *Service) HandleUserOffline(ctx context.Context, roomID uuid.UUID, userI
 		s.mu.Unlock()
 		return
 	}
-	changed := false
+	now := s.now().UnixMilli()
+	stageChanged, audioChanged := false, false
 	if live.stage.kind == KindScreen {
 		if st, ok := live.stage.state.(*ScreenState); ok && st.PresenterID == userID {
-			live.stage = channelState{kind: "", updatedBy: st.PresenterName, updatedAt: s.now().UnixMilli()}
+			live.stage = channelState{kind: "", updatedBy: st.PresenterName, updatedAt: now}
 			s.cancelGateLocked(live, ChannelStage)
-			changed = true
+			stageChanged = true
 		}
 	}
-	if !changed {
+	if s.hub.OnlineCount(roomID) == 0 {
+		if pausePlayback(live.stage.state, now) {
+			live.stage.updatedAt = now
+			s.cancelGateLocked(live, ChannelStage)
+			stageChanged = true
+		}
+		if pausePlayback(live.audio.state, now) {
+			live.audio.updatedAt = now
+			s.cancelGateLocked(live, ChannelAudio)
+			audioChanged = true
+		}
+	}
+	if !stageChanged && !audioChanged {
 		s.mu.Unlock()
 		return
 	}
-	env := envelopeOf(ChannelStage, live.stage)
-	ev, pubErr := s.hub.Publish(roomID, realtime.TypeActivityState, env)
-	if pubErr != nil {
-		s.log.Warn("publish activity.state", "error", pubErr, "roomId", roomID)
+	var envelopes []ChannelEnvelope
+	if stageChanged {
+		envelopes = append(envelopes, envelopeOf(ChannelStage, live.stage))
+	}
+	if audioChanged {
+		envelopes = append(envelopes, envelopeOf(ChannelAudio, live.audio))
 	}
 	var snap []byte
 	if s.store != nil {
 		snap, _ = json.Marshal(persistedLive{Stage: toPersisted(live.stage), Audio: toPersisted(live.audio)})
 	}
-	seq := ev.Seq
 	s.mu.Unlock()
-	s.saveSnapshot(ctx, roomID, seq, snap, pubErr == nil)
+
+	var seq int64
+	allOK := true
+	for _, env := range envelopes {
+		ev, pubErr := s.hub.Publish(roomID, realtime.TypeActivityState, env)
+		if pubErr != nil {
+			s.log.Warn("publish activity.state", "error", pubErr, "roomId", roomID)
+			allOK = false
+		}
+		seq = ev.Seq
+	}
+	s.saveSnapshot(ctx, roomID, seq, snap, allOK)
 }
 
 // DeleteRoom drops a room's live state and persisted snapshot.

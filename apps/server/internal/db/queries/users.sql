@@ -46,3 +46,12 @@ WHERE id = sqlc.arg(id);
 UPDATE users
 SET status = sqlc.arg(status), updated_at = now()
 WHERE id = sqlc.arg(id);
+
+-- name: UpdateUserProfile :one
+UPDATE users
+SET display_name = sqlc.arg(display_name),
+    email = sqlc.narg(email),
+    avatar_url = sqlc.narg(avatar_url),
+    updated_at = now()
+WHERE id = sqlc.arg(id)
+RETURNING *;

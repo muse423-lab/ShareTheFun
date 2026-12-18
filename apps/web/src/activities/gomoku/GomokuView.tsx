@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Flag, Loader2, RotateCcw } from "lucide-react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { Flag, Loader2, RotateCcw, Trophy, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
@@ -30,6 +31,13 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
 
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [dismissedRound, setDismissedRound] = useState<string | null>(null);
+  const [swapFirst, setSwapFirst] = useState(false);
+
+  const ended = state.status === "won" || state.status === "draw";
+  const roundKey = `${state.status}-${state.startedAt ?? 0}-${state.moveCount ?? 0}`;
+  const showEndDialog = ended && dismissedRound !== roundKey;
+  const canRestart = canControl || myColor !== 0;
 
   async function send(action: string, data?: Record<string, unknown>): Promise<boolean> {
     setPending(true);
@@ -47,6 +55,14 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
     if (!canPlay || pending) return;
     if (board[r]?.[c]) return;
     void send("move", { r, c });
+  }
+
+  async function handleEndRestart() {
+    const ok = await send("restart", { swap: swapFirst });
+    if (ok) {
+      setSwapFirst(false);
+      setDismissedRound(null);
+    }
   }
 
   let statusText = t("gomoku.waiting");
@@ -278,6 +294,89 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
           </div>
         </div>
       </div>
+
+      <Dialog.Root
+        open={showEndDialog}
+        onOpenChange={(open) => {
+          if (!open && !pending) setDismissedRound(roundKey);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/45" />
+          <Dialog.Content
+            className="fixed left-1/2 top-1/2 z-[60] max-h-[80vh] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-white/10 bg-elevated p-6 shadow-float focus:outline-none"
+            data-stf-gomoku-end-dialog
+          >
+            <div className="flex items-start justify-between gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                <Trophy className="h-5 w-5" />
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("common.close")}
+                className="h-8 w-8"
+                disabled={pending}
+                onClick={() => setDismissedRound(roundKey)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <Dialog.Title className="mt-3 text-lg font-bold tracking-tight">{statusText}</Dialog.Title>
+            <Dialog.Description className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+              {t("gomoku.end.desc")}
+            </Dialog.Description>
+            {canRestart ? (
+              <>
+                <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3">
+                  <input
+                    type="checkbox"
+                    data-stf-swap-first
+                    checked={swapFirst}
+                    disabled={pending}
+                    onChange={(e) => setSwapFirst(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[#6ea8ff]"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-foreground">
+                      {t("gomoku.end.swap")}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {t("gomoku.end.swapHint")}
+                    </span>
+                  </span>
+                </label>
+                <div className="mt-6 flex justify-end gap-3">
+                  <Button
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => setDismissedRound(roundKey)}
+                  >
+                    {t("gomoku.end.cancel")}
+                  </Button>
+                  <Button disabled={pending} onClick={() => void handleEndRestart()}>
+                    {pending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <RotateCcw className="h-4 w-4" />
+                    )}
+                    {t("gomoku.end.again")}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="mt-4 text-xs text-muted-foreground">{t("gomoku.end.spectator")}</p>
+                <div className="mt-6 flex justify-end">
+                  <Button variant="outline" onClick={() => setDismissedRound(roundKey)}>
+                    {t("common.close")}
+                  </Button>
+                </div>
+              </>
+            )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

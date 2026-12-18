@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"sharethefun/server/internal/api"
+	"sharethefun/server/internal/bilibili"
 	"sharethefun/server/internal/db"
 )
 
@@ -27,6 +29,9 @@ const (
 	libraryMediaLyric     = "lyric"
 	libraryCategoryWatch  = "watch"
 	libraryCategoryListen = "listen"
+	librarySourceURL      = "url"
+	librarySourceBilibili = "bilibili"
+	librarySourceNetease  = "netease"
 	relayURLPrefix        = "/api/v1/relay/"
 )
 
@@ -93,17 +98,29 @@ func toAPIRoomFile(f db.RoomFile) api.RoomFile {
 	if f.Url != nil {
 		fileURL = *f.Url
 	}
+	source := f.Source
+	if source == "" {
+		source = librarySourceURL
+	}
 	return api.RoomFile{
-		Id:        f.ID.String(),
-		RoomId:    f.RoomID.String(),
-		ParentId:  parentID,
-		Kind:      f.Kind,
-		Name:      f.Name,
-		Category:  f.Category,
-		MediaType: mediaType,
-		Url:       fileURL,
-		Duration:  f.Duration,
-		CreatedAt: f.CreatedAt.UTC(),
+		Id:         f.ID.String(),
+		RoomId:     f.RoomID.String(),
+		ParentId:   parentID,
+		Kind:       f.Kind,
+		Name:       f.Name,
+		Category:   f.Category,
+		MediaType:  mediaType,
+		Url:        fileURL,
+		Duration:   f.Duration,
+		Direct:     f.Direct,
+		Source:     source,
+		Bvid:       f.Bvid,
+		Cid:        f.Cid,
+		NeteaseId:  f.NeteaseID,
+		LiveRoomId: f.LiveRoomID,
+		Artist:     f.Artist,
+		Cover:      f.Cover,
+		CreatedAt:  f.CreatedAt.UTC(),
 	}
 }
 
@@ -258,6 +275,82 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_media_type", "媒体类型只能是 vod、live、audio 或 lyric")
 		return
 	}
+	source := librarySourceURL
+	if req.Source != nil && strings.TrimSpace(*req.Source) != "" {
+		source = strings.TrimSpace(*req.Source)
+	}
+	if source != librarySourceURL && source != librarySourceBilibili && source != librarySourceNetease {
+		abortError(c, http.StatusBadRequest, "invalid_source", "媒体来源只能是 url、bilibili 或 netease")
+		return
+	}
+	var bilibiliBvid *string
+	var bilibiliCid *int64
+	var bilibiliLiveID *int64
+	var neteaseID *int64
+	if source == librarySourceBilibili {
+		if mediaType == libraryMediaLive {
+			if req.LiveRoomId == nil || *req.LiveRoomId <= 0 {
+				abortError(c, http.StatusBadRequest, "invalid_bilibili", "缺少 B 站直播间信息")
+				return
+			}
+			liveID := *req.LiveRoomId
+			bilibiliLiveID = &liveID
+			rawURL := strings.TrimSpace(req.Url)
+			if rawURL == "" {
+				rawURL = "https://live.bilibili.com/" + strconv.FormatInt(liveID, 10)
+			}
+			if strings.HasPrefix(rawURL, relayURLPrefix) {
+				abortError(c, http.StatusBadRequest, "invalid_url", "B 站直播链接格式不正确")
+				return
+			}
+			req.Url = rawURL
+		} else if mediaType == libraryMediaVOD {
+			if req.Bvid == nil || req.Cid == nil {
+				abortError(c, http.StatusBadRequest, "invalid_bilibili", "缺少 B 站视频信息")
+				return
+			}
+			bvid := strings.TrimSpace(*req.Bvid)
+			if !bilibili.ValidBvid(bvid) || *req.Cid <= 0 {
+				abortError(c, http.StatusBadRequest, "invalid_bilibili", "B 站视频信息不正确")
+				return
+			}
+			bilibiliBvid = &bvid
+			bilibiliCid = req.Cid
+			rawURL := strings.TrimSpace(req.Url)
+			if rawURL == "" {
+				rawURL = "https://www.bilibili.com/video/" + bvid
+			}
+			if strings.HasPrefix(rawURL, relayURLPrefix) {
+				abortError(c, http.StatusBadRequest, "invalid_url", "B 站视频链接格式不正确")
+				return
+			}
+			req.Url = rawURL
+		} else {
+			abortError(c, http.StatusBadRequest, "invalid_media_type", "B 站内容只能作为视频点播或直播添加")
+			return
+		}
+	}
+	if source == librarySourceNetease {
+		if mediaType != libraryMediaAudio {
+			abortError(c, http.StatusBadRequest, "invalid_media_type", "网易云歌曲只能作为音频添加")
+			return
+		}
+		if req.NeteaseId == nil || *req.NeteaseId <= 0 {
+			abortError(c, http.StatusBadRequest, "invalid_netease", "缺少网易云歌曲信息")
+			return
+		}
+		id := *req.NeteaseId
+		neteaseID = &id
+		rawURL := strings.TrimSpace(req.Url)
+		if rawURL == "" {
+			rawURL = "https://music.163.com/song?id=" + strings.TrimSpace(strconv.FormatInt(id, 10))
+		}
+		if strings.HasPrefix(rawURL, relayURLPrefix) {
+			abortError(c, http.StatusBadRequest, "invalid_url", "网易云歌曲链接格式不正确")
+			return
+		}
+		req.Url = rawURL
+	}
 	mediaURL, err := validateLibraryURL(req.Url)
 	if err != nil {
 		abortError(c, http.StatusBadRequest, "invalid_url", err.Error())
@@ -278,16 +371,52 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// Direct playback only applies to remote links; relay uploads are served
+	// by this server anyway and always stay in proxy/same-origin mode.
+	direct := false
+	if req.Direct != nil && !strings.HasPrefix(mediaURL, relayURLPrefix) {
+		direct = *req.Direct
+	}
+	var artistPtr, coverPtr *string
+	if req.Artist != nil {
+		artist := strings.TrimSpace(*req.Artist)
+		if utf8.RuneCountInString(artist) > 200 {
+			abortError(c, http.StatusBadRequest, "invalid_artist", "歌手名不能超过 200 个字符")
+			return
+		}
+		if artist != "" {
+			artistPtr = &artist
+		}
+	}
+	if req.Cover != nil {
+		cover := strings.TrimSpace(*req.Cover)
+		if cover != "" {
+			u, err := url.ParseRequestURI(cover)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(cover) > maxLibraryURLBytes {
+				abortError(c, http.StatusBadRequest, "invalid_cover", "封面链接格式不正确")
+				return
+			}
+			coverPtr = &cover
+		}
+	}
 	createdBy := user.ID
 	item, err := s.queries.CreateRoomItem(c.Request.Context(), db.CreateRoomItemParams{
-		RoomID:    r.ID,
-		ParentID:  parentID,
-		Name:      name,
-		Category:  category,
-		MediaType: &mediaType,
-		Url:       &mediaURL,
-		Duration:  duration,
-		CreatedBy: &createdBy,
+		RoomID:     r.ID,
+		ParentID:   parentID,
+		Name:       name,
+		Category:   category,
+		MediaType:  &mediaType,
+		Url:        &mediaURL,
+		Duration:   duration,
+		Direct:     direct,
+		Source:     source,
+		Bvid:       bilibiliBvid,
+		Cid:        bilibiliCid,
+		NeteaseID:  neteaseID,
+		LiveRoomID: bilibiliLiveID,
+		Artist:     artistPtr,
+		Cover:      coverPtr,
+		CreatedBy:  &createdBy,
 	})
 	if err != nil {
 		s.log.Error("create room item", "error", err)

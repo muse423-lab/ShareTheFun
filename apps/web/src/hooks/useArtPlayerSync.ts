@@ -150,7 +150,21 @@ export function useArtPlayerSync({
 
   // ---- React to playback state changes (VOD) ----
   useEffect(() => {
-    if (!video || live || !playback) return;
+    if (!video) return;
+    if (!playback) {
+      video.pause();
+      restoreRate();
+      lastAnchorRef.current = "";
+      return;
+    }
+    if (live) {
+      // Live streams only play while the server state says "playing".
+      if (playback.status !== "playing") {
+        video.pause();
+        restoreRate();
+      }
+      return;
+    }
     if (playback.status === "paused") {
       video.pause();
       restoreRate();
@@ -261,8 +275,8 @@ export function useArtPlayerSync({
 
   // ---- Live streams ----
   useEffect(() => {
-    if (!video || !live || !playback || !anchor) return;
-    if (playback.status === "idle") {
+    if (!video || !live) return;
+    if (!playback || !anchor || playback.status !== "playing") {
       video.pause();
       return;
     }
@@ -294,6 +308,7 @@ export function useArtPlayerSync({
     restoreRate();
     if (live) {
       if (pb.status === "playing") void tryPlay();
+      else video.pause();
       return;
     }
     if (pb.status === "paused") {

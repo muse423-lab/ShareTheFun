@@ -2,7 +2,7 @@
 
 /*
  * ShareTheFun design tokens — anime cool-tone dark UI (夜空深蓝底 + 晴空蓝
- * 主色 + 冰青 / 薰衣草紫 / 樱粉点缀). SyncTV-style layout is unchanged.
+ * 主色 + 冰青 / 薰衣草紫 / 樱粉点缀).
  */
 @theme {
   --color-night: #0b1020;
@@ -190,7 +190,7 @@
   opacity: 0.55;
 }
 
-/* Listen player grid: vinyl + lyrics + side playlist on desktop, stacked below xl. */
+/* Listen player grid: (vinyl + lyrics) pair centered as one unit, playlist on the right. */
 .listen-stage-grid {
   display: grid;
   flex: 1 1 0%;
@@ -199,14 +199,31 @@
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
+.listen-pair {
+  display: flex;
+  flex-direction: column;
+  align-self: center;
+  min-height: 0;
+  min-width: 0;
+}
+
 @media (min-width: 1280px) {
   .listen-stage-grid {
-    grid-template-columns: minmax(220px, 32%) minmax(0, 1fr) 280px;
+    grid-template-columns: minmax(0, 1fr) 280px;
     grid-template-rows: minmax(0, 1fr);
   }
 
   .listen-stage-grid.listen-no-playlist {
-    grid-template-columns: minmax(220px, 32%) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .listen-pair {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: 880px;
+    margin-inline: auto;
   }
 }
 
@@ -220,10 +237,264 @@
   aspect-ratio: 4 / 3;
 }
 
+@keyframes listen-eq {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.listen-eq-bar {
+  transform-origin: bottom;
+  animation: listen-eq 0.9s ease-in-out infinite;
+}
+
+.listen-eq-bar:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.listen-eq-bar:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+/* Dreamy mist, sound-wave rings, vinyl aura, floating lyrics and particles. */
+@keyframes listen-mist-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, -5%, 0) scale(1.08);
+  }
+}
+
+.listen-mist {
+  animation: listen-mist-drift 19s ease-in-out infinite;
+}
+
+.listen-mist-2 {
+  animation-duration: 26s;
+  animation-direction: reverse;
+}
+
+@keyframes listen-particle-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: var(--p-opacity, 0.6);
+  }
+  50% {
+    transform: translate3d(var(--p-dx, 8px), var(--p-dy, -26px), 0);
+    opacity: calc(var(--p-opacity, 0.6) * 0.3);
+  }
+}
+
+.listen-particle {
+  animation: listen-particle-float var(--p-duration, 10s) ease-in-out infinite;
+  animation-delay: var(--p-delay, 0s);
+}
+
+@keyframes listen-wave-drift-1 {
+  0% {
+    transform: rotate(0deg) scale(1, 1);
+    opacity: 0.55;
+  }
+  17% {
+    transform: rotate(64deg) scale(1.07, 0.95);
+    opacity: 0.38;
+  }
+  36% {
+    transform: rotate(131deg) scale(0.94, 1.08);
+    opacity: 0.58;
+  }
+  58% {
+    transform: rotate(214deg) scale(1.1, 0.96);
+    opacity: 0.3;
+  }
+  79% {
+    transform: rotate(292deg) scale(0.97, 1.06);
+    opacity: 0.46;
+  }
+  100% {
+    transform: rotate(360deg) scale(1, 1);
+    opacity: 0.55;
+  }
+}
+
+@keyframes listen-wave-drift-2 {
+  0% {
+    transform: rotate(0deg) scale(1, 1);
+    opacity: 0.4;
+  }
+  14% {
+    transform: rotate(-52deg) scale(0.95, 1.09);
+    opacity: 0.25;
+  }
+  33% {
+    transform: rotate(-118deg) scale(1.09, 0.94);
+    opacity: 0.48;
+  }
+  49% {
+    transform: rotate(-171deg) scale(1.02, 1.11);
+    opacity: 0.2;
+  }
+  71% {
+    transform: rotate(-256deg) scale(0.93, 1.04);
+    opacity: 0.42;
+  }
+  86% {
+    transform: rotate(-318deg) scale(1.06, 0.98);
+    opacity: 0.27;
+  }
+  100% {
+    transform: rotate(-360deg) scale(1, 1);
+    opacity: 0.4;
+  }
+}
+
+@keyframes listen-wave-drift-3 {
+  0% {
+    transform: rotate(12deg) scale(1, 1);
+    opacity: 0.3;
+  }
+  22% {
+    transform: rotate(88deg) scale(1.12, 0.94);
+    opacity: 0.42;
+  }
+  41% {
+    transform: rotate(154deg) scale(0.96, 1.1);
+    opacity: 0.18;
+  }
+  63% {
+    transform: rotate(238deg) scale(1.08, 1.02);
+    opacity: 0.36;
+  }
+  84% {
+    transform: rotate(317deg) scale(0.92, 1.07);
+    opacity: 0.15;
+  }
+  100% {
+    transform: rotate(372deg) scale(1, 1);
+    opacity: 0.3;
+  }
+}
+
+@keyframes listen-wave-drift-4 {
+  0% {
+    transform: rotate(0deg) scale(1, 1);
+    opacity: 0.22;
+  }
+  19% {
+    transform: rotate(47deg) scale(1.04, 1.11);
+    opacity: 0.34;
+  }
+  44% {
+    transform: rotate(149deg) scale(1.12, 0.95);
+    opacity: 0.12;
+  }
+  61% {
+    transform: rotate(202deg) scale(0.95, 1.08);
+    opacity: 0.3;
+  }
+  78% {
+    transform: rotate(284deg) scale(1.07, 0.97);
+    opacity: 0.1;
+  }
+  100% {
+    transform: rotate(360deg) scale(1, 1);
+    opacity: 0.22;
+  }
+}
+
+.listen-wave-path {
+  transform-origin: 200px 200px;
+  transform-box: view-box;
+  animation-name: listen-wave-drift-1;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.listen-wave-drift-1 {
+  animation-name: listen-wave-drift-1;
+}
+
+.listen-wave-drift-2 {
+  animation-name: listen-wave-drift-2;
+}
+
+.listen-wave-drift-3 {
+  animation-name: listen-wave-drift-3;
+}
+
+.listen-wave-drift-4 {
+  animation-name: listen-wave-drift-4;
+}
+
+.listen-rings-paused .listen-wave-path {
+  animation-play-state: paused;
+}
+
+@keyframes listen-aura-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.listen-aura-spin {
+  animation: listen-aura-spin 26s linear infinite;
+}
+
+.listen-aura-spin-paused .listen-aura-spin {
+  animation-play-state: paused;
+}
+
+.listen-aura-ring {
+  background: conic-gradient(
+    from 0deg,
+    rgba(0, 212, 255, 0),
+    rgba(0, 212, 255, 0.8),
+    rgba(110, 168, 255, 0.25),
+    rgba(255, 79, 216, 0.8),
+    rgba(255, 158, 210, 0.12),
+    rgba(0, 212, 255, 0)
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+}
+
+@keyframes listen-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.listen-float {
+  animation: listen-float 7s ease-in-out infinite;
+}
+
 /* Soft top/bottom fade so lyric lines blend into the player card. */
 .lyrics-fade {
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
   mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.lyrics-fade::-webkit-scrollbar {
+  display: none;
+}
+
+/* Lyrics form a vertical 3D sheet: the active line bulges forward, neighbors recede. */
+.lyrics-wheel > button {
+  backface-visibility: hidden;
+  will-change: transform, opacity;
 }
 
 /* Cool anime night ambient background for the auth brand panel. */
@@ -245,7 +516,13 @@
   .animate-fade-up,
   .toast-in,
   .animate-soft-pulse,
-  .animate-vinyl-spin {
+  .animate-vinyl-spin,
+  .listen-eq-bar,
+  .listen-mist,
+  .listen-particle,
+  .listen-wave-path,
+  .listen-aura-spin,
+  .listen-float {
     animation: none;
   }
 }

@@ -17,6 +17,9 @@ func NewRegistry() *Registry {
 	r.Register(ScreenActivity{})
 	r.Register(GomokuActivity{})
 	r.Register(DrawActivity{})
+	r.Register(XiangqiActivity{})
+	r.Register(WeiqiActivity{})
+	r.Register(DoudizhuActivity{})
 	return r
 }
 

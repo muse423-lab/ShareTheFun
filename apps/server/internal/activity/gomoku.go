@@ -168,6 +168,12 @@ func (GomokuActivity) Apply(state any, act Action) (any, error) {
 		return st, nil
 
 	case "restart":
+		var p struct {
+			Swap bool `json:"swap"`
+		}
+		if err := decodePayload(act.Payload, &p); err != nil {
+			return nil, err
+		}
 		isPlayer := false
 		for _, color := range []int{gomokuBlack, gomokuWhite} {
 			if st.Players[colorKey(color)].UserID == act.ActorID {
@@ -176,6 +182,14 @@ func (GomokuActivity) Apply(state any, act Action) (any, error) {
 		}
 		if !act.IsController && !isPlayer {
 			return nil, userErr("forbidden", "只有控制者或对局玩家可以重新开局")
+		}
+		if p.Swap {
+			// Swap first mover: exchange seated colors before resetting.
+			black, hasBlack := st.Players["black"]
+			white, hasWhite := st.Players["white"]
+			if hasBlack && hasWhite {
+				st.Players["black"], st.Players["white"] = white, black
+			}
 		}
 		for r := 0; r < GomokuSize; r++ {
 			for c := 0; c < GomokuSize; c++ {

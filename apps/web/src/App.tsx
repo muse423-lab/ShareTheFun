@@ -7,6 +7,7 @@ import { ApiError, api } from "@/lib/api";
 import AuthPage from "@/pages/AuthPage";
 import HomePage from "@/pages/HomePage";
 import RoomPage from "@/pages/RoomPage";
+import AdminPage from "@/pages/AdminPage";
 import { useAuthStore } from "@/stores/auth";
 
 function useSession() {
@@ -88,6 +89,14 @@ export default function App() {
         element={
           <RequireAuth>
             <RoomPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <RequireAuth>
+            <AdminPage />
           </RequireAuth>
         }
       />

@@ -492,6 +492,7 @@ function MemberRoomView({
         <div
           className={cn(
             "min-h-0 min-w-0",
+            !isDesktop && "h-[calc(100dvh-11rem)]",
             !isDesktop && activeTab !== "stage" && "hidden",
           )}
         >

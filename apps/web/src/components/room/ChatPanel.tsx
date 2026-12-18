@@ -14,7 +14,7 @@ import {
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { avatarGradient } from "@/components/room/MemberAvatar";
+import { UserAvatar } from "@/components/UserAvatar";
 import { VoiceControl } from "@/components/room/VoiceControl";
 import { useFileMesh } from "@/hooks/useFileMesh";
 import { t } from "@/i18n";
@@ -312,14 +312,7 @@ export function ChatPanel({
                 className={cn("flex items-end gap-2", mine && "flex-row-reverse")}
               >
                 {!mine && (
-                  <span
-                    className={cn(
-                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-gradient-to-br text-[10px] font-bold text-[#081226]",
-                      avatarGradient(name),
-                    )}
-                  >
-                    {name.slice(0, 1).toUpperCase()}
-                  </span>
+                  <UserAvatar name={name} avatarUrl={msg.avatarUrl} size="sm" />
                 )}
                 <div className={cn("max-w-[85%]", mine && "text-right")}>
                   {!mine && (

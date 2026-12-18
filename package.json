@@ -2,7 +2,7 @@
   "name": "sharethefun",
   "private": true,
   "version": "0.1.0",
-  "description": "ShareTheFun — 一起看、一起听、一起玩、一起聊的自部署共享房间",
+  "description": "ShareTheFun — 和朋友、爱人、家人一起看、一起听、一起玩、一起聊的自托管房间平台",
   "license": "Apache-2.0",
   "workspaces": [
     "apps/web",

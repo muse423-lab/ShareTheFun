@@ -1,4 +1,5 @@
 import type { WsEnvelope } from "@/lib/realtime-types";
+import { uuid } from "@/lib/utils";
 
 export type ConnectionStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed";
 
@@ -59,14 +60,27 @@ export class RealtimeClient {
     const ws = this.ws;
     this.ws = null;
     if (ws) {
-      ws.onopen = null;
       ws.onmessage = null;
       ws.onclose = null;
       ws.onerror = null;
-      try {
-        ws.close(1000, "client closed");
-      } catch {
-        // already closing
+      if (ws.readyState === WebSocket.CONNECTING) {
+        // Closing a CONNECTING socket logs "WebSocket is closed before the
+        // connection is established" in the console (and trips dev proxies).
+        // Let the handshake settle, then close it cleanly.
+        ws.onopen = () => {
+          try {
+            ws.close(1000, "client closed");
+          } catch {
+            // already closing
+          }
+        };
+      } else {
+        ws.onopen = null;
+        try {
+          ws.close(1000, "client closed");
+        } catch {
+          // already closing
+        }
       }
     }
     this.setStatus("closed");
@@ -98,7 +112,7 @@ export class RealtimeClient {
         reject(new Error("not_connected"));
         return;
       }
-      const ackId = crypto.randomUUID();
+      const ackId = uuid();
       const timer = setTimeout(() => {
         this.pendingAcks.delete(ackId);
         reject(new Error("timeout"));

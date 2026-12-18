@@ -18,6 +18,7 @@ tags:
   - name: rooms
   - name: chat
   - name: files
+  - name: admin
 paths:
   /api/v1/health:
     get:
@@ -103,6 +104,173 @@ paths:
                 $ref: "#/components/schemas/AuthResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    patch:
+      operationId: updateProfile
+      tags: [auth]
+      summary: Update the current user's profile (display name, email, avatar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Email already in use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/password:
+    post:
+      operationId: changePassword
+      tags: [auth]
+      summary: Change the current user's password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: Password updated
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/auth/me/bindings:
+    get:
+      operationId: listBindings
+      tags: [auth]
+      summary: List the current user's third-party platform bindings
+      responses:
+        "200":
+          description: Bindings list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformBindingListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/auth/me/bindings/{platform}:
+    parameters:
+      - name: platform
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [bilibili, netease]
+    delete:
+      operationId: deleteBinding
+      tags: [auth]
+      summary: Unbind a third-party platform
+      responses:
+        "204":
+          description: Unbound
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/auth/me/bindings/{platform}/qr:
+    parameters:
+      - name: platform
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [bilibili, netease]
+    post:
+      operationId: startBindingQr
+      tags: [auth]
+      summary: Start a QR-code login flow to bind a third-party platform
+      responses:
+        "200":
+          description: QR code URL and polling session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindingQrStartResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Platform already bound or upstream error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/me/bindings/{platform}/qr/{sessionId}:
+    parameters:
+      - name: platform
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [bilibili, netease]
+      - name: sessionId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: pollBindingQr
+      tags: [auth]
+      summary: Poll a QR-code binding session
+      responses:
+        "200":
+          description: Current QR session status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindingQrStatusResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/auth/me/bindings/{platform}/qr/{sessionId}/captcha:
+    parameters:
+      - name: platform
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [bilibili, netease]
+      - name: sessionId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: submitBindingCaptcha
+      tags: [auth]
+      summary: Submit a Yidun captcha token for a QR binding session awaiting behavior verification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BindingQrCaptchaRequest"
+      responses:
+        "204":
+          description: Captcha token stored for the next poll
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/rooms:
     get:
       operationId: listPublicRooms
@@ -600,6 +768,391 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/admin/users:
+    get:
+      operationId: adminListUsers
+      tags: [admin]
+      summary: List platform users (superadmin only)
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Users list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/admin/users/{userId}/status:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      operationId: adminUpdateUserStatus
+      tags: [admin]
+      summary: Ban or unban a user (superadmin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserStatusRequest"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/admin/users/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: adminDeleteUser
+      tags: [admin]
+      summary: Delete a user and the rooms they own (superadmin only)
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/admin/users/{userId}/password:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: adminResetUserPassword
+      tags: [admin]
+      summary: Reset a user's password (superadmin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminResetPasswordRequest"
+      responses:
+        "204":
+          description: Password updated
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/admin/rooms:
+    get:
+      operationId: adminListRooms
+      tags: [admin]
+      summary: List all rooms (superadmin only)
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Rooms list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRoomListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/admin/rooms/{code}:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    delete:
+      operationId: adminDeleteRoom
+      tags: [admin]
+      summary: Force delete a room (superadmin only)
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/bilibili/live/play:
+    get:
+      operationId: resolveBilibiliLivePlay
+      tags: [media]
+      summary: Resolve a fresh Bilibili live stream URL for a room
+      parameters:
+        - name: roomId
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: direct
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Prefer a stream URL that works without a Bilibili Referer (for browser direct playback)
+      responses:
+        "200":
+          description: Fresh live stream URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BilibiliLivePlayResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Upstream Bilibili request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/bilibili/danmaku:
+    get:
+      operationId: getBilibiliDanmaku
+      tags: [media]
+      summary: Fetch danmaku (bullet comments) for a Bilibili video page
+      parameters:
+        - name: cid
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Danmaku list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BilibiliDanmakuListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Upstream Bilibili request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/netease/resolve:
+    get:
+      operationId: resolveNetease
+      tags: [media]
+      summary: Resolve a NetEase song/playlist id or URL into track metadata
+      parameters:
+        - name: input
+          in: query
+          required: true
+          schema:
+            type: string
+          description: NetEase URL, song?id=/playlist?id= fragment or bare song id
+      responses:
+        "200":
+          description: Parsed song or playlist metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NeteaseResolveResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Upstream NetEase request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/netease/play:
+    get:
+      operationId: resolveNeteasePlay
+      tags: [media]
+      summary: Resolve a fresh NetEase stream URL for a song id
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Fresh playable stream URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NeteasePlayResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Song unavailable or upstream NetEase request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/netease/lyric:
+    get:
+      operationId: getNeteaseLyric
+      tags: [media]
+      summary: Fetch the original LRC lyric text of a NetEase song
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: LRC lyric text (may be empty)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NeteaseLyricResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Upstream NetEase request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/bilibili/resolve:
+    get:
+      operationId: resolveBilibili
+      tags: [media]
+      summary: Resolve a Bilibili BV id / URL into video pages and optional collection
+      parameters:
+        - name: input
+          in: query
+          required: true
+          schema:
+            type: string
+          description: BV id, bilibili video URL or b23.tv short link
+      responses:
+        "200":
+          description: Parsed video metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BilibiliResolveResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Upstream Bilibili request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/bilibili/play:
+    get:
+      operationId: resolveBilibiliPlay
+      tags: [media]
+      summary: Resolve a fresh Bilibili stream URL for a page (cid)
+      parameters:
+        - name: bvid
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: cid
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Fresh playable stream URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BilibiliPlayResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Upstream Bilibili request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   parameters:
     Limit:
@@ -664,6 +1217,80 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
   schemas:
+    AdminUser:
+      type: object
+      required: [id, username, displayName, isSuperadmin, status, createdAt]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        displayName:
+          type: string
+        email:
+          type: string
+          nullable: true
+        avatarUrl:
+          type: string
+          nullable: true
+        isSuperadmin:
+          type: boolean
+        status:
+          type: string
+          example: active
+        createdAt:
+          type: string
+          format: date-time
+    AdminUserListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUser"
+    AdminUserStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [active, banned]
+    AdminResetPasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+    AdminRoom:
+      type: object
+      required: [code, name, ownerName, visibility, memberCount, onlineCount, createdAt]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        ownerName:
+          type: string
+        visibility:
+          $ref: "#/components/schemas/RoomVisibility"
+        memberCount:
+          type: integer
+        onlineCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+    AdminRoomListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminRoom"
     HealthResponse:
       type: object
       required: [status]
@@ -706,6 +1333,91 @@ components:
           format: email
           nullable: true
         password:
+          type: string
+          minLength: 8
+          maxLength: 72
+    PlatformBinding:
+      type: object
+      required: [platform, displayName, boundAt]
+      properties:
+        platform:
+          type: string
+          enum: [bilibili, netease]
+        displayName:
+          type: string
+        avatarUrl:
+          type: string
+          nullable: true
+        boundAt:
+          type: string
+          format: date-time
+    PlatformBindingListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlatformBinding"
+    BindingQrStartResponse:
+      type: object
+      required: [sessionId, qrUrl, expiresIn]
+      properties:
+        sessionId:
+          type: string
+        qrUrl:
+          type: string
+          description: Content to encode into the QR code
+        expiresIn:
+          type: integer
+          description: Seconds until the QR code expires
+    BindingQrStatusResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [waiting, scanned, captcha, verify, expired, confirmed, error]
+        captchaId:
+          type: string
+          description: Yidun captcha id to render when status is captcha
+        verifyUrl:
+          type: string
+          description: Verification QR content to scan in the NetEase app when status is verify (or as fallback for captcha)
+        binding:
+          $ref: "#/components/schemas/PlatformBinding"
+        message:
+          type: string
+    BindingQrCaptchaRequest:
+      type: object
+      required: [captcha]
+      properties:
+        captcha:
+          type: string
+          minLength: 1
+          description: Validate token produced by the Yidun captcha widget
+    UpdateProfileRequest:
+      type: object
+      required: [displayName, email, avatarUrl]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 24
+        email:
+          type: string
+          nullable: true
+        avatarUrl:
+          type: string
+          nullable: true
+          description: http(s) image URL or a data:image/... URL produced by local upload
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
           type: string
           minLength: 8
           maxLength: 72
@@ -978,7 +1690,7 @@ components:
             $ref: "#/components/schemas/IceServer"
     RoomFile:
       type: object
-      required: [id, roomId, kind, name, category, mediaType, url, duration, createdAt]
+      required: [id, roomId, kind, name, category, mediaType, url, duration, direct, source, createdAt]
       properties:
         id:
           type: string
@@ -1008,6 +1720,40 @@ components:
         duration:
           type: number
           format: double
+        direct:
+          type: boolean
+          description: true = client connects to the media URL directly; false = streamed through the server proxy
+        source:
+          type: string
+          description: "url (default external link / upload), bilibili (resolved on demand from bvid/cid) or netease (resolved on demand from neteaseId)"
+          example: url
+        bvid:
+          type: string
+          nullable: true
+          description: Bilibili video id when source is bilibili
+        cid:
+          type: integer
+          format: int64
+          nullable: true
+          description: Bilibili page cid when source is bilibili
+        neteaseId:
+          type: integer
+          format: int64
+          nullable: true
+          description: NetEase song id when source is netease
+        liveRoomId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Bilibili live room id when source is bilibili and mediaType is live
+        artist:
+          type: string
+          nullable: true
+          description: Artist name for audio items (shown in the player)
+        cover:
+          type: string
+          nullable: true
+          description: Cover image URL for audio items (shown in the player)
         createdAt:
           type: string
           format: date-time
@@ -1055,6 +1801,40 @@ components:
         duration:
           type: number
           format: double
+        direct:
+          type: boolean
+          description: Playback mode for media links; true = direct client connection, false/omitted = server proxy
+        source:
+          type: string
+          description: "url (default), bilibili or netease"
+          example: url
+        bvid:
+          type: string
+          nullable: true
+          description: Bilibili video id (required when source is bilibili)
+        cid:
+          type: integer
+          format: int64
+          nullable: true
+          description: Bilibili page cid (required when source is bilibili)
+        neteaseId:
+          type: integer
+          format: int64
+          nullable: true
+          description: NetEase song id (required when source is netease)
+        liveRoomId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Bilibili live room id (required when source is bilibili and mediaType is live)
+        artist:
+          type: string
+          nullable: true
+          description: Artist name for audio items
+        cover:
+          type: string
+          nullable: true
+          description: Cover image URL for audio items
     RoomFileUpdateRequest:
       type: object
       required: [name]
@@ -1077,6 +1857,200 @@ components:
       properties:
         userId:
           type: string
+    NeteaseSong:
+      type: object
+      required: [id, name, artists, album, cover, duration, fee, playable]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        artists:
+          type: string
+        album:
+          type: string
+        cover:
+          type: string
+        duration:
+          type: number
+          description: Duration in seconds
+        fee:
+          type: integer
+          description: NetEase fee flag (0 free, 1 VIP, 4 paid album, 8 free)
+        playable:
+          type: boolean
+          description: Whether the song can be resolved without a login cookie
+    NeteaseResolveResponse:
+      type: object
+      required: [kind, name, creator, cover, total, songs]
+      properties:
+        kind:
+          type: string
+          description: song or playlist
+          example: song
+        name:
+          type: string
+        creator:
+          type: string
+        cover:
+          type: string
+        total:
+          type: integer
+        songs:
+          type: array
+          items:
+            $ref: "#/components/schemas/NeteaseSong"
+    NeteasePlayResponse:
+      type: object
+      required: [url, bitrate]
+      properties:
+        url:
+          type: string
+        bitrate:
+          type: integer
+    NeteaseLyricResponse:
+      type: object
+      required: [lyric]
+      properties:
+        lyric:
+          type: string
+    BilibiliDanmakuItem:
+      type: object
+      required: [time, mode, color, fontSize, text]
+      properties:
+        time:
+          type: number
+          description: Playback time in seconds (danmaku appears at this time)
+        mode:
+          type: integer
+          description: 1-3 scrolling, 4 bottom fixed, 5 top fixed
+        color:
+          type: integer
+          description: 24-bit RGB color integer
+        fontSize:
+          type: integer
+        text:
+          type: string
+    BilibiliDanmakuListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BilibiliDanmakuItem"
+    BilibiliPage:
+      type: object
+      required: [cid, page, title, duration]
+      properties:
+        cid:
+          type: integer
+          format: int64
+        page:
+          type: integer
+          description: 1-based page index within the video
+        title:
+          type: string
+        duration:
+          type: number
+          description: Duration in seconds
+    BilibiliEpisode:
+      type: object
+      required: [bvid, cid, title, duration, page]
+      properties:
+        bvid:
+          type: string
+        cid:
+          type: integer
+          format: int64
+        title:
+          type: string
+        duration:
+          type: number
+        page:
+          type: integer
+    BilibiliSeason:
+      type: object
+      required: [id, title, total, episodes]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        total:
+          type: integer
+        episodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/BilibiliEpisode"
+    BilibiliLiveInfo:
+      type: object
+      required: [roomId, title, owner, cover, liveStatus, online, areaName]
+      properties:
+        roomId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        owner:
+          type: string
+        cover:
+          type: string
+        liveStatus:
+          type: integer
+          description: 1 = live, 0 = offline, 2 = replay/round
+        online:
+          type: integer
+        areaName:
+          type: string
+    BilibiliLivePlayResponse:
+      type: object
+      required: [url, format]
+      properties:
+        url:
+          type: string
+        format:
+          type: string
+          description: flv or hls
+    BilibiliResolveResponse:
+      type: object
+      required: [kind, bvid, title, owner, cover, duration, pages]
+      properties:
+        kind:
+          type: string
+          description: video or live
+          example: video
+        live:
+          $ref: "#/components/schemas/BilibiliLiveInfo"
+        bvid:
+          type: string
+        title:
+          type: string
+        owner:
+          type: string
+        cover:
+          type: string
+        duration:
+          type: number
+        pages:
+          type: array
+          items:
+            $ref: "#/components/schemas/BilibiliPage"
+        season:
+          $ref: "#/components/schemas/BilibiliSeason"
+    BilibiliPlayResponse:
+      type: object
+      required: [url, quality, duration]
+      properties:
+        url:
+          type: string
+        quality:
+          type: integer
+        duration:
+          type: number
+          description: Duration in seconds
     ErrorBody:
       type: object
       required: [code, message]

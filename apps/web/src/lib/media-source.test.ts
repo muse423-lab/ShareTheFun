@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { detectMediaFormat, isRelayUrl, proxiedMediaUrl } from "@/lib/media-source";
+import {
+  detectMediaFormat,
+  isRelayUrl,
+  playbackMediaUrl,
+  proxiedMediaUrl,
+} from "@/lib/media-source";
 
 describe("detectMediaFormat", () => {
   it("detects HLS and FLV by extension regardless of query string", () => {
@@ -30,5 +35,14 @@ describe("proxiedMediaUrl", () => {
 
   it("keeps relayed upload URLs untouched", () => {
     expect(proxiedMediaUrl("/api/v1/relay/abc.mp3")).toBe("/api/v1/relay/abc.mp3");
+  });
+
+  it("returns the raw URL for direct playback", () => {
+    const raw = "http://192.168.1.138:9000/pic/movie.mp4";
+    expect(playbackMediaUrl(raw, true)).toBe(raw);
+    expect(playbackMediaUrl(raw, false)).toBe(
+      `/api/v1/proxy/media?url=${encodeURIComponent(raw)}`,
+    );
+    expect(playbackMediaUrl("/api/v1/relay/abc.mp3")).toBe("/api/v1/relay/abc.mp3");
   });
 });

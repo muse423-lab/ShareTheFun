@@ -327,3 +327,49 @@ func TestNoGateOnResume(t *testing.T) {
 		t.Fatalf("resume should start immediately at now (50000), got %+v", ls.Playback)
 	}
 }
+
+func TestEmptyRoomPausesPlayingMedia(t *testing.T) {
+	svc, hub := newTestService(newMemStore())
+	ctx := context.Background()
+	roomID := uuid.New()
+	alice := Actor{ID: uuid.NewString(), DisplayName: "alice"}
+	bob := Actor{ID: uuid.NewString(), DisplayName: "bob"}
+	aliceClient, _ := hub.Join(roomID, uuid.MustParse(alice.ID))
+	bobClient, _ := hub.Join(roomID, uuid.MustParse(bob.ID))
+
+	_, _ = svc.Apply(ctx, roomID, alice, ChannelAudio, "queue.add",
+		json.RawMessage(`{"title":"A","url":"https://example.com/a.mp3","duration":180}`), true)
+	if _, err := svc.Apply(ctx, roomID, alice, ChannelAudio, "play", nil, true); err != nil {
+		t.Fatal(err)
+	}
+
+	// Another member is still online: Alice leaving does not pause playback.
+	if last := hub.Leave(aliceClient); !last {
+		t.Fatal("expected alice's last connection")
+	}
+	svc.HandleUserOffline(ctx, roomID, alice.ID)
+	_, audio := svc.Snapshot(ctx, roomID)
+	var ls ListenState
+	_ = json.Unmarshal(audio.State, &ls)
+	if ls.Playback.Status != StatusPlaying {
+		t.Fatalf("playback must keep playing while someone is online: %+v", ls.Playback)
+	}
+
+	// Now the room is empty (last member left): playback freezes.
+	seqBefore := hub.CurrentSeq(roomID)
+	if last := hub.Leave(bobClient); !last {
+		t.Fatal("expected bob's last connection")
+	}
+	svc.HandleUserOffline(ctx, roomID, bob.ID)
+	_, audio = svc.Snapshot(ctx, roomID)
+	_ = json.Unmarshal(audio.State, &ls)
+	if ls.Playback.Status != StatusPaused {
+		t.Fatalf("empty room should pause playback: %+v", ls.Playback)
+	}
+	if ls.Playback.Anchor.Rate != 0 {
+		t.Fatalf("paused anchor rate = %v, want 0", ls.Playback.Anchor.Rate)
+	}
+	if hub.CurrentSeq(roomID) <= seqBefore {
+		t.Fatalf("expected activity.state broadcast, seq=%d before=%d", hub.CurrentSeq(roomID), seqBefore)
+	}
+}

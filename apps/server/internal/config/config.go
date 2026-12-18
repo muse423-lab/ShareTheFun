@@ -19,6 +19,7 @@ type Config struct {
 	WebOrigin          string
 	CookieSecure       bool
 	SessionTTL         time.Duration
+	BindingSecret      string
 	SuperadminUsername string
 	SuperadminEmail    string
 	SuperadminPassword string
@@ -46,6 +47,7 @@ func Load() Config {
 		WebOrigin:          getenv("WEB_ORIGIN", "http://localhost:5173"),
 		CookieSecure:       getenvBool("COOKIE_SECURE", false),
 		SessionTTL:         getenvDuration("SESSION_TTL", 7*24*time.Hour),
+		BindingSecret:      getenv("BINDING_SECRET", "sharethefun-dev-binding-secret"),
 		SuperadminUsername: getenv("SUPERADMIN_USERNAME", ""),
 		SuperadminEmail:    getenv("SUPERADMIN_EMAIL", ""),
 		SuperadminPassword: getenv("SUPERADMIN_PASSWORD", ""),

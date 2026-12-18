@@ -23,6 +23,14 @@ export interface ListenTrack {
   url: string;
   duration?: number;
   addedBy?: string;
+  cover?: string;
+  /** true = client connects to url directly instead of through the server proxy. */
+  direct?: boolean;
+  /** "" / absent for ordinary URLs, "bilibili" or "netease" when resolved at play time. */
+  source?: string;
+  bvid?: string;
+  cid?: number;
+  neteaseId?: number;
 }
 
 export type ListenPlayMode = "list" | "one" | "shuffle";
@@ -39,6 +47,13 @@ export interface WatchSource {
   url: string;
   title?: string;
   duration?: number;
+  /** true = client connects to url directly instead of through the server proxy. */
+  direct?: boolean;
+  /** "" / absent for ordinary URLs, "bilibili" or "netease" when resolved at play time. */
+  source?: string;
+  bvid?: string;
+  cid?: number;
+  liveRoomId?: number;
 }
 
 export interface WatchState {
@@ -111,6 +126,104 @@ export interface DrawState {
   endsAt?: number;
   strokes: DrawStroke[];
   notices: DrawNotice[];
+}
+
+
+export interface XiangqiPlayer {
+  userId: string;
+  name: string;
+}
+
+export interface XiangqiMove {
+  fromR: number;
+  fromC: number;
+  toR: number;
+  toC: number;
+}
+
+export interface XiangqiState {
+  board: number[][];
+  turn: number;
+  players: Record<string, XiangqiPlayer>;
+  status: "waiting" | "playing" | "won";
+  winner?: number;
+  winReason?: string;
+  check?: boolean;
+  lastMove?: XiangqiMove;
+  moveCount: number;
+  startedAt?: number;
+}
+
+export interface WeiqiPlayer {
+  userId: string;
+  name: string;
+}
+
+export interface WeiqiMove {
+  r: number;
+  c: number;
+  color: number;
+  pass?: boolean;
+}
+
+export interface WeiqiState {
+  size: number;
+  board: number[][];
+  turn: number;
+  players: Record<string, WeiqiPlayer>;
+  status: "waiting" | "playing" | "won";
+  result?: string;
+  winReason?: string;
+  blackScore?: number;
+  whiteScore?: number;
+  blackCaptures: number;
+  whiteCaptures: number;
+  lastMove?: WeiqiMove;
+  passStreak: number;
+  moveCount: number;
+  startedAt?: number;
+}
+
+export interface DdzPlayer {
+  userId: string;
+  name: string;
+}
+
+export interface DdzCombo {
+  type: string;
+  rank: number;
+  cards: number;
+  length?: number;
+}
+
+export interface DdzPlay {
+  seat: number;
+  cards: number[];
+  combo: DdzCombo;
+}
+
+export interface DdzState {
+  players: Record<string, DdzPlayer>;
+  status: "waiting" | "bidding" | "playing" | "won";
+  handCounts: number[];
+  landlord: number;
+  bidTurn: number;
+  bidStart: number;
+  bidActions: number;
+  highestBid: number;
+  highestBidder: number;
+  kitty?: number[];
+  turn: number;
+  lastPlay?: DdzPlay;
+  passCount: number;
+  winner?: string;
+  moveCount: number;
+  startedAt?: number;
+}
+
+export interface DdzPrivateData {
+  seat?: number;
+  hand?: number[];
 }
 
 /** Envelope shared by `activity.state` events and room snapshots. */

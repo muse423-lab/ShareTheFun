@@ -4,6 +4,9 @@ import { ListenView } from "./listen/ListenView";
 import { ScreenActivityView } from "./screen/ScreenActivityView";
 import { GomokuView } from "./gomoku/GomokuView";
 import { DrawView } from "./draw/DrawView";
+import { XiangqiView } from "./xiangqi/XiangqiView";
+import { WeiqiView } from "./weiqi/WeiqiView";
+import { DoudizhuView } from "./doudizhu/DoudizhuView";
 
 // Built-in plugins are registered at module load (compiled-in, no dynamic loading).
 registerActivity({
@@ -34,6 +37,24 @@ registerActivity({
   kind: "draw",
   titleKey: "feature.draw",
   StageView: DrawView,
+});
+
+registerActivity({
+  kind: "xiangqi",
+  titleKey: "feature.xiangqi",
+  StageView: XiangqiView,
+});
+
+registerActivity({
+  kind: "weiqi",
+  titleKey: "feature.weiqi",
+  StageView: WeiqiView,
+});
+
+registerActivity({
+  kind: "doudizhu",
+  titleKey: "feature.doudizhu",
+  StageView: DoudizhuView,
 });
 
 export { getActivityPlugin, listStagePlugins } from "./types";

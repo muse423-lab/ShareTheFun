@@ -9,6 +9,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  FolderPlus,
   Headphones,
   Loader2,
   MonitorPlay,
@@ -23,7 +24,6 @@ import {
 
 import type { ActivityActionSender } from "@/activities";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { useRoomFiles } from "@/hooks/useRoomFiles";
@@ -77,6 +77,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
     listen: [],
   });
   const [addOpen, setAddOpen] = useState(false);
+  const [addMode, setAddMode] = useState<"link" | "upload" | "folder">("link");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [renamePending, setRenamePending] = useState(false);
@@ -229,18 +230,6 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
         <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
           {t("room.files.title")}
         </p>
-        {canControl && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-7 gap-1 px-2.5 text-[11px]"
-            onClick={() => setAddOpen(true)}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {t("room.files.add")}
-          </Button>
-        )}
       </div>
       {/* Separate trees for 一起看 (video/live) and 一起听 (audio). */}
       <div
@@ -316,6 +305,34 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
           </span>
         ))}
         <div className="ml-auto flex items-center gap-1">
+          {canControl && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddMode("folder");
+                  setAddOpen(true);
+                }}
+                title={t("room.files.add.mode.folder")}
+                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/10 bg-white/[0.03] px-2 text-[10px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                <FolderPlus className="h-3 w-3" />
+                {t("room.files.add.mode.folder")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddMode("link");
+                  setAddOpen(true);
+                }}
+                title={t("room.files.add")}
+                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-primary/40 bg-primary/15 px-2 text-[10px] font-semibold text-primary transition-colors hover:bg-primary/25"
+              >
+                <Plus className="h-3 w-3" />
+                {t("room.files.add")}
+              </button>
+            </>
+          )}
           {pathIds.length > 0 && (
             <button
               type="button"
@@ -356,19 +373,19 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
       {/* File list area keeps its place with an empty-state hint when there are no files. */}
       <div
         data-stf-files-list
-        className="min-h-[92px] rounded-xl border border-white/8 bg-white/[0.02] p-1.5"
+        className="rounded-xl border border-white/8 bg-white/[0.02] p-1.5"
       >
         {isLoading ? (
-          <div className="flex min-h-[80px] items-center justify-center text-muted-foreground">
+          <div className="flex items-center justify-center py-4 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
           </div>
         ) : loadError && items.length === 0 ? (
-          <div className="flex min-h-[80px] flex-col items-center justify-center gap-2 px-3 py-3 text-center">
+          <div className="flex flex-col items-center justify-center gap-2 px-3 py-3 text-center">
             <AlertCircle className="h-4 w-4 text-[#ffc3d2]" />
             <p className="text-[11px] text-muted-foreground">{t("room.files.loadError")}</p>
           </div>
         ) : children.length === 0 ? (
-          <div className="flex min-h-[80px] flex-col items-center justify-center gap-1 px-3 py-4 text-center">
+          <div className="flex flex-col items-center justify-center gap-1 px-3 py-3 text-center">
             <FolderOpen className="h-5 w-5 text-muted-foreground/60" />
             <p className="text-xs text-muted-foreground">{t("room.files.empty")}</p>
             {hiddenLyricsCount > 0 && (
@@ -463,6 +480,21 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                                   : "room.files.type.vod",
                           )}
                           {entry.duration > 0 ? ` · ${formatClock(entry.duration)}` : ""}
+                          {entry.source === "netease" && (
+                            <span className="ml-1.5 rounded border border-mint/30 bg-mint/10 px-1 py-px text-[9px] font-semibold text-mint">
+                              {t("room.files.source.netease")}
+                            </span>
+                          )}
+                          {entry.source === "bilibili" && (
+                            <span className="ml-1.5 rounded border border-sakura/30 bg-sakura/10 px-1 py-px text-[9px] font-semibold text-sakura">
+                              {t("room.files.source.bilibili")}
+                            </span>
+                          )}
+                          {entry.direct && entry.mediaType !== "lyric" && (
+                            <span className="ml-1.5 rounded border border-primary/30 bg-primary/10 px-1 py-px text-[9px] font-semibold text-primary">
+                              {t("room.files.linkMode.direct")}
+                            </span>
+                          )}
                         </p>
                       </div>
                     </div>
@@ -541,6 +573,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
       <RoomFileAddDialog
         open={addOpen}
         onOpenChange={setAddOpen}
+        initialMode={addMode}
         code={code}
         category={category}
         parentId={currentFolder?.id ?? null}

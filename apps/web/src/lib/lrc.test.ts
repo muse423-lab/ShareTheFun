@@ -69,6 +69,8 @@ function roomFile(partial: Partial<RoomFile>): RoomFile {
     mediaType: "lyric",
     url: "https://example.com/x.lrc",
     duration: 0,
+    direct: false,
+    source: "url",
     createdAt: "2026-01-01T00:00:00Z",
     ...partial,
   };

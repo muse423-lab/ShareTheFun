@@ -26,6 +26,31 @@ export type RoomItemCreateRequest = components["schemas"]["RoomItemCreateRequest
 export type RoomFileUpdateRequest = components["schemas"]["RoomFileUpdateRequest"];
 export type IceConfigResponse = components["schemas"]["IceConfigResponse"];
 export type IceServer = components["schemas"]["IceServer"];
+export type BilibiliPage = components["schemas"]["BilibiliPage"];
+export type BilibiliEpisode = components["schemas"]["BilibiliEpisode"];
+export type BilibiliSeason = components["schemas"]["BilibiliSeason"];
+export type BilibiliResolveResponse = components["schemas"]["BilibiliResolveResponse"];
+export type BilibiliPlayResponse = components["schemas"]["BilibiliPlayResponse"];
+export type BilibiliDanmakuItem = components["schemas"]["BilibiliDanmakuItem"];
+export type BilibiliDanmakuListResponse =
+  components["schemas"]["BilibiliDanmakuListResponse"];
+export type BilibiliLiveInfo = components["schemas"]["BilibiliLiveInfo"];
+export type BilibiliLivePlayResponse = components["schemas"]["BilibiliLivePlayResponse"];
+export type NeteaseSong = components["schemas"]["NeteaseSong"];
+export type NeteaseResolveResponse = components["schemas"]["NeteaseResolveResponse"];
+export type NeteasePlayResponse = components["schemas"]["NeteasePlayResponse"];
+export type NeteaseLyricResponse = components["schemas"]["NeteaseLyricResponse"];
+export type AdminUser = components["schemas"]["AdminUser"];
+export type AdminUserListResponse = components["schemas"]["AdminUserListResponse"];
+export type AdminRoom = components["schemas"]["AdminRoom"];
+export type AdminRoomListResponse = components["schemas"]["AdminRoomListResponse"];
+export type UpdateProfileRequest = components["schemas"]["UpdateProfileRequest"];
+export type ChangePasswordRequest = components["schemas"]["ChangePasswordRequest"];
+export type PlatformBinding = components["schemas"]["PlatformBinding"];
+export type PlatformBindingListResponse =
+  components["schemas"]["PlatformBindingListResponse"];
+export type BindingQrStartResponse = components["schemas"]["BindingQrStartResponse"];
+export type BindingQrStatusResponse = components["schemas"]["BindingQrStatusResponse"];
 
 /** Error thrown for non-2xx API responses, carrying the server error envelope. */
 export class ApiError extends Error {
@@ -113,9 +138,75 @@ export const api = {
       body: JSON.stringify(body),
     }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
+  updateProfile: (body: UpdateProfileRequest) =>
+    request<AuthResponse>("/auth/me", { method: "PATCH", body: JSON.stringify(body) }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>("/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword } satisfies ChangePasswordRequest),
+    }),
+  bindings: {
+    list: () => request<PlatformBindingListResponse>("/auth/me/bindings"),
+    startQr: (platform: "bilibili" | "netease") =>
+      request<BindingQrStartResponse>(`/auth/me/bindings/${platform}/qr`, { method: "POST" }),
+    pollQr: (platform: "bilibili" | "netease", sessionId: string) =>
+      request<BindingQrStatusResponse>(
+        `/auth/me/bindings/${platform}/qr/${encodeURIComponent(sessionId)}`,
+      ),
+    submitCaptcha: (platform: "bilibili" | "netease", sessionId: string, captcha: string) =>
+      request<void>(
+        `/auth/me/bindings/${platform}/qr/${encodeURIComponent(sessionId)}/captcha`,
+        { method: "POST", body: JSON.stringify({ captcha }) },
+      ),
+    remove: (platform: "bilibili" | "netease") =>
+      request<void>(`/auth/me/bindings/${platform}`, { method: "DELETE" }),
+  },
 
   rtc: {
     ice: () => request<IceConfigResponse>("/rtc/ice"),
+  },
+
+  admin: {
+    users: (opts: { q?: string; limit?: number; offset?: number } = {}) =>
+      request<AdminUserListResponse>("/admin/users", { query: opts }),
+    updateUserStatus: (userId: string, status: "active" | "banned") =>
+      request<AdminUser>(`/admin/users/${encodeURIComponent(userId)}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
+    deleteUser: (userId: string) =>
+      request<void>(`/admin/users/${encodeURIComponent(userId)}`, { method: "DELETE" }),
+    resetUserPassword: (userId: string, password: string) =>
+      request<void>(`/admin/users/${encodeURIComponent(userId)}/password`, {
+        method: "POST",
+        body: JSON.stringify({ password }),
+      }),
+    rooms: (opts: { q?: string; limit?: number; offset?: number } = {}) =>
+      request<AdminRoomListResponse>("/admin/rooms", { query: opts }),
+    deleteRoom: (code: string) =>
+      request<void>(`/admin/rooms/${encodeURIComponent(code)}`, { method: "DELETE" }),
+  },
+
+  bilibili: {
+    resolve: (input: string) =>
+      request<BilibiliResolveResponse>("/bilibili/resolve", { query: { input } }),
+    play: (bvid: string, cid: number) =>
+      request<BilibiliPlayResponse>("/bilibili/play", { query: { bvid, cid } }),
+    danmaku: (cid: number) =>
+      request<BilibiliDanmakuListResponse>("/bilibili/danmaku", { query: { cid } }),
+    livePlay: (roomId: number, direct: boolean) =>
+      request<BilibiliLivePlayResponse>("/bilibili/live/play", {
+        query: { roomId, direct: direct ? 1 : 0 },
+      }),
+  },
+
+  netease: {
+    resolve: (input: string) =>
+      request<NeteaseResolveResponse>("/netease/resolve", { query: { input } }),
+    play: (id: number) =>
+      request<NeteasePlayResponse>("/netease/play", { query: { id } }),
+    lyric: (id: number) =>
+      request<NeteaseLyricResponse>("/netease/lyric", { query: { id } }),
   },
 
   rooms: {

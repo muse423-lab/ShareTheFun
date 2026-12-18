@@ -9,6 +9,57 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AdminUserStatusRequestStatus.
+const (
+	Active AdminUserStatusRequestStatus = "active"
+	Banned AdminUserStatusRequestStatus = "banned"
+)
+
+// Valid indicates whether the value is a known member of the AdminUserStatusRequestStatus enum.
+func (e AdminUserStatusRequestStatus) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case Banned:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BindingQrStatusResponseStatus.
+const (
+	Captcha   BindingQrStatusResponseStatus = "captcha"
+	Confirmed BindingQrStatusResponseStatus = "confirmed"
+	Error     BindingQrStatusResponseStatus = "error"
+	Expired   BindingQrStatusResponseStatus = "expired"
+	Scanned   BindingQrStatusResponseStatus = "scanned"
+	Verify    BindingQrStatusResponseStatus = "verify"
+	Waiting   BindingQrStatusResponseStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the BindingQrStatusResponseStatus enum.
+func (e BindingQrStatusResponseStatus) Valid() bool {
+	switch e {
+	case Captcha:
+		return true
+	case Confirmed:
+		return true
+	case Error:
+		return true
+	case Expired:
+		return true
+	case Scanned:
+		return true
+	case Verify:
+		return true
+	case Waiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MessageKind.
 const (
 	File   MessageKind = "file"
@@ -30,6 +81,24 @@ func (e MessageKind) Valid() bool {
 	case Text:
 		return true
 	case Voice:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PlatformBindingPlatform.
+const (
+	Bilibili PlatformBindingPlatform = "bilibili"
+	Netease  PlatformBindingPlatform = "netease"
+)
+
+// Valid indicates whether the value is a known member of the PlatformBindingPlatform enum.
+func (e PlatformBindingPlatform) Valid() bool {
+	switch e {
+	case Bilibili:
+		return true
+	case Netease:
 		return true
 	default:
 		return false
@@ -75,9 +144,188 @@ func (e RoomVisibility) Valid() bool {
 	}
 }
 
+// AdminResetPasswordRequest defines model for AdminResetPasswordRequest.
+type AdminResetPasswordRequest struct {
+	Password string `json:"password"`
+}
+
+// AdminRoom defines model for AdminRoom.
+type AdminRoom struct {
+	Code        string         `json:"code"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	MemberCount int            `json:"memberCount"`
+	Name        string         `json:"name"`
+	OnlineCount int            `json:"onlineCount"`
+	OwnerName   string         `json:"ownerName"`
+	Visibility  RoomVisibility `json:"visibility"`
+}
+
+// AdminRoomListResponse defines model for AdminRoomListResponse.
+type AdminRoomListResponse struct {
+	Items []AdminRoom `json:"items"`
+}
+
+// AdminUser defines model for AdminUser.
+type AdminUser struct {
+	AvatarUrl    *string   `json:"avatarUrl"`
+	CreatedAt    time.Time `json:"createdAt"`
+	DisplayName  string    `json:"displayName"`
+	Email        *string   `json:"email"`
+	Id           string    `json:"id"`
+	IsSuperadmin bool      `json:"isSuperadmin"`
+
+	// Status Example: active
+	Status   string `json:"status"`
+	Username string `json:"username"`
+}
+
+// AdminUserListResponse defines model for AdminUserListResponse.
+type AdminUserListResponse struct {
+	Items []AdminUser `json:"items"`
+}
+
+// AdminUserStatusRequest defines model for AdminUserStatusRequest.
+type AdminUserStatusRequest struct {
+	Status AdminUserStatusRequestStatus `json:"status"`
+}
+
+// AdminUserStatusRequestStatus defines model for AdminUserStatusRequest.Status.
+type AdminUserStatusRequestStatus string
+
 // AuthResponse defines model for AuthResponse.
 type AuthResponse struct {
 	User User `json:"user"`
+}
+
+// BilibiliDanmakuItem defines model for BilibiliDanmakuItem.
+type BilibiliDanmakuItem struct {
+	// Color 24-bit RGB color integer
+	Color    int `json:"color"`
+	FontSize int `json:"fontSize"`
+
+	// Mode 1-3 scrolling, 4 bottom fixed, 5 top fixed
+	Mode int    `json:"mode"`
+	Text string `json:"text"`
+
+	// Time Playback time in seconds (danmaku appears at this time)
+	Time float32 `json:"time"`
+}
+
+// BilibiliDanmakuListResponse defines model for BilibiliDanmakuListResponse.
+type BilibiliDanmakuListResponse struct {
+	Items []BilibiliDanmakuItem `json:"items"`
+}
+
+// BilibiliEpisode defines model for BilibiliEpisode.
+type BilibiliEpisode struct {
+	Bvid     string  `json:"bvid"`
+	Cid      int64   `json:"cid"`
+	Duration float32 `json:"duration"`
+	Page     int     `json:"page"`
+	Title    string  `json:"title"`
+}
+
+// BilibiliLiveInfo defines model for BilibiliLiveInfo.
+type BilibiliLiveInfo struct {
+	AreaName string `json:"areaName"`
+	Cover    string `json:"cover"`
+
+	// LiveStatus 1 = live, 0 = offline, 2 = replay/round
+	LiveStatus int    `json:"liveStatus"`
+	Online     int    `json:"online"`
+	Owner      string `json:"owner"`
+	RoomId     int64  `json:"roomId"`
+	Title      string `json:"title"`
+}
+
+// BilibiliLivePlayResponse defines model for BilibiliLivePlayResponse.
+type BilibiliLivePlayResponse struct {
+	// Format flv or hls
+	Format string `json:"format"`
+	Url    string `json:"url"`
+}
+
+// BilibiliPage defines model for BilibiliPage.
+type BilibiliPage struct {
+	Cid int64 `json:"cid"`
+
+	// Duration Duration in seconds
+	Duration float32 `json:"duration"`
+
+	// Page 1-based page index within the video
+	Page  int    `json:"page"`
+	Title string `json:"title"`
+}
+
+// BilibiliPlayResponse defines model for BilibiliPlayResponse.
+type BilibiliPlayResponse struct {
+	// Duration Duration in seconds
+	Duration float32 `json:"duration"`
+	Quality  int     `json:"quality"`
+	Url      string  `json:"url"`
+}
+
+// BilibiliResolveResponse defines model for BilibiliResolveResponse.
+type BilibiliResolveResponse struct {
+	Bvid     string  `json:"bvid"`
+	Cover    string  `json:"cover"`
+	Duration float32 `json:"duration"`
+
+	// Kind video or live
+	//
+	// Example: video
+	Kind   string            `json:"kind"`
+	Live   *BilibiliLiveInfo `json:"live,omitempty"`
+	Owner  string            `json:"owner"`
+	Pages  []BilibiliPage    `json:"pages"`
+	Season *BilibiliSeason   `json:"season,omitempty"`
+	Title  string            `json:"title"`
+}
+
+// BilibiliSeason defines model for BilibiliSeason.
+type BilibiliSeason struct {
+	Episodes []BilibiliEpisode `json:"episodes"`
+	Id       int64             `json:"id"`
+	Title    string            `json:"title"`
+	Total    int               `json:"total"`
+}
+
+// BindingQrCaptchaRequest defines model for BindingQrCaptchaRequest.
+type BindingQrCaptchaRequest struct {
+	// Captcha Validate token produced by the Yidun captcha widget
+	Captcha string `json:"captcha"`
+}
+
+// BindingQrStartResponse defines model for BindingQrStartResponse.
+type BindingQrStartResponse struct {
+	// ExpiresIn Seconds until the QR code expires
+	ExpiresIn int `json:"expiresIn"`
+
+	// QrUrl Content to encode into the QR code
+	QrUrl     string `json:"qrUrl"`
+	SessionId string `json:"sessionId"`
+}
+
+// BindingQrStatusResponse defines model for BindingQrStatusResponse.
+type BindingQrStatusResponse struct {
+	Binding *PlatformBinding `json:"binding,omitempty"`
+
+	// CaptchaId Yidun captcha id to render when status is captcha
+	CaptchaId *string                       `json:"captchaId,omitempty"`
+	Message   *string                       `json:"message,omitempty"`
+	Status    BindingQrStatusResponseStatus `json:"status"`
+
+	// VerifyUrl Verification QR content to scan in the NetEase app when status is verify (or as fallback for captcha)
+	VerifyUrl *string `json:"verifyUrl,omitempty"`
+}
+
+// BindingQrStatusResponseStatus defines model for BindingQrStatusResponse.Status.
+type BindingQrStatusResponseStatus string
+
+// ChangePasswordRequest defines model for ChangePasswordRequest.
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
 }
 
 // CreateRoomRequest defines model for CreateRoomRequest.
@@ -164,6 +412,65 @@ type MessageReaction struct {
 	UserIds []string `json:"userIds"`
 }
 
+// NeteaseLyricResponse defines model for NeteaseLyricResponse.
+type NeteaseLyricResponse struct {
+	Lyric string `json:"lyric"`
+}
+
+// NeteasePlayResponse defines model for NeteasePlayResponse.
+type NeteasePlayResponse struct {
+	Bitrate int    `json:"bitrate"`
+	Url     string `json:"url"`
+}
+
+// NeteaseResolveResponse defines model for NeteaseResolveResponse.
+type NeteaseResolveResponse struct {
+	Cover   string `json:"cover"`
+	Creator string `json:"creator"`
+
+	// Kind song or playlist
+	//
+	// Example: song
+	Kind  string        `json:"kind"`
+	Name  string        `json:"name"`
+	Songs []NeteaseSong `json:"songs"`
+	Total int           `json:"total"`
+}
+
+// NeteaseSong defines model for NeteaseSong.
+type NeteaseSong struct {
+	Album   string `json:"album"`
+	Artists string `json:"artists"`
+	Cover   string `json:"cover"`
+
+	// Duration Duration in seconds
+	Duration float32 `json:"duration"`
+
+	// Fee NetEase fee flag (0 free, 1 VIP, 4 paid album, 8 free)
+	Fee  int    `json:"fee"`
+	Id   int64  `json:"id"`
+	Name string `json:"name"`
+
+	// Playable Whether the song can be resolved without a login cookie
+	Playable bool `json:"playable"`
+}
+
+// PlatformBinding defines model for PlatformBinding.
+type PlatformBinding struct {
+	AvatarUrl   *string                 `json:"avatarUrl"`
+	BoundAt     time.Time               `json:"boundAt"`
+	DisplayName string                  `json:"displayName"`
+	Platform    PlatformBindingPlatform `json:"platform"`
+}
+
+// PlatformBindingPlatform defines model for PlatformBinding.Platform.
+type PlatformBindingPlatform string
+
+// PlatformBindingListResponse defines model for PlatformBindingListResponse.
+type PlatformBindingListResponse struct {
+	Items []PlatformBinding `json:"items"`
+}
+
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
 	Email    *openapi_types.Email `json:"email"`
@@ -214,18 +521,36 @@ type RoomDetail struct {
 
 // RoomFile defines model for RoomFile.
 type RoomFile struct {
+	// Artist Artist name for audio items (shown in the player)
+	Artist *string `json:"artist"`
+
+	// Bvid Bilibili video id when source is bilibili
+	Bvid *string `json:"bvid"`
+
 	// Category watch (video/live tree for 一起看) or listen (audio tree for 一起听)
 	//
 	// Example: watch
-	Category  string    `json:"category"`
+	Category string `json:"category"`
+
+	// Cid Bilibili page cid when source is bilibili
+	Cid *int64 `json:"cid"`
+
+	// Cover Cover image URL for audio items (shown in the player)
+	Cover     *string   `json:"cover"`
 	CreatedAt time.Time `json:"createdAt"`
-	Duration  float64   `json:"duration"`
-	Id        string    `json:"id"`
+
+	// Direct true = client connects to the media URL directly; false = streamed through the server proxy
+	Direct   bool    `json:"direct"`
+	Duration float64 `json:"duration"`
+	Id       string  `json:"id"`
 
 	// Kind folder or item
 	//
 	// Example: item
 	Kind string `json:"kind"`
+
+	// LiveRoomId Bilibili live room id when source is bilibili and mediaType is live
+	LiveRoomId *int64 `json:"liveRoomId"`
 
 	// MediaType vod, live, audio or lyric (empty string for folders)
 	//
@@ -233,9 +558,17 @@ type RoomFile struct {
 	MediaType string `json:"mediaType"`
 	Name      string `json:"name"`
 
+	// NeteaseId NetEase song id when source is netease
+	NeteaseId *int64 `json:"neteaseId"`
+
 	// ParentId Parent folder id; null for library root entries
 	ParentId *string `json:"parentId"`
 	RoomId   string  `json:"roomId"`
+
+	// Source url (default external link / upload), bilibili (resolved on demand from bvid/cid) or netease (resolved on demand from neteaseId)
+	//
+	// Example: url
+	Source string `json:"source"`
 
 	// Url Media URL (http/https or /api/v1/relay/...), empty for folders
 	Url string `json:"url"`
@@ -263,15 +596,40 @@ type RoomFolderCreateRequest struct {
 
 // RoomItemCreateRequest defines model for RoomItemCreateRequest.
 type RoomItemCreateRequest struct {
+	// Artist Artist name for audio items
+	Artist *string `json:"artist"`
+
+	// Bvid Bilibili video id (required when source is bilibili)
+	Bvid *string `json:"bvid"`
+
+	// Cid Bilibili page cid (required when source is bilibili)
+	Cid *int64 `json:"cid"`
+
+	// Cover Cover image URL for audio items
+	Cover *string `json:"cover"`
+
+	// Direct Playback mode for media links; true = direct client connection, false/omitted = server proxy
+	Direct   *bool   `json:"direct,omitempty"`
 	Duration float64 `json:"duration"`
+
+	// LiveRoomId Bilibili live room id (required when source is bilibili and mediaType is live)
+	LiveRoomId *int64 `json:"liveRoomId"`
 
 	// MediaType vod, live, audio or lyric
 	//
 	// Example: vod
-	MediaType string  `json:"mediaType"`
-	Name      string  `json:"name"`
+	MediaType string `json:"mediaType"`
+	Name      string `json:"name"`
+
+	// NeteaseId NetEase song id (required when source is netease)
+	NeteaseId *int64  `json:"neteaseId"`
 	ParentId  *string `json:"parentId"`
-	Url       string  `json:"url"`
+
+	// Source url (default), bilibili or netease
+	//
+	// Example: url
+	Source *string `json:"source,omitempty"`
+	Url    string  `json:"url"`
 }
 
 // RoomListResponse defines model for RoomListResponse.
@@ -297,6 +655,14 @@ type RoomVisibility string
 // TransferRoomRequest defines model for TransferRoomRequest.
 type TransferRoomRequest struct {
 	UserId string `json:"userId"`
+}
+
+// UpdateProfileRequest defines model for UpdateProfileRequest.
+type UpdateProfileRequest struct {
+	// AvatarUrl http(s) image URL or a data:image/... URL produced by local upload
+	AvatarUrl   *string `json:"avatarUrl"`
+	DisplayName string  `json:"displayName"`
+	Email       *string `json:"email"`
 }
 
 // UpdateRoomMemberRoleRequest defines model for UpdateRoomMemberRoleRequest.
@@ -357,6 +723,61 @@ type TooManyRequests = ErrorResponse
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = ErrorResponse
 
+// AdminListRoomsParams defines parameters for AdminListRooms.
+type AdminListRoomsParams struct {
+	Q      *string `form:"q,omitempty" json:"q,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int    `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// AdminListUsersParams defines parameters for AdminListUsers.
+type AdminListUsersParams struct {
+	Q      *string `form:"q,omitempty" json:"q,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int    `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// GetBilibiliDanmakuParams defines parameters for GetBilibiliDanmaku.
+type GetBilibiliDanmakuParams struct {
+	Cid int64 `form:"cid" json:"cid"`
+}
+
+// ResolveBilibiliLivePlayParams defines parameters for ResolveBilibiliLivePlay.
+type ResolveBilibiliLivePlayParams struct {
+	RoomId int64 `form:"roomId" json:"roomId"`
+
+	// Direct Prefer a stream URL that works without a Bilibili Referer (for browser direct playback)
+	Direct *bool `form:"direct,omitempty" json:"direct,omitempty"`
+}
+
+// ResolveBilibiliPlayParams defines parameters for ResolveBilibiliPlay.
+type ResolveBilibiliPlayParams struct {
+	Bvid string `form:"bvid" json:"bvid"`
+	Cid  int64  `form:"cid" json:"cid"`
+}
+
+// ResolveBilibiliParams defines parameters for ResolveBilibili.
+type ResolveBilibiliParams struct {
+	// Input BV id, bilibili video URL or b23.tv short link
+	Input string `form:"input" json:"input"`
+}
+
+// GetNeteaseLyricParams defines parameters for GetNeteaseLyric.
+type GetNeteaseLyricParams struct {
+	Id int64 `form:"id" json:"id"`
+}
+
+// ResolveNeteasePlayParams defines parameters for ResolveNeteasePlay.
+type ResolveNeteasePlayParams struct {
+	Id int64 `form:"id" json:"id"`
+}
+
+// ResolveNeteaseParams defines parameters for ResolveNetease.
+type ResolveNeteaseParams struct {
+	// Input NetEase URL, song?id=/playlist?id= fragment or bare song id
+	Input string `form:"input" json:"input"`
+}
+
 // ProxyMediaParams defines parameters for ProxyMedia.
 type ProxyMediaParams struct {
 	Url string `form:"url" json:"url"`
@@ -389,8 +810,23 @@ type UploadRelayMediaMultipartBody struct {
 	File openapi_types.File `json:"file"`
 }
 
+// AdminResetUserPasswordJSONRequestBody defines body for AdminResetUserPassword for application/json ContentType.
+type AdminResetUserPasswordJSONRequestBody = AdminResetPasswordRequest
+
+// AdminUpdateUserStatusJSONRequestBody defines body for AdminUpdateUserStatus for application/json ContentType.
+type AdminUpdateUserStatusJSONRequestBody = AdminUserStatusRequest
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
+
+// UpdateProfileJSONRequestBody defines body for UpdateProfile for application/json ContentType.
+type UpdateProfileJSONRequestBody = UpdateProfileRequest
+
+// SubmitBindingCaptchaJSONRequestBody defines body for SubmitBindingCaptcha for application/json ContentType.
+type SubmitBindingCaptchaJSONRequestBody = BindingQrCaptchaRequest
+
+// ChangePasswordJSONRequestBody defines body for ChangePassword for application/json ContentType.
+type ChangePasswordJSONRequestBody = ChangePasswordRequest
 
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest

@@ -19,7 +19,7 @@ export function BrandLogo({ className }: BrandLogoProps) {
           ShareTheFun
         </span>
         <span className="mt-1 text-[10px] font-semibold tracking-[0.28em] text-primary">
-          一起玩
+          乐趣分享
         </span>
       </div>
     </div>

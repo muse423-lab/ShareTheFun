@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 )
 
 // Playback status values.
@@ -25,12 +26,70 @@ const (
 
 // Activity kinds.
 const (
-	KindWatch  = "watch"
-	KindListen = "listen"
-	KindScreen = "screen"
-	KindGomoku = "gomoku"
-	KindDraw   = "draw"
+	KindWatch    = "watch"
+	KindListen   = "listen"
+	KindScreen   = "screen"
+	KindGomoku   = "gomoku"
+	KindDraw     = "draw"
+	KindXiangqi  = "xiangqi"
+	KindWeiqi    = "weiqi"
+	KindDoudizhu = "doudizhu"
 )
+
+// normalizeMediaSource validates optional media source metadata for watch
+// and listen items. Empty/"url" is normalized to "", while bilibili requires a
+// valid BV id and positive cid.
+func normalizeMediaSource(source, bvid string, cid int64) (string, string, int64, error) {
+	source = strings.TrimSpace(source)
+	bvid = strings.TrimSpace(bvid)
+	switch source {
+	case "", "url":
+		return "", "", 0, nil
+	case "bilibili":
+		if len(bvid) != 12 || !strings.HasPrefix(bvid, "BV") || cid <= 0 || !validBVChars(bvid) {
+			return "", "", 0, userErr("invalid_bilibili", "B 站视频信息不正确")
+		}
+		return "bilibili", bvid, cid, nil
+	default:
+		return "", "", 0, userErr("invalid_source", "不支持的媒体来源")
+	}
+}
+
+func validBVChars(s string) bool {
+	for i, r := range s {
+		if i < 2 {
+			continue
+		}
+		if !((r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z')) {
+			return false
+		}
+	}
+	return true
+}
+
+// normalizeTrackSource validates optional media source metadata for listen
+// tracks (supports url, bilibili and netease).
+func normalizeTrackSource(source, bvid string, cid, neteaseID int64) (string, string, int64, int64, error) {
+	source = strings.TrimSpace(source)
+	bvid = strings.TrimSpace(bvid)
+	switch source {
+	case "", "url":
+		return "", "", 0, 0, nil
+	case "bilibili":
+		src, bv, bcid, err := normalizeMediaSource(source, bvid, cid)
+		if err != nil {
+			return "", "", 0, 0, err
+		}
+		return src, bv, bcid, 0, nil
+	case "netease":
+		if neteaseID <= 0 {
+			return "", "", 0, 0, userErr("invalid_netease", "网易云歌曲信息不正确")
+		}
+		return "netease", "", 0, neteaseID, nil
+	default:
+		return "", "", 0, 0, userErr("invalid_source", "不支持的媒体来源")
+	}
+}
 
 // UserError is a client-safe error carrying a stable code and a zh-CN message.
 type UserError struct {

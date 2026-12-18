@@ -396,7 +396,13 @@ func (s *Server) handleChatSend(ctx context.Context, client *realtime.Client, en
 
 	username := user.Username
 	displayName := user.DisplayName
-	apiMsg := toAPIMessage(msg, &username, &displayName, user.AvatarURL, []api.MessageReaction{})
+	avatarURL := user.AvatarURL
+	// Pick up profile changes (display name / avatar) without requiring a reconnect.
+	if fresh, err := s.queries.GetUserByID(ctx, user.ID); err == nil {
+		displayName = fresh.DisplayName
+		avatarURL = fresh.AvatarUrl
+	}
+	apiMsg := toAPIMessage(msg, &username, &displayName, avatarURL, []api.MessageReaction{})
 
 	if _, err := s.hub.Publish(r.ID, realtime.TypeChatNew, wsChatNewPayload{Message: apiMsg}); err != nil {
 		s.log.Error("publish chat.new", "error", err)

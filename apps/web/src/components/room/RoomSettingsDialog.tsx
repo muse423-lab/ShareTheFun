@@ -96,9 +96,9 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/10 bg-elevated p-6 shadow-float focus:outline-none sm:p-7">
-          <div className="flex items-start justify-between gap-3">
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[80vh] w-[90vw] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/10 bg-elevated shadow-float focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
+          <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-4 pt-6">
             <div>
               <Dialog.Title className="text-xl font-bold tracking-tight">
                 {t("rooms.settings.title")}
@@ -114,7 +114,8 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
             </Dialog.Close>
           </div>
 
-          <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4" noValidate>
+          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
             <Field id="edit-room-name" label={t("rooms.field.name")}>
               <Input
                 id="edit-room-name"
@@ -188,7 +189,7 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-4">
               {visibility === "private" && (
                 <Field id="edit-room-password" label={t("rooms.field.password")}>
                   <Input
@@ -206,11 +207,7 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
                   />
                 </Field>
               )}
-              <Field
-                id="edit-room-tags"
-                label={t("rooms.field.tags")}
-                className={visibility === "public" ? "sm:col-span-2" : undefined}
-              >
+              <Field id="edit-room-tags" label={t("rooms.field.tags")}>
                 <Input
                   id="edit-room-tags"
                   value={tagsInput}
@@ -230,7 +227,8 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
               </div>
             )}
 
-            <div className="mt-1 flex items-center justify-end gap-2.5">
+            </div>
+            <div className="flex shrink-0 items-center justify-end gap-3 border-t border-white/8 px-6 py-4">
               <Dialog.Close asChild>
                 <Button type="button" variant="outline" disabled={mutation.isPending}>
                   {t("rooms.create.cancel")}

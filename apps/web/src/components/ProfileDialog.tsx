@@ -1,0 +1,999 @@
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import QRCode from "qrcode";
+import {
+  AlertCircle,
+  Check,
+  KeyRound,
+  Link2,
+  Loader2,
+  RefreshCw,
+  Trash2,
+  Upload,
+  UserCog,
+  X,
+} from "lucide-react";
+
+import { UserAvatar } from "@/components/UserAvatar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast";
+import { t } from "@/i18n";
+import { api, ApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/stores/auth";
+
+async function imageFileToAvatarDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("not_image");
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("image_load"));
+      image.src = objectUrl;
+    });
+    if (!img.width || !img.height) throw new Error("image_load");
+    const size = 256;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("canvas");
+    const scale = Math.max(size / img.width, size / img.height);
+    const dw = img.width * scale;
+    const dh = img.height * scale;
+    ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+    let data = canvas.toDataURL("image/webp", 0.82);
+    if (!data.startsWith("data:image/webp")) data = canvas.toDataURL("image/jpeg", 0.82);
+    if (data.length > 150000) throw new Error("too_large");
+    return data;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+interface ProfileDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+type ProfileTab = "basic" | "password" | "bindings";
+type BindingPlatform = "bilibili" | "netease";
+
+interface QrSession {
+  platform: BindingPlatform;
+  sessionId: string;
+  qrUrl: string;
+  image: string;
+  status: "waiting" | "scanned" | "captcha" | "verify" | "expired" | "error";
+  message?: string;
+  verifyUrl?: string;
+  verifyImage?: string;
+  captchaId?: string;
+  captchaNonce?: number;
+  captchaSubmittedAt?: number;
+  captchaError?: boolean;
+}
+
+interface YidunInstance {
+  popUp?: () => void;
+  destroy?: () => void;
+  refresh?: () => void;
+}
+
+type YidunInit = (
+  config: Record<string, unknown>,
+  onReady?: (instance: YidunInstance) => void,
+  onError?: (error: unknown) => void,
+) => void;
+
+let yidunLoadPromise: Promise<void> | null = null;
+
+function loadYidunCaptcha(): Promise<void> {
+  const win = window as unknown as { initNECaptcha?: YidunInit };
+  if (win.initNECaptcha) return Promise.resolve();
+  if (yidunLoadPromise) return yidunLoadPromise;
+  yidunLoadPromise = new Promise<void>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = `https://cstaticdun.126.net/load.min.js?v=${Date.now()}`;
+    script.async = true;
+    script.onload = () =>
+      win.initNECaptcha ? resolve() : reject(new Error("captcha_unavailable"));
+    script.onerror = () => reject(new Error("captcha_load"));
+    document.body.appendChild(script);
+  }).catch((err: unknown) => {
+    yidunLoadPromise = null;
+    throw err;
+  });
+  return yidunLoadPromise;
+}
+
+function YidunCaptcha({
+  captchaId,
+  onVerify,
+  onClose,
+  onError,
+}: {
+  captchaId: string;
+  onVerify: (token: string) => void;
+  onClose: () => void;
+  onError: () => void;
+}) {
+  const holderRef = useRef<HTMLDivElement | null>(null);
+  const verifyRef = useRef(onVerify);
+  const closeRef = useRef(onClose);
+  const errorRef = useRef(onError);
+  verifyRef.current = onVerify;
+  closeRef.current = onClose;
+  errorRef.current = onError;
+
+  useEffect(() => {
+    let cancelled = false;
+    let instance: YidunInstance | null = null;
+    loadYidunCaptcha()
+      .then(() => {
+        const win = window as unknown as { initNECaptcha?: YidunInit };
+        if (cancelled || !win.initNECaptcha || !holderRef.current) return;
+        win.initNECaptcha(
+          {
+            captchaId,
+            element: holderRef.current,
+            mode: "embed",
+            width: "320px",
+            onVerify: (err: unknown, data?: { validate?: string }) => {
+              if (!err && data?.validate) verifyRef.current(data.validate);
+            },
+            onClose: () => closeRef.current(),
+          },
+          (ins: YidunInstance) => {
+            if (cancelled) {
+              try {
+                ins.destroy?.();
+              } catch {
+                // ignore destroy failures
+              }
+              return;
+            }
+            instance = ins;
+          },
+          () => {
+            if (!cancelled) errorRef.current();
+          },
+        );
+      })
+      .catch(() => {
+        if (!cancelled) errorRef.current();
+      });
+    return () => {
+      cancelled = true;
+      if (instance) {
+        try {
+          instance.destroy?.();
+        } catch {
+          // ignore destroy failures
+        }
+        instance = null;
+      }
+    };
+  }, [captchaId]);
+
+  return <div ref={holderRef} className="flex min-h-12 w-full items-center justify-center" />;
+}
+
+const PLATFORMS: {
+  id: BindingPlatform;
+  labelKey: "profile.bindings.bilibili" | "profile.bindings.netease";
+  descKey: "profile.bindings.bilibiliDesc" | "profile.bindings.neteaseDesc";
+  appKey: "profile.bindings.appBilibili" | "profile.bindings.appNetease";
+}[] = [
+  {
+    id: "bilibili",
+    labelKey: "profile.bindings.bilibili",
+    descKey: "profile.bindings.bilibiliDesc",
+    appKey: "profile.bindings.appBilibili",
+  },
+  {
+    id: "netease",
+    labelKey: "profile.bindings.netease",
+    descKey: "profile.bindings.neteaseDesc",
+    appKey: "profile.bindings.appNetease",
+  },
+];
+
+/**
+ * Personal settings dialog. Three-part layout (fixed header / scrollable body
+ * / fixed footer), single-column fields, width 576px (max-w-xl) and
+ * max-height 80vh; on mobile it becomes a bottom sheet.
+ */
+export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
+  const user = useAuthStore((s) => s.user);
+  const setUser = useAuthStore((s) => s.setUser);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const [tab, setTab] = useState<ProfileTab>("basic");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profilePending, setProfilePending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordPending, setPasswordPending] = useState(false);
+
+  const [qrSession, setQrSession] = useState<QrSession | null>(null);
+  const [qrStarting, setQrStarting] = useState<BindingPlatform | null>(null);
+  const [bindError, setBindError] = useState<string | null>(null);
+  const [unbinding, setUnbinding] = useState<BindingPlatform | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const bindingsQuery = useQuery({
+    queryKey: ["bindings"],
+    queryFn: () => api.bindings.list(),
+    enabled: open && tab === "bindings",
+  });
+  const bindings = bindingsQuery.data?.items ?? [];
+
+  useEffect(() => {
+    if (open && user) {
+      setTab("basic");
+      setDisplayName(user.displayName || user.username);
+      setEmail(user.email ?? "");
+      setAvatarUrl(user.avatarUrl ?? "");
+      setProfileError(null);
+      setUploading(false);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordError(null);
+      setQrSession(null);
+      setQrStarting(null);
+      setBindError(null);
+      setUnbinding(null);
+    }
+  }, [open, user]);
+
+  useEffect(() => {
+    if (!open || tab !== "bindings") setQrSession(null);
+  }, [open, tab]);
+
+  useEffect(() => {
+    if (!qrSession) return;
+    const platform = qrSession.platform;
+    const sessionId = qrSession.sessionId;
+    let cancelled = false;
+    let timer: number | null = null;
+    let renderedVerifyUrl = "";
+    const poll = async () => {
+      try {
+        const res = await api.bindings.pollQr(platform, sessionId);
+        if (cancelled) return;
+        if (res.status === "confirmed") {
+          if (timer !== null) window.clearInterval(timer);
+          setQrSession(null);
+          void queryClient.invalidateQueries({ queryKey: ["bindings"] });
+          toast(t("profile.bindings.bindDone"), "success");
+        } else if (res.status === "captcha" && res.captchaId) {
+          const captchaId = res.captchaId;
+          const verifyUrl = res.verifyUrl ?? "";
+          if (verifyUrl && verifyUrl !== renderedVerifyUrl) {
+            const verifyImage = await QRCode.toDataURL(verifyUrl, {
+              width: 220,
+              margin: 1,
+              color: { dark: "#0b1020", light: "#ffffff" },
+            });
+            if (cancelled) return;
+            renderedVerifyUrl = verifyUrl;
+            setQrSession((prev) =>
+              prev ? { ...prev, verifyUrl, verifyImage } : prev,
+            );
+          }
+          setQrSession((prev) => {
+            if (!prev) return prev;
+            const rejected =
+              prev.captchaSubmittedAt != null && Date.now() - prev.captchaSubmittedAt > 2500;
+            if (prev.captchaId !== captchaId || rejected) {
+              return {
+                ...prev,
+                status: "captcha",
+                captchaId,
+                verifyUrl: verifyUrl || prev.verifyUrl,
+                captchaNonce: (prev.captchaNonce ?? 0) + 1,
+                captchaSubmittedAt: undefined,
+                captchaError: false,
+                message: undefined,
+              };
+            }
+            if (prev.status === "captcha") return prev;
+            return {
+              ...prev,
+              status: "captcha",
+              captchaId,
+              verifyUrl: verifyUrl || prev.verifyUrl,
+            };
+          });
+        } else if (res.status === "verify" && res.verifyUrl) {
+          const verifyUrl = res.verifyUrl;
+          if (verifyUrl !== renderedVerifyUrl) {
+            const verifyImage = await QRCode.toDataURL(verifyUrl, {
+              width: 220,
+              margin: 1,
+              color: { dark: "#0b1020", light: "#ffffff" },
+            });
+            if (cancelled) return;
+            renderedVerifyUrl = verifyUrl;
+            setQrSession((prev) =>
+              prev
+                ? { ...prev, status: "verify", verifyUrl, verifyImage, captchaId: undefined }
+                : prev,
+            );
+          } else {
+            setQrSession((prev) =>
+              prev && prev.status !== "verify"
+                ? { ...prev, status: "verify", captchaId: undefined }
+                : prev,
+            );
+          }
+        } else if (res.status === "expired") {
+          if (timer !== null) window.clearInterval(timer);
+          setQrSession((prev) => (prev ? { ...prev, status: "expired" } : prev));
+        } else if (res.status === "error") {
+          if (timer !== null) window.clearInterval(timer);
+          setQrSession((prev) =>
+            prev ? { ...prev, status: "error", message: res.message ?? "" } : prev,
+          );
+        } else if (res.status === "waiting" || res.status === "scanned") {
+          const nextStatus: "waiting" | "scanned" =
+            res.status === "waiting" ? "waiting" : "scanned";
+          setQrSession((prev) => (prev ? { ...prev, status: nextStatus } : prev));
+        }
+      } catch {
+        // transient network error: keep polling until session expires or cancel
+      }
+    };
+    const id = window.setInterval(() => void poll(), 2000);
+    timer = id;
+    void poll();
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [qrSession?.platform, qrSession?.sessionId, queryClient, toast]);
+
+  async function startBindingQr(platform: BindingPlatform) {
+    if (qrStarting) return;
+    setBindError(null);
+    setQrStarting(platform);
+    try {
+      const res = await api.bindings.startQr(platform);
+      const image = await QRCode.toDataURL(res.qrUrl, {
+        width: 220,
+        margin: 1,
+        color: { dark: "#0b1020", light: "#ffffff" },
+      });
+      setQrSession({
+        platform,
+        sessionId: res.sessionId,
+        qrUrl: res.qrUrl,
+        image,
+        status: "waiting",
+      });
+    } catch (err) {
+      setBindError(err instanceof ApiError ? err.message : t("profile.bindings.error"));
+    } finally {
+      setQrStarting(null);
+    }
+  }
+
+  async function handleCaptchaToken(token: string) {
+    const session = qrSession;
+    if (!session || session.status !== "captcha") return;
+    setQrSession((prev) =>
+      prev ? { ...prev, status: "captcha", captchaSubmittedAt: Date.now() } : prev,
+    );
+    try {
+      await api.bindings.submitCaptcha(session.platform, session.sessionId, token);
+    } catch {
+      setQrSession((prev) =>
+        prev ? { ...prev, status: "error", message: t("profile.bindings.error") } : prev,
+      );
+    }
+  }
+
+  async function unbindPlatform(platform: BindingPlatform) {
+    if (unbinding) return;
+    setBindError(null);
+    setUnbinding(platform);
+    try {
+      await api.bindings.remove(platform);
+      toast(t("profile.bindings.unbindDone"), "success");
+      void queryClient.invalidateQueries({ queryKey: ["bindings"] });
+    } catch (err) {
+      setBindError(err instanceof ApiError ? err.message : t("profile.bindings.unbindError"));
+    } finally {
+      setUnbinding(null);
+    }
+  }
+
+  async function handleAvatarFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0] ?? null;
+    e.target.value = "";
+    if (!file) return;
+    setProfileError(null);
+    setUploading(true);
+    try {
+      const dataUrl = await imageFileToAvatarDataUrl(file);
+      setAvatarUrl(dataUrl);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "";
+      setProfileError(
+        t(reason === "too_large" ? "profile.error.avatarTooLarge" : "profile.error.avatarUpload"),
+      );
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleProfileSubmit() {
+    if (profilePending || uploading) return;
+    setProfileError(null);
+    const name = displayName.trim();
+    if (!name) {
+      setProfileError(t("profile.error.nameRequired"));
+      return;
+    }
+    if ([...name].length > 24) {
+      setProfileError(t("profile.error.nameLength"));
+      return;
+    }
+    const avatarValue = avatarUrl.trim();
+    if (avatarValue && !/^(https?:\/\/|data:image\/)/i.test(avatarValue)) {
+      setProfileError(t("profile.error.avatarUrl"));
+      return;
+    }
+    const emailValue = email.trim();
+    setProfilePending(true);
+    try {
+      const res = await api.updateProfile({
+        displayName: name,
+        email: emailValue ? emailValue : null,
+        avatarUrl: avatarValue ? avatarValue : null,
+      });
+      setUser(res.user);
+      queryClient.setQueryData(["session"], res.user);
+      toast(t("profile.saveDone"), "success");
+      onOpenChange(false);
+    } catch (err) {
+      setProfileError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      setProfilePending(false);
+    }
+  }
+
+  async function handlePasswordSubmit() {
+    if (passwordPending) return;
+    setPasswordError(null);
+    if (!currentPassword) {
+      setPasswordError(t("profile.error.currentRequired"));
+      return;
+    }
+    if (newPassword.length < 8 || newPassword.length > 72) {
+      setPasswordError(t("profile.error.passwordShort"));
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError(t("profile.error.passwordMismatch"));
+      return;
+    }
+    setPasswordPending(true);
+    try {
+      await api.changePassword(currentPassword, newPassword);
+      toast(t("profile.passwordDone"), "success");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      setPasswordError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      setPasswordPending(false);
+    }
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (tab === "basic") void handleProfileSubmit();
+    else if (tab === "password") void handlePasswordSubmit();
+  }
+
+  const busy = profilePending || uploading || passwordPending;
+  const previewName = displayName.trim() || user?.username || "?";
+  const previewAvatar = avatarUrl.trim() || null;
+  const submitDisabled =
+    busy ||
+    (tab === "basic"
+      ? !displayName.trim() || uploading
+      : tab === "password"
+        ? !currentPassword || !newPassword || !confirmPassword
+        : true);
+  const currentError = tab === "basic" ? profileError : passwordError;
+
+  const switchTab = (next: ProfileTab) => {
+    if (busy || tab === next) return;
+    setTab(next);
+    setProfileError(null);
+    setPasswordError(null);
+  };
+
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!busy) onOpenChange(next);
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/45" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[60] flex max-h-[80vh] w-[90vw] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/10 bg-elevated shadow-float focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
+          {/* Fixed header */}
+          <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-4 pt-6">
+            <div className="min-w-0">
+              <Dialog.Title className="flex items-center gap-2 text-xl font-bold tracking-tight">
+                <UserCog className="h-5 w-5 text-primary" />
+                {t("profile.title")}
+              </Dialog.Title>
+              <Dialog.Description className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {t("profile.desc")}
+              </Dialog.Description>
+            </div>
+            <Dialog.Close asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("common.close")}
+                disabled={busy}
+                className="shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </Dialog.Close>
+          </div>
+
+          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
+            {/* Scrollable body */}
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
+              <div
+                role="tablist"
+                aria-label={t("profile.title")}
+                className="grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-white/8 bg-white/[0.03] p-1"
+              >
+                {(
+                  [
+                    ["basic", "profile.section.basic", UserCog],
+                    ["password", "profile.passwordSection", KeyRound],
+                    ["bindings", "profile.section.bindings", Link2],
+                  ] as const
+                ).map(([key, labelKey, Icon]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === key}
+                    disabled={busy}
+                    onClick={() => switchTab(key)}
+                    className={cn(
+                      "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60",
+                      tab === key
+                        ? "bg-elevated text-foreground shadow-card"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {t(labelKey)}
+                  </button>
+                ))}
+              </div>
+
+              {tab === "basic" && (
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {t("profile.avatar")}
+                      {user && (
+                        <span className="ml-2 font-normal text-muted-foreground/80">
+                          @{user.username} · {t("profile.usernameHint")}
+                        </span>
+                      )}
+                    </p>
+                    <div className="flex items-center gap-4">
+                      <UserAvatar name={previewName} avatarUrl={previewAvatar} size="xl" />
+                      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(e) => void handleAvatarFile(e)}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 gap-1.5"
+                            disabled={busy}
+                            onClick={() => fileInputRef.current?.click()}
+                          >
+                            {uploading ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Upload className="h-3.5 w-3.5" />
+                            )}
+                            {t("profile.avatarUpload")}
+                          </Button>
+                          {avatarUrl.trim() && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 gap-1.5"
+                              disabled={busy}
+                              onClick={() => setAvatarUrl("")}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              {t("profile.avatarRemove")}
+                            </Button>
+                          )}
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-muted-foreground/80">
+                          {t("profile.avatarHint")}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="profile-avatar-url">{t("profile.avatarUrl")}</Label>
+                    <Input
+                      id="profile-avatar-url"
+                      value={avatarUrl.startsWith("data:") ? "" : avatarUrl}
+                      onChange={(e) => setAvatarUrl(e.target.value)}
+                      placeholder={
+                        avatarUrl.startsWith("data:")
+                          ? t("profile.avatarLocalPlaceholder")
+                          : t("profile.avatarUrlPlaceholder")
+                      }
+                      inputMode="url"
+                      maxLength={2048}
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="profile-display-name">{t("profile.displayName")}</Label>
+                    <Input
+                      id="profile-display-name"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder={t("profile.displayNamePlaceholder")}
+                      maxLength={24}
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="profile-email">{t("profile.email")}</Label>
+                    <Input
+                      id="profile-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder={t("profile.emailPlaceholder")}
+                      maxLength={254}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {tab === "password" && (
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="profile-current-password">{t("profile.currentPassword")}</Label>
+                    <Input
+                      id="profile-current-password"
+                      type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      autoComplete="current-password"
+                      maxLength={72}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="profile-new-password">{t("profile.newPassword")}</Label>
+                    <Input
+                      id="profile-new-password"
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      autoComplete="new-password"
+                      maxLength={72}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="profile-confirm-password">{t("profile.confirmPassword")}</Label>
+                    <Input
+                      id="profile-confirm-password"
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      autoComplete="new-password"
+                      maxLength={72}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {tab === "bindings" && (
+                <div className="flex flex-col gap-3" data-stf-bindings>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground/85">
+                    {t("profile.bindings.hint")}
+                  </p>
+                  {qrSession && (
+                    <div className="flex flex-col items-center gap-3 rounded-xl border border-primary/30 bg-primary/[0.06] p-4">
+                      <p className="text-sm font-semibold text-foreground">
+                        {qrSession.status === "captcha"
+                          ? t("profile.bindings.captchaTitle")
+                          : qrSession.status === "verify"
+                            ? t("profile.bindings.verifyTitle")
+                            : t("profile.bindings.scanTitle", {
+                                platform: t(
+                                  PLATFORMS.find((p) => p.id === qrSession.platform)?.labelKey ??
+                                    "profile.bindings.bilibili",
+                                ),
+                              })}
+                      </p>
+                      {qrSession.status === "captcha" ? (
+                        <div className="flex w-full flex-col items-center gap-3">
+                          {qrSession.captchaId && !qrSession.captchaError ? (
+                            <>
+                              <YidunCaptcha
+                                key={`${qrSession.captchaId}-${qrSession.captchaNonce ?? 0}`}
+                                captchaId={qrSession.captchaId}
+                                onVerify={(token) => void handleCaptchaToken(token)}
+                                onClose={() => setQrSession(null)}
+                                onError={() =>
+                                  setQrSession((prev) =>
+                                    prev ? { ...prev, captchaError: true } : prev,
+                                  )
+                                }
+                              />
+                              <p className="text-center text-xs text-muted-foreground">
+                                {t("profile.bindings.captchaHint")}
+                              </p>
+                            </>
+                          ) : qrSession.verifyImage ? (
+                            <>
+                              <img
+                                src={qrSession.verifyImage}
+                                alt="QR"
+                                className="h-52 w-52 rounded-xl border border-white/15 bg-white p-2"
+                                data-stf-bind-qr
+                              />
+                              <p className="text-center text-xs text-muted-foreground">
+                                {t("profile.bindings.captchaFallback")}
+                              </p>
+                            </>
+                          ) : (
+                            <p className="text-center text-xs text-muted-foreground">
+                              {t("profile.bindings.captchaLoadError")}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <img
+                            src={
+                              qrSession.status === "verify" && qrSession.verifyImage
+                                ? qrSession.verifyImage
+                                : qrSession.image
+                            }
+                            alt="QR"
+                            className="h-52 w-52 rounded-xl border border-white/15 bg-white p-2"
+                            data-stf-bind-qr
+                          />
+                          <p className="text-center text-xs text-muted-foreground">
+                            {qrSession.status === "verify"
+                              ? t("profile.bindings.verifyHint", {
+                                  app: t(
+                                    PLATFORMS.find((p) => p.id === qrSession.platform)?.appKey ??
+                                      "profile.bindings.appBilibili",
+                                  ),
+                                })
+                              : t("profile.bindings.scanHint", {
+                                  app: t(
+                                    PLATFORMS.find((p) => p.id === qrSession.platform)?.appKey ??
+                                      "profile.bindings.appBilibili",
+                                  ),
+                                })}
+                          </p>
+                        </>
+                      )}
+                      <p className="text-xs font-semibold text-primary">
+                        {qrSession.status === "waiting"
+                          ? t("profile.bindings.status.waiting")
+                          : qrSession.status === "scanned"
+                            ? t("profile.bindings.status.scanned")
+                            : qrSession.status === "captcha"
+                              ? qrSession.captchaSubmittedAt
+                                ? t("profile.bindings.status.captchaSubmitted")
+                                : t("profile.bindings.status.captcha")
+                              : qrSession.status === "verify"
+                                ? t("profile.bindings.status.verify")
+                                : qrSession.status === "expired"
+                                  ? t("profile.bindings.status.expired")
+                                  : qrSession.message || t("profile.bindings.status.error")}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        {(qrSession.status === "expired" || qrSession.status === "error") && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 gap-1.5"
+                            disabled={qrStarting !== null}
+                            onClick={() => void startBindingQr(qrSession.platform)}
+                          >
+                            {qrStarting ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <RefreshCw className="h-3.5 w-3.5" />
+                            )}
+                            {t("profile.bindings.refresh")}
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7"
+                          onClick={() => setQrSession(null)}
+                        >
+                          {t("profile.bindings.cancel")}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {PLATFORMS.map(({ id, labelKey, descKey }) => {
+                    const binding = bindings.find((b) => b.platform === id);
+                    const label = t(labelKey);
+                    return (
+                      <div
+                        key={id}
+                        data-stf-binding={id}
+                        className="flex flex-wrap items-center gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-4"
+                      >
+                        {binding ? (
+                          <UserAvatar
+                            name={binding.displayName || label}
+                            avatarUrl={binding.avatarUrl}
+                            size="md"
+                          />
+                        ) : (
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.05] text-[10px] font-bold text-muted-foreground">
+                            {label.slice(0, 1)}
+                          </span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-foreground">
+                            <span className="truncate">
+                              {binding?.displayName || label}
+                            </span>
+                            <span
+                              className={cn(
+                                "rounded px-1.5 py-px text-[10px] font-semibold",
+                                binding
+                                  ? "border border-mint/30 bg-mint/10 text-mint"
+                                  : "border border-white/10 bg-white/[0.04] text-muted-foreground",
+                              )}
+                            >
+                              {t(binding ? "profile.bindings.bound" : "profile.bindings.unbound")}
+                            </span>
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {binding ? label : t(descKey)}
+                          </p>
+                        </div>
+                        {binding ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 shrink-0"
+                            disabled={unbinding !== null}
+                            onClick={() => void unbindPlatform(id)}
+                          >
+                            {unbinding === id && (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            )}
+                            {t("profile.bindings.unbind")}
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-8 shrink-0"
+                            disabled={qrStarting !== null || qrSession !== null}
+                            onClick={() => void startBindingQr(id)}
+                          >
+                            {qrStarting === id && (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            )}
+                            {t("profile.bindings.bind")}
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {bindError && (
+                    <p
+                      role="alert"
+                      className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
+                    >
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      {bindError}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {tab !== "bindings" && currentError && (
+                <p
+                  role="alert"
+                  className="flex shrink-0 items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  {currentError}
+                </p>
+              )}
+            </div>
+
+            {/* Fixed footer */}
+            <div className="flex shrink-0 items-center justify-end gap-3 border-t border-white/8 px-6 py-4">
+              {tab === "bindings" ? (
+                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                  {t("common.close")}
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => onOpenChange(false)}
+                  >
+                    {t("common.cancel")}
+                  </Button>
+                  <Button type="submit" disabled={submitDisabled}>
+                    {busy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Check className="h-4 w-4" />
+                    )}
+                    {t(tab === "basic" ? "profile.save" : "profile.passwordSave")}
+                  </Button>
+                </>
+              )}
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

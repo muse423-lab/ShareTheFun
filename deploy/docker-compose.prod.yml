@@ -39,7 +39,18 @@ services:
   coturn:
     image: coturn/coturn:4.6.3-r0
     restart: unless-stopped
-    command: ["-c", "/etc/coturn/turnserver.conf"]
+    environment:
+      # Set to the host's LAN/public IP so coturn advertises a reachable relay
+      # address when running in Docker (needed for cross-device P2P).
+      TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        if [ -n "$$TURN_EXTERNAL_IP" ]; then
+          exec turnserver -c /etc/coturn/turnserver.conf --external-ip="$$TURN_EXTERNAL_IP"
+        else
+          exec turnserver -c /etc/coturn/turnserver.conf
+        fi
     volumes:
       - ./coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
     ports:
@@ -62,6 +73,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       RELAY_DIR: /data/relay
       RELAY_MAX_BYTES: ${RELAY_MAX_BYTES:-1073741824}
+      BINDING_SECRET: ${BINDING_SECRET:-sharethefun-dev-binding-secret}
       TURN_URLS: ${TURN_URLS:-turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp}
       TURN_SECRET: ${TURN_SECRET:-sharethefun-dev-secret}
       TURN_TTL: ${TURN_TTL:-1h}

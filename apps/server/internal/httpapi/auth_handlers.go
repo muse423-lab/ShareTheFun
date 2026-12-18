@@ -3,7 +3,9 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -179,4 +181,129 @@ func toAPIUser(u db.User) api.User {
 		IsSuperadmin: u.IsSuperadmin,
 		CreatedAt:    u.CreatedAt.UTC(),
 	}
+}
+
+func validateAvatarURL(raw string) error {
+	if strings.HasPrefix(raw, "data:image/") {
+		lower := strings.ToLower(raw)
+		if !strings.HasPrefix(lower, "data:image/png;base64,") &&
+			!strings.HasPrefix(lower, "data:image/jpeg;base64,") &&
+			!strings.HasPrefix(lower, "data:image/webp;base64,") {
+			return errors.New("头像图片格式不正确")
+		}
+		if len(raw) > 160000 {
+			return errors.New("头像图片过大，请选择较小的图片")
+		}
+		return nil
+	}
+	if len(raw) > 2048 {
+		return errors.New("头像链接过长")
+	}
+	u, err := url.ParseRequestURI(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return errors.New("头像链接需为 http/https 地址")
+	}
+	return nil
+}
+
+func (s *Server) handleUpdateProfile(c *gin.Context) {
+	user, _ := currentUser(c)
+	var req api.UpdateProfileRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		abortError(c, http.StatusBadRequest, "invalid_request", "请求格式不正确")
+		return
+	}
+	name := strings.TrimSpace(req.DisplayName)
+	if name == "" || utf8.RuneCountInString(name) > 24 || strings.ContainsAny(name, "\r\n\t") {
+		abortError(c, http.StatusBadRequest, "invalid_display_name", "昵称需为 1–24 个字符")
+		return
+	}
+	ctx := c.Request.Context()
+	var email *string
+	if req.Email != nil && strings.TrimSpace(*req.Email) != "" {
+		normalized := auth.NormalizeEmail(strings.TrimSpace(*req.Email))
+		if err := auth.ValidateEmail(normalized); err != nil {
+			abortError(c, http.StatusBadRequest, "invalid_email", err.Error())
+			return
+		}
+		existing, err := s.queries.GetUserByEmail(ctx, normalized)
+		if err == nil && existing.ID != user.ID {
+			abortError(c, http.StatusConflict, "email_taken", "这个邮箱已经注册过了")
+			return
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			s.log.Error("lookup email", "error", err)
+			abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
+			return
+		}
+		email = &normalized
+	}
+	var avatarPtr *string
+	if req.AvatarUrl != nil {
+		avatar := strings.TrimSpace(*req.AvatarUrl)
+		if avatar != "" {
+			if err := validateAvatarURL(avatar); err != nil {
+				abortError(c, http.StatusBadRequest, "invalid_avatar", err.Error())
+				return
+			}
+			avatarPtr = &avatar
+		}
+	}
+	updated, err := s.queries.UpdateUserProfile(ctx, db.UpdateUserProfileParams{
+		DisplayName: name,
+		Email:       email,
+		AvatarUrl:   avatarPtr,
+		ID:          user.ID,
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			abortError(c, http.StatusConflict, "email_taken", "这个邮箱已经注册过了")
+			return
+		}
+		s.log.Error("update profile", "error", err)
+		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
+		return
+	}
+	c.JSON(http.StatusOK, api.AuthResponse{User: toAPIUser(updated)})
+}
+
+func (s *Server) handleChangePassword(c *gin.Context) {
+	user, _ := currentUser(c)
+	var req api.ChangePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		abortError(c, http.StatusBadRequest, "invalid_request", "请求格式不正确")
+		return
+	}
+	ctx := c.Request.Context()
+	u, err := s.queries.GetUserByID(ctx, user.ID)
+	if err != nil {
+		s.log.Error("get user for password change", "error", err)
+		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
+		return
+	}
+	ok, err := auth.VerifyPassword(req.CurrentPassword, u.PasswordHash)
+	if err != nil || !ok {
+		abortError(c, http.StatusBadRequest, "invalid_current_password", "当前密码不正确")
+		return
+	}
+	if err := auth.ValidatePassword(req.NewPassword); err != nil {
+		abortError(c, http.StatusBadRequest, "invalid_password", err.Error())
+		return
+	}
+	hash, err := auth.HashPassword(req.NewPassword)
+	if err != nil {
+		s.log.Error("hash password", "error", err)
+		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
+		return
+	}
+	if err := s.queries.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
+		PasswordHash: hash,
+		ID:           user.ID,
+	}); err != nil {
+		s.log.Error("update password", "error", err)
+		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

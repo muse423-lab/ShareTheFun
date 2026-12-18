@@ -86,6 +86,119 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** Update the current user's profile (display name, email, avatar) */
+        patch: operations["updateProfile"];
+        trace?: never;
+    };
+    "/api/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change the current user's password */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the current user's third-party platform bindings */
+        get: operations["listBindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/bindings/{platform}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: "bilibili" | "netease";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unbind a third-party platform */
+        delete: operations["deleteBinding"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/bindings/{platform}/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: "bilibili" | "netease";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a QR-code login flow to bind a third-party platform */
+        post: operations["startBindingQr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/bindings/{platform}/qr/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: "bilibili" | "netease";
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        /** Poll a QR-code binding session */
+        get: operations["pollBindingQr"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/bindings/{platform}/qr/{sessionId}/captcha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: "bilibili" | "netease";
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a Yidun captcha token for a QR binding session awaiting behavior verification */
+        post: operations["submitBindingCaptcha"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -406,10 +519,275 @@ export interface paths {
         patch: operations["renameRoomFile"];
         trace?: never;
     };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List platform users (superadmin only) */
+        get: operations["adminListUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Ban or unban a user (superadmin only) */
+        patch: operations["adminUpdateUserStatus"];
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a user and the rooms they own (superadmin only) */
+        delete: operations["adminDeleteUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset a user's password (superadmin only) */
+        post: operations["adminResetUserPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all rooms (superadmin only) */
+        get: operations["adminListRooms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/rooms/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force delete a room (superadmin only) */
+        delete: operations["adminDeleteRoom"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bilibili/live/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve a fresh Bilibili live stream URL for a room */
+        get: operations["resolveBilibiliLivePlay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bilibili/danmaku": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch danmaku (bullet comments) for a Bilibili video page */
+        get: operations["getBilibiliDanmaku"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/netease/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve a NetEase song/playlist id or URL into track metadata */
+        get: operations["resolveNetease"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/netease/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve a fresh NetEase stream URL for a song id */
+        get: operations["resolveNeteasePlay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/netease/lyric": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch the original LRC lyric text of a NetEase song */
+        get: operations["getNeteaseLyric"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bilibili/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve a Bilibili BV id / URL into video pages and optional collection */
+        get: operations["resolveBilibili"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bilibili/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve a fresh Bilibili stream URL for a page (cid) */
+        get: operations["resolveBilibiliPlay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AdminUser: {
+            id: string;
+            username: string;
+            displayName: string;
+            email?: string | null;
+            avatarUrl?: string | null;
+            isSuperadmin: boolean;
+            /** @example active */
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AdminUserListResponse: {
+            items: components["schemas"]["AdminUser"][];
+        };
+        AdminUserStatusRequest: {
+            /** @enum {string} */
+            status: "active" | "banned";
+        };
+        AdminResetPasswordRequest: {
+            password: string;
+        };
+        AdminRoom: {
+            code: string;
+            name: string;
+            ownerName: string;
+            visibility: components["schemas"]["RoomVisibility"];
+            memberCount: number;
+            onlineCount: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AdminRoomListResponse: {
+            items: components["schemas"]["AdminRoom"][];
+        };
         HealthResponse: {
             /** @example ok */
             status: string;
@@ -430,6 +808,48 @@ export interface components {
             /** Format: email */
             email?: string | null;
             password: string;
+        };
+        PlatformBinding: {
+            /** @enum {string} */
+            platform: "bilibili" | "netease";
+            displayName: string;
+            avatarUrl?: string | null;
+            /** Format: date-time */
+            boundAt: string;
+        };
+        PlatformBindingListResponse: {
+            items: components["schemas"]["PlatformBinding"][];
+        };
+        BindingQrStartResponse: {
+            sessionId: string;
+            /** @description Content to encode into the QR code */
+            qrUrl: string;
+            /** @description Seconds until the QR code expires */
+            expiresIn: number;
+        };
+        BindingQrStatusResponse: {
+            /** @enum {string} */
+            status: "waiting" | "scanned" | "captcha" | "verify" | "expired" | "confirmed" | "error";
+            /** @description Yidun captcha id to render when status is captcha */
+            captchaId?: string;
+            /** @description Verification QR content to scan in the NetEase app when status is verify (or as fallback for captcha) */
+            verifyUrl?: string;
+            binding?: components["schemas"]["PlatformBinding"];
+            message?: string;
+        };
+        BindingQrCaptchaRequest: {
+            /** @description Validate token produced by the Yidun captcha widget */
+            captcha: string;
+        };
+        UpdateProfileRequest: {
+            displayName: string;
+            email: string | null;
+            /** @description http(s) image URL or a data:image/... URL produced by local upload */
+            avatarUrl: string | null;
+        };
+        ChangePasswordRequest: {
+            currentPassword: string;
+            newPassword: string;
         };
         LoginRequest: {
             /** @description Username or email */
@@ -568,6 +988,34 @@ export interface components {
             url: string;
             /** Format: double */
             duration: number;
+            /** @description true = client connects to the media URL directly; false = streamed through the server proxy */
+            direct: boolean;
+            /**
+             * @description url (default external link / upload), bilibili (resolved on demand from bvid/cid) or netease (resolved on demand from neteaseId)
+             * @example url
+             */
+            source: string;
+            /** @description Bilibili video id when source is bilibili */
+            bvid?: string | null;
+            /**
+             * Format: int64
+             * @description Bilibili page cid when source is bilibili
+             */
+            cid?: number | null;
+            /**
+             * Format: int64
+             * @description NetEase song id when source is netease
+             */
+            neteaseId?: number | null;
+            /**
+             * Format: int64
+             * @description Bilibili live room id when source is bilibili and mediaType is live
+             */
+            liveRoomId?: number | null;
+            /** @description Artist name for audio items (shown in the player) */
+            artist?: string | null;
+            /** @description Cover image URL for audio items (shown in the player) */
+            cover?: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -594,6 +1042,34 @@ export interface components {
             url: string;
             /** Format: double */
             duration: number;
+            /** @description Playback mode for media links; true = direct client connection, false/omitted = server proxy */
+            direct?: boolean;
+            /**
+             * @description url (default), bilibili or netease
+             * @example url
+             */
+            source?: string;
+            /** @description Bilibili video id (required when source is bilibili) */
+            bvid?: string | null;
+            /**
+             * Format: int64
+             * @description Bilibili page cid (required when source is bilibili)
+             */
+            cid?: number | null;
+            /**
+             * Format: int64
+             * @description NetEase song id (required when source is netease)
+             */
+            neteaseId?: number | null;
+            /**
+             * Format: int64
+             * @description Bilibili live room id (required when source is bilibili and mediaType is live)
+             */
+            liveRoomId?: number | null;
+            /** @description Artist name for audio items */
+            artist?: string | null;
+            /** @description Cover image URL for audio items */
+            cover?: string | null;
         };
         RoomFileUpdateRequest: {
             name: string;
@@ -607,6 +1083,113 @@ export interface components {
         };
         TransferRoomRequest: {
             userId: string;
+        };
+        NeteaseSong: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            artists: string;
+            album: string;
+            cover: string;
+            /** @description Duration in seconds */
+            duration: number;
+            /** @description NetEase fee flag (0 free, 1 VIP, 4 paid album, 8 free) */
+            fee: number;
+            /** @description Whether the song can be resolved without a login cookie */
+            playable: boolean;
+        };
+        NeteaseResolveResponse: {
+            /**
+             * @description song or playlist
+             * @example song
+             */
+            kind: string;
+            name: string;
+            creator: string;
+            cover: string;
+            total: number;
+            songs: components["schemas"]["NeteaseSong"][];
+        };
+        NeteasePlayResponse: {
+            url: string;
+            bitrate: number;
+        };
+        NeteaseLyricResponse: {
+            lyric: string;
+        };
+        BilibiliDanmakuItem: {
+            /** @description Playback time in seconds (danmaku appears at this time) */
+            time: number;
+            /** @description 1-3 scrolling, 4 bottom fixed, 5 top fixed */
+            mode: number;
+            /** @description 24-bit RGB color integer */
+            color: number;
+            fontSize: number;
+            text: string;
+        };
+        BilibiliDanmakuListResponse: {
+            items: components["schemas"]["BilibiliDanmakuItem"][];
+        };
+        BilibiliPage: {
+            /** Format: int64 */
+            cid: number;
+            /** @description 1-based page index within the video */
+            page: number;
+            title: string;
+            /** @description Duration in seconds */
+            duration: number;
+        };
+        BilibiliEpisode: {
+            bvid: string;
+            /** Format: int64 */
+            cid: number;
+            title: string;
+            duration: number;
+            page: number;
+        };
+        BilibiliSeason: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            total: number;
+            episodes: components["schemas"]["BilibiliEpisode"][];
+        };
+        BilibiliLiveInfo: {
+            /** Format: int64 */
+            roomId: number;
+            title: string;
+            owner: string;
+            cover: string;
+            /** @description 1 = live, 0 = offline, 2 = replay/round */
+            liveStatus: number;
+            online: number;
+            areaName: string;
+        };
+        BilibiliLivePlayResponse: {
+            url: string;
+            /** @description flv or hls */
+            format: string;
+        };
+        BilibiliResolveResponse: {
+            /**
+             * @description video or live
+             * @example video
+             */
+            kind: string;
+            live?: components["schemas"]["BilibiliLiveInfo"];
+            bvid: string;
+            title: string;
+            owner: string;
+            cover: string;
+            duration: number;
+            pages: components["schemas"]["BilibiliPage"][];
+            season?: components["schemas"]["BilibiliSeason"];
+        };
+        BilibiliPlayResponse: {
+            url: string;
+            quality: number;
+            /** @description Duration in seconds */
+            duration: number;
         };
         ErrorBody: {
             /** @example invalid_credentials */
@@ -798,6 +1381,194 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    updateProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Email already in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listBindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bindings list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformBindingListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteBinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: "bilibili" | "netease";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unbound */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startBindingQr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: "bilibili" | "netease";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description QR code URL and polling session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingQrStartResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Platform already bound or upstream error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pollBindingQr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: "bilibili" | "netease";
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current QR session status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingQrStatusResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    submitBindingCaptcha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: "bilibili" | "netease";
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindingQrCaptchaRequest"];
+            };
+        };
+        responses: {
+            /** @description Captcha token stored for the next poll */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listPublicRooms: {
@@ -1404,6 +2175,399 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    adminListUsers: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Users list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    adminUpdateUserStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    adminDeleteUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    adminResetUserPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    adminListRooms: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rooms list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRoomListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    adminDeleteRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 6-character room code (case-insensitive) */
+                code: components["parameters"]["RoomCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    resolveBilibiliLivePlay: {
+        parameters: {
+            query: {
+                roomId: number;
+                /** @description Prefer a stream URL that works without a Bilibili Referer (for browser direct playback) */
+                direct?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fresh live stream URL */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BilibiliLivePlayResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream Bilibili request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getBilibiliDanmaku: {
+        parameters: {
+            query: {
+                cid: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danmaku list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BilibiliDanmakuListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream Bilibili request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resolveNetease: {
+        parameters: {
+            query: {
+                /** @description NetEase URL, song?id=/playlist?id= fragment or bare song id */
+                input: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parsed song or playlist metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NeteaseResolveResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream NetEase request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resolveNeteasePlay: {
+        parameters: {
+            query: {
+                id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fresh playable stream URL */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NeteasePlayResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Song unavailable or upstream NetEase request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getNeteaseLyric: {
+        parameters: {
+            query: {
+                id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description LRC lyric text (may be empty) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NeteaseLyricResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream NetEase request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resolveBilibili: {
+        parameters: {
+            query: {
+                /** @description BV id, bilibili video URL or b23.tv short link */
+                input: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parsed video metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BilibiliResolveResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream Bilibili request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resolveBilibiliPlay: {
+        parameters: {
+            query: {
+                bvid: string;
+                cid: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fresh playable stream URL */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BilibiliPlayResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream Bilibili request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
 }

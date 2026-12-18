@@ -12,6 +12,8 @@ export interface UseMediaEngineOptions<T extends HTMLMediaElement> {
   url: string;
   format: MediaFormat;
   live: boolean;
+  /** true = connect to `url` directly instead of through the server proxy. */
+  direct?: boolean;
   playback: Playback | undefined;
   serverNow: () => number;
   /** Called when the media can start playing (and for each pending start gate). */
@@ -45,6 +47,7 @@ export function useMediaEngine<T extends HTMLMediaElement>({
   url,
   format,
   live,
+  direct = false,
   playback,
   serverNow,
   onReady,
@@ -121,7 +124,7 @@ export function useMediaEngine<T extends HTMLMediaElement>({
     let hls: Hls | null = null;
     let flv: mpegts.Player | null = null;
     let disposed = false;
-    const proxied = proxiedMediaUrl(url);
+    const proxied = direct ? url : proxiedMediaUrl(url);
     const reportReady = () => {
       if (!disposed) onReadyRef.current();
     };
@@ -201,7 +204,7 @@ export function useMediaEngine<T extends HTMLMediaElement>({
         // ignore
       }
     };
-  }, [url, format, live, mediaRef]);
+  }, [url, format, live, direct, mediaRef]);
 
   // ---- Media element events ----
   useEffect(() => {
@@ -237,7 +240,21 @@ export function useMediaEngine<T extends HTMLMediaElement>({
   // ---- React to playback state changes (VOD / audio) ----
   useEffect(() => {
     const el = mediaRef.current;
-    if (!el || live || !playback) return;
+    if (!el) return;
+    if (!playback) {
+      el.pause();
+      restoreRate();
+      lastAnchorRef.current = "";
+      return;
+    }
+    if (live) {
+      // Live streams only play while the server state says "playing".
+      if (playback.status !== "playing") {
+        el.pause();
+        restoreRate();
+      }
+      return;
+    }
 
     if (playback.status === "paused") {
       el.pause();
@@ -353,8 +370,8 @@ export function useMediaEngine<T extends HTMLMediaElement>({
   // ---- Live streams: just start at the scheduled time and keep playing ----
   useEffect(() => {
     const el = mediaRef.current;
-    if (!el || !live || !playback || !anchor) return;
-    if (playback.status === "idle") {
+    if (!el || !live) return;
+    if (!playback || !anchor || playback.status !== "playing") {
       el.pause();
       return;
     }

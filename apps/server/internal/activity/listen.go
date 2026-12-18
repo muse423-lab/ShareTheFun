@@ -22,6 +22,15 @@ type Track struct {
 	URL      string  `json:"url"`
 	Duration float64 `json:"duration,omitempty"`
 	AddedBy  string  `json:"addedBy,omitempty"`
+	// Direct means clients connect to URL themselves instead of via the proxy.
+	Direct bool `json:"direct,omitempty"`
+	// Source is "" for a normal media URL, "bilibili" when BVid/Cid are
+	// resolved at playback time, or "netease" when NeteaseID is resolved.
+	Source    string `json:"source,omitempty"`
+	BVid      string `json:"bvid,omitempty"`
+	Cid       int64  `json:"cid,omitempty"`
+	NeteaseID int64  `json:"neteaseId,omitempty"`
+	Cover     string `json:"cover,omitempty"`
 }
 
 // ListenState is the authoritative state of the "listen" background audio channel.
@@ -180,10 +189,16 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 
 	case "queue.add":
 		var p struct {
-			Title    string  `json:"title"`
-			Artist   string  `json:"artist"`
-			URL      string  `json:"url"`
-			Duration float64 `json:"duration"`
+			Title     string  `json:"title"`
+			Artist    string  `json:"artist"`
+			URL       string  `json:"url"`
+			Duration  float64 `json:"duration"`
+			Direct    bool    `json:"direct"`
+			Source    string  `json:"source"`
+			BVid      string  `json:"bvid"`
+			Cid       int64   `json:"cid"`
+			NeteaseID int64   `json:"neteaseId"`
+			Cover     string  `json:"cover"`
 		}
 		if err := decodePayload(act.Payload, &p); err != nil {
 			return nil, err
@@ -196,7 +211,15 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		if utf8.RuneCountInString(artist) > 60 {
 			return nil, userErr("invalid_artist", "歌手名不能超过 60 个字符")
 		}
+		cover := strings.TrimSpace(p.Cover)
+		if cover != "" && (len(cover) > 2048 || (!strings.HasPrefix(cover, "http://") && !strings.HasPrefix(cover, "https://"))) {
+			return nil, userErr("invalid_cover", "封面链接格式不正确")
+		}
 		urlVal, err := validateMediaURL(p.URL)
+		if err != nil {
+			return nil, err
+		}
+		source, bvid, cid, neteaseID, err := normalizeTrackSource(p.Source, p.BVid, p.Cid, p.NeteaseID)
 		if err != nil {
 			return nil, err
 		}
@@ -207,12 +230,18 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			return nil, userErr("queue_full", "播放队列已满")
 		}
 		track := Track{
-			ID:       uuid.NewString(),
-			Title:    title,
-			Artist:   artist,
-			URL:      urlVal,
-			Duration: p.Duration,
-			AddedBy:  act.ActorName,
+			ID:        uuid.NewString(),
+			Title:     title,
+			Artist:    artist,
+			URL:       urlVal,
+			Duration:  p.Duration,
+			AddedBy:   act.ActorName,
+			Direct:    p.Direct,
+			Source:    source,
+			BVid:      bvid,
+			Cid:       cid,
+			NeteaseID: neteaseID,
+			Cover:     cover,
 		}
 		wasEmpty := len(st.Queue) == 0
 		st.Queue = append(st.Queue, track)
@@ -226,10 +255,16 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		// Append a file to the queue and immediately switch playback to it
 		// (used by "文件管理" to switch the currently playing song/audio).
 		var p struct {
-			Title    string  `json:"title"`
-			Artist   string  `json:"artist"`
-			URL      string  `json:"url"`
-			Duration float64 `json:"duration"`
+			Title     string  `json:"title"`
+			Artist    string  `json:"artist"`
+			URL       string  `json:"url"`
+			Duration  float64 `json:"duration"`
+			Direct    bool    `json:"direct"`
+			Source    string  `json:"source"`
+			BVid      string  `json:"bvid"`
+			Cid       int64   `json:"cid"`
+			NeteaseID int64   `json:"neteaseId"`
+			Cover     string  `json:"cover"`
 		}
 		if err := decodePayload(act.Payload, &p); err != nil {
 			return nil, err
@@ -242,7 +277,15 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		if utf8.RuneCountInString(artist) > 60 {
 			return nil, userErr("invalid_artist", "歌手名不能超过 60 个字符")
 		}
+		cover := strings.TrimSpace(p.Cover)
+		if cover != "" && (len(cover) > 2048 || (!strings.HasPrefix(cover, "http://") && !strings.HasPrefix(cover, "https://"))) {
+			return nil, userErr("invalid_cover", "封面链接格式不正确")
+		}
 		urlVal, err := validateMediaURL(p.URL)
+		if err != nil {
+			return nil, err
+		}
+		source, bvid, cid, neteaseID, err := normalizeTrackSource(p.Source, p.BVid, p.Cid, p.NeteaseID)
 		if err != nil {
 			return nil, err
 		}
@@ -252,7 +295,9 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		// A song already in the playlist is switched to in place instead of
 		// appending a duplicate queue entry.
 		for i, existing := range st.Queue {
-			if existing.URL == urlVal {
+			sameBili := source == "bilibili" && existing.Source == "bilibili" && existing.BVid == bvid && existing.Cid == cid
+			sameNetease := source == "netease" && existing.Source == "netease" && existing.NeteaseID == neteaseID
+			if existing.URL == urlVal || sameBili || sameNetease {
 				st.CurrentIndex = i
 				st.Playback = playingAt(0, act.Now)
 				return st, nil
@@ -262,12 +307,18 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			return nil, userErr("queue_full", "播放队列已满")
 		}
 		track := Track{
-			ID:       uuid.NewString(),
-			Title:    title,
-			Artist:   artist,
-			URL:      urlVal,
-			Duration: p.Duration,
-			AddedBy:  act.ActorName,
+			ID:        uuid.NewString(),
+			Title:     title,
+			Artist:    artist,
+			URL:       urlVal,
+			Duration:  p.Duration,
+			AddedBy:   act.ActorName,
+			Direct:    p.Direct,
+			Source:    source,
+			BVid:      bvid,
+			Cid:       cid,
+			NeteaseID: neteaseID,
+			Cover:     cover,
 		}
 		st.Queue = append(st.Queue, track)
 		st.CurrentIndex = len(st.Queue) - 1

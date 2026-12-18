@@ -54,6 +54,7 @@ COOKIE_SECURE=true
 
 生产环境需要修改三处并保持一致：
 
+0. 若客户端通过局域网 IP / 域名访问，设置 `TURN_EXTERNAL_IP=<宿主机局域网或公网 IP>`，让 coturn 广播可达的中继地址。
 1. `deploy/.env`：`TURN_SECRET=<强随机值>`，`TURN_URLS=turn:<公网IP或域名>:3478?transport=udp,turn:<公网IP或域名>:3478?transport=tcp`；如需自建 STUN 可填 `STUN_URLS=stun:<公网IP或域名>:3478`。
 2. `deploy/coturn/turnserver.conf`：将 `static-auth-secret` 改成同一个值。
 3. 如果主机位于 NAT 之后（云主机私有网卡绑定公网 EIP 等），在 `turnserver.conf` 增加：

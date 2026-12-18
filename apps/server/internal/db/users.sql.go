@@ -225,3 +225,43 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 	_, err := q.db.Exec(ctx, updateUserPassword, arg.PasswordHash, arg.ID)
 	return err
 }
+
+const updateUserProfile = `-- name: UpdateUserProfile :one
+UPDATE users
+SET display_name = $1,
+    email = $2,
+    avatar_url = $3,
+    updated_at = now()
+WHERE id = $4
+RETURNING id, username, email, password_hash, display_name, avatar_url, is_superadmin, status, created_at, updated_at
+`
+
+type UpdateUserProfileParams struct {
+	DisplayName string    `json:"display_name"`
+	Email       *string   `json:"email"`
+	AvatarUrl   *string   `json:"avatar_url"`
+	ID          uuid.UUID `json:"id"`
+}
+
+func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateUserProfile,
+		arg.DisplayName,
+		arg.Email,
+		arg.AvatarUrl,
+		arg.ID,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.PasswordHash,
+		&i.DisplayName,
+		&i.AvatarUrl,
+		&i.IsSuperadmin,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}

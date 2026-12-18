@@ -14,6 +14,15 @@ type WatchSource struct {
 	Title string `json:"title,omitempty"`
 	// Duration in seconds; 0 means unknown.
 	Duration float64 `json:"duration,omitempty"`
+	// Direct means clients connect to URL themselves instead of via the proxy.
+	Direct bool `json:"direct,omitempty"`
+	// Source is "" for a normal media URL, or "bilibili" when BVid/Cid are
+	// resolved to a fresh stream URL at playback time.
+	Source string `json:"source,omitempty"`
+	BVid   string `json:"bvid,omitempty"`
+	Cid    int64  `json:"cid,omitempty"`
+	// LiveRoomID is the Bilibili live room id when Source is "bilibili" and Kind is "live".
+	LiveRoomID int64 `json:"liveRoomId,omitempty"`
 }
 
 // WatchState is the authoritative state of the "watch" stage activity.
@@ -50,10 +59,15 @@ func (WatchActivity) Apply(state any, act Action) (any, error) {
 	switch act.Name {
 	case "source.set":
 		var p struct {
-			URL      string  `json:"url"`
-			Kind     string  `json:"kind"`
-			Title    string  `json:"title"`
-			Duration float64 `json:"duration"`
+			URL        string  `json:"url"`
+			Kind       string  `json:"kind"`
+			Title      string  `json:"title"`
+			Duration   float64 `json:"duration"`
+			Direct     bool    `json:"direct"`
+			Source     string  `json:"source"`
+			BVid       string  `json:"bvid"`
+			Cid        int64   `json:"cid"`
+			LiveRoomID int64   `json:"liveRoomId"`
 		}
 		if err := decodePayload(act.Payload, &p); err != nil {
 			return nil, err
@@ -69,6 +83,23 @@ func (WatchActivity) Apply(state any, act Action) (any, error) {
 		if kind != "vod" && kind != "live" {
 			return nil, userErr("invalid_kind", "不支持的视频类型")
 		}
+		var source, bvid string
+		var cid, liveRoomID int64
+		if strings.TrimSpace(p.Source) == "bilibili" && kind == "live" {
+			if p.LiveRoomID <= 0 {
+				return nil, userErr("invalid_bilibili", "B 站直播间信息不正确")
+			}
+			source = "bilibili"
+			liveRoomID = p.LiveRoomID
+		} else {
+			source, bvid, cid, err = normalizeMediaSource(p.Source, p.BVid, p.Cid)
+			if err != nil {
+				return nil, err
+			}
+			if source == "bilibili" && kind == "live" {
+				return nil, userErr("invalid_bilibili", "B 站直播缺少直播间信息")
+			}
+		}
 		title := strings.TrimSpace(p.Title)
 		if utf8.RuneCountInString(title) > 100 {
 			return nil, userErr("invalid_title", "标题不能超过 100 个字符")
@@ -80,7 +111,10 @@ func (WatchActivity) Apply(state any, act Action) (any, error) {
 		if kind == "live" {
 			duration = 0
 		}
-		st.Source = WatchSource{Kind: kind, URL: urlVal, Title: title, Duration: duration}
+		st.Source = WatchSource{
+			Kind: kind, URL: urlVal, Title: title, Duration: duration, Direct: p.Direct,
+			Source: source, BVid: bvid, Cid: cid, LiveRoomID: liveRoomID,
+		}
 		st.Playback = playingAt(0, act.Now)
 		return st, nil
 

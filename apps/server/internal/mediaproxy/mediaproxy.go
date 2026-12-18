@@ -175,6 +175,10 @@ func (p *Proxy) NewRequest(ctx context.Context, rawURL, rangeHeader string) (*ht
 	}
 	req.Header.Set("User-Agent", "ShareTheFun/0.1")
 	req.Header.Set("Accept", "*/*")
+	// Bilibili live CDN primary nodes require the live site Referer.
+	if strings.HasSuffix(strings.ToLower(parsed.Hostname()), "bilivideo.com") && strings.Contains(parsed.Path, "/live-bvc/") {
+		req.Header.Set("Referer", "https://live.bilibili.com/")
+	}
 	if rangeHeader != "" {
 		req.Header.Set("Range", rangeHeader)
 	}

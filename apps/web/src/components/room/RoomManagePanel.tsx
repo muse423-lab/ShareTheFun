@@ -74,7 +74,14 @@ export function RoomManagePanel({
   const isOwner = room.myRole === "owner";
   const canManageRoom = room.myRole === "owner" || room.myRole === "admin";
   const stageActive = stage.kind !== "";
-  const gameActive = stage.kind === "gomoku" || stage.kind === "draw";
+  const GAME_TITLES: Record<string, MessageKey> = {
+    gomoku: "feature.gomoku",
+    draw: "feature.draw",
+    xiangqi: "feature.xiangqi",
+    weiqi: "feature.weiqi",
+    doudizhu: "feature.doudizhu",
+  };
+  const gameActive = stage.kind in GAME_TITLES;
 
   const deleteMutation = useMutation({
     mutationFn: () => api.rooms.remove(code),
@@ -218,7 +225,7 @@ export function RoomManagePanel({
             {gameActive && (
               <p className="text-[11px] text-muted-foreground">
                 {t("games.current", {
-                  name: stage.kind === "gomoku" ? t("feature.gomoku") : t("feature.draw"),
+                  name: t(GAME_TITLES[stage.kind] ?? "feature.play"),
                 })}
               </p>
             )}

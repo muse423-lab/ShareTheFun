@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Gamepad2, Pencil, X, type LucideIcon } from "lucide-react";
+import { Castle, CircleDot, Gamepad2, Pencil, Spade, X, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { t, type MessageKey } from "@/i18n";
@@ -11,11 +11,13 @@ interface GamePickerDialogProps {
   pending?: boolean;
   /** Currently running game kind, highlighted in the picker (optional). */
   currentKind?: string;
-  onPick: (kind: "gomoku" | "draw") => void;
+  onPick: (kind: GameKind) => void;
 }
 
+export type GameKind = "gomoku" | "draw" | "xiangqi" | "weiqi" | "doudizhu";
+
 const GAMES: {
-  kind: "gomoku" | "draw";
+  kind: GameKind;
   labelKey: MessageKey;
   descKey: MessageKey;
   icon: LucideIcon;
@@ -31,6 +33,24 @@ const GAMES: {
     labelKey: "feature.draw",
     descKey: "games.draw.desc",
     icon: Pencil,
+  },
+  {
+    kind: "xiangqi",
+    labelKey: "feature.xiangqi",
+    descKey: "games.xiangqi.desc",
+    icon: Castle,
+  },
+  {
+    kind: "weiqi",
+    labelKey: "feature.weiqi",
+    descKey: "games.weiqi.desc",
+    icon: CircleDot,
+  },
+  {
+    kind: "doudizhu",
+    labelKey: "feature.doudizhu",
+    descKey: "games.doudizhu.desc",
+    icon: Spade,
   },
 ];
 
@@ -50,9 +70,9 @@ export function GamePickerDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/10 bg-elevated p-6 shadow-float focus:outline-none sm:p-7">
-          <div className="flex items-start justify-between gap-3">
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[80vh] w-[90vw] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/10 bg-elevated shadow-float focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
+          <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-4 pt-6">
             <div>
               <Dialog.Title className="text-xl font-bold tracking-tight">
                 {t("games.pick.title")}
@@ -68,7 +88,8 @@ export function GamePickerDialog({
             </Dialog.Close>
           </div>
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+          <div className="grid gap-3 sm:grid-cols-2">
             {GAMES.map(({ kind, labelKey, descKey, icon: Icon }) => {
               const active = currentKind === kind;
               return (
@@ -107,6 +128,7 @@ export function GamePickerDialog({
                 </button>
               );
             })}
+          </div>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

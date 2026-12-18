@@ -1,34 +1,76 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   AlertCircle,
   Check,
-  FolderPlus,
   Link2,
   Loader2,
+  Music2,
+  Search,
+  Tv,
   Upload,
   X,
+  type LucideIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { t } from "@/i18n";
-import { api, ApiError } from "@/lib/api";
+import { t, type MessageKey } from "@/i18n";
+import {
+  api,
+  ApiError,
+  type BilibiliResolveResponse,
+  type NeteaseResolveResponse,
+} from "@/lib/api";
 import { readMediaDuration } from "@/lib/media-meta";
 import { categoryLabelKey, type FileCategory } from "@/lib/room-file-play";
 import { cn } from "@/lib/utils";
+import {
+  BilibiliParsePanel,
+  bilibiliCandidatesFromResolve,
+  type BilibiliCandidate,
+  type BilibiliSelection,
+  type LinkPlaybackMode,
+} from "./BilibiliParsePanel";
+import {
+  NeteaseParsePanel,
+  neteaseSelectionKey,
+  type NeteaseSelection,
+} from "./NeteaseParsePanel";
 
-type AddMode = "link" | "upload" | "folder";
-type LinkMediaType = "vod" | "live" | "audio" | "lyric";
+type AddMode = "link" | "upload" | "folder" | "bilibili" | "netease";
+type LinkMediaType = "vod" | "live" | "audio";
 
 function stripExt(fileName: string): string {
   return fileName.replace(/\.[a-z0-9]{1,8}$/i, "") || fileName;
 }
 
-function looksLikeLink(raw: string): boolean {
-  return /^(https?:\/\/|\/api\/v1\/relay\/)/i.test(raw.trim());
+function looksLikeBilibili(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (/^(https?:\/\/)?(www\.|m\.)?bilibili\.com\//i.test(trimmed)) return true;
+  if (/^(https?:\/\/)?(b23\.tv|bili2233\.cn)\//i.test(trimmed)) return true;
+  if (/^BV[0-9A-Za-z]{10}$/.test(trimmed)) return true;
+  return /^https?:\/\//i.test(trimmed) && /BV[0-9A-Za-z]{10}/.test(trimmed);
 }
+
+function looksLikeNetease(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (/^\d{3,}$/.test(trimmed)) return true;
+  if (/music\.163\.com/i.test(trimmed)) return true;
+  return /(?:^|[?#&/])(?:song|playlist)\?(?:[^#]*?&)?id=\d+/i.test(trimmed);
+}
+
+function pageHint(raw: string): number {
+  const m = raw.match(/[?&]p=(\d+)/i);
+  const n = m ? Number(m[1]) : 1;
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+const uploadCardClass =
+  "flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-3 text-center transition-colors hover:border-primary/30 hover:bg-white/[0.05]";
 
 interface RoomFileAddDialogProps {
   open: boolean;
@@ -39,14 +81,16 @@ interface RoomFileAddDialogProps {
   /** Folder the new node is created in; null means the category root. */
   parentId: string | null;
   parentName?: string;
+  /** Mode selected when the dialog opens (link / upload / folder). */
+  initialMode?: AddMode;
   onCreated: () => void;
 }
 
 /**
- * "添加" dialog of the room media library. In the 一起看 tree it adds video /
- * live links, local video uploads or folders. In the 一起听 tree it adds a song
- * (audio link/upload) and optionally its .lrc lyric (link/upload) together, a
- * standalone lyric, or a folder. Adding never interrupts a running activity.
+ * "添加到文件管理" dialog. Clicking 添加 opens the link/upload tabs for the
+ * current tree; Bilibili (watch tree) and NetEase (listen tree) have their own
+ * dedicated parse tabs. The 新建文件夹 button opens this dialog with
+ * initialMode="folder" (tab bar hidden). Adding never interrupts playback.
  */
 export function RoomFileAddDialog({
   open,
@@ -55,15 +99,33 @@ export function RoomFileAddDialog({
   category,
   parentId,
   parentName,
+  initialMode = "link",
   onCreated,
 }: RoomFileAddDialogProps) {
-  const [mode, setMode] = useState<AddMode>("link");
+  const [mode, setMode] = useState<AddMode>(initialMode);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [linkType, setLinkType] = useState<LinkMediaType>(
     category === "listen" ? "audio" : "vod",
   );
-  const [lyricUrl, setLyricUrl] = useState("");
+  const [linkDirect, setLinkDirect] = useState(false);
+
+  const [biliInput, setBiliInput] = useState("");
+  const [biliInfo, setBiliInfo] = useState<BilibiliResolveResponse | null>(null);
+  const [biliLoading, setBiliLoading] = useState(false);
+  const [biliError, setBiliError] = useState<string | null>(null);
+  const [biliSelections, setBiliSelections] = useState<Record<string, BilibiliSelection>>({});
+  const [biliBatchMode, setBiliBatchMode] = useState<LinkPlaybackMode>("proxy");
+  const biliReqRef = useRef(0);
+
+  const [neteaseInput, setNeteaseInput] = useState("");
+  const [neteaseInfo, setNeteaseInfo] = useState<NeteaseResolveResponse | null>(null);
+  const [neteaseLoading, setNeteaseLoading] = useState(false);
+  const [neteaseError, setNeteaseError] = useState<string | null>(null);
+  const [neteaseSelections, setNeteaseSelections] = useState<Record<string, NeteaseSelection>>({});
+  const [neteaseBatchMode, setNeteaseBatchMode] = useState<LinkPlaybackMode>("proxy");
+  const neteaseReqRef = useRef(0);
+
   const [duration, setDuration] = useState("");
   const [watchFile, setWatchFile] = useState<File | null>(null);
   const [audioFile, setAudioFile] = useState<File | null>(null);
@@ -75,11 +137,25 @@ export function RoomFileAddDialog({
 
   useEffect(() => {
     if (open) {
-      setMode("link");
+      setMode(initialMode);
       setName("");
       setUrl("");
       setLinkType(category === "listen" ? "audio" : "vod");
-      setLyricUrl("");
+      setLinkDirect(false);
+      biliReqRef.current++;
+      setBiliInput("");
+      setBiliInfo(null);
+      setBiliLoading(false);
+      setBiliError(null);
+      setBiliSelections({});
+      setBiliBatchMode("proxy");
+      neteaseReqRef.current++;
+      setNeteaseInput("");
+      setNeteaseInfo(null);
+      setNeteaseLoading(false);
+      setNeteaseError(null);
+      setNeteaseSelections({});
+      setNeteaseBatchMode("proxy");
       setDuration("");
       setWatchFile(null);
       setAudioFile(null);
@@ -89,8 +165,302 @@ export function RoomFileAddDialog({
       setProgress(0);
       setError(null);
     }
-  }, [open, category]);
+  }, [open, category, initialMode]);
 
+  // ---- Media-link detection (hint only; parsing lives in dedicated tabs) ----
+  const detectedLinkTarget: "bilibili" | "netease" | null =
+    mode === "link"
+      ? category === "watch" && looksLikeBilibili(url)
+        ? "bilibili"
+        : category === "listen" && looksLikeNetease(url)
+          ? "netease"
+          : null
+      : null;
+
+  // ---- Bilibili parse ----
+  async function parseBilibili(raw?: string) {
+    const input = (raw ?? biliInput).trim();
+    const reqId = ++biliReqRef.current;
+    setBiliInfo(null);
+    setBiliSelections({});
+    setBiliError(null);
+    if (!input) {
+      setBiliLoading(false);
+      setBiliError(t("room.files.parse.empty"));
+      return;
+    }
+    setBiliLoading(true);
+    try {
+      const info = await api.bilibili.resolve(input);
+      if (reqId !== biliReqRef.current) return;
+      setBiliInfo(info);
+      const { current } = bilibiliCandidatesFromResolve(info);
+      const hint = pageHint(input);
+      const def = current.find((c) => c.page === hint) ?? current[0];
+      setBiliSelections(def ? { [def.key]: { selected: true } } : {});
+    } catch (err) {
+      if (reqId !== biliReqRef.current) return;
+      setBiliError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      if (reqId === biliReqRef.current) setBiliLoading(false);
+    }
+  }
+
+  function handleBiliInputChange(value: string) {
+    setBiliInput(value);
+    biliReqRef.current++;
+    setBiliLoading(false);
+    setBiliError(null);
+    setBiliInfo(null);
+    setBiliSelections({});
+  }
+
+  // ---- NetEase parse ----
+  async function parseNetease(raw?: string) {
+    const input = (raw ?? neteaseInput).trim();
+    const reqId = ++neteaseReqRef.current;
+    setNeteaseInfo(null);
+    setNeteaseSelections({});
+    setNeteaseError(null);
+    if (!input) {
+      setNeteaseLoading(false);
+      setNeteaseError(t("room.files.parse.empty"));
+      return;
+    }
+    setNeteaseLoading(true);
+    try {
+      const info = await api.netease.resolve(input);
+      if (reqId !== neteaseReqRef.current) return;
+      setNeteaseInfo(info);
+      const songs = info.songs ?? [];
+      const def = songs.find((s) => s.playable);
+      setNeteaseSelections(def ? { [neteaseSelectionKey(def.id)]: { selected: true } } : {});
+    } catch (err) {
+      if (reqId !== neteaseReqRef.current) return;
+      setNeteaseError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      if (reqId === neteaseReqRef.current) setNeteaseLoading(false);
+    }
+  }
+
+  function handleNeteaseInputChange(value: string) {
+    setNeteaseInput(value);
+    neteaseReqRef.current++;
+    setNeteaseLoading(false);
+    setNeteaseError(null);
+    setNeteaseInfo(null);
+    setNeteaseSelections({});
+  }
+
+  function goToParse(target: "bilibili" | "netease") {
+    const value = url.trim();
+    setError(null);
+    if (target === "bilibili") {
+      setMode("bilibili");
+      setBiliInput(value);
+      void parseBilibili(value);
+    } else {
+      setMode("netease");
+      setNeteaseInput(value);
+      void parseNetease(value);
+    }
+    setUrl("");
+  }
+
+  // ---- Bilibili selection / add ----
+  const biliLists = useMemo(
+    () =>
+      biliInfo
+        ? bilibiliCandidatesFromResolve(biliInfo)
+        : { current: [] as BilibiliCandidate[], season: [] as BilibiliCandidate[] },
+    [biliInfo],
+  );
+  const selectedBili = useMemo(() => {
+    const map = new Map<string, BilibiliCandidate>();
+    for (const c of [...biliLists.current, ...biliLists.season]) map.set(c.key, c);
+    return [...map.values()].filter((c) => biliSelections[c.key]?.selected);
+  }, [biliLists, biliSelections]);
+
+  function toggleBili(key: string) {
+    setBiliSelections((prev) => {
+      const cur = prev[key];
+      if (!cur) return { ...prev, [key]: { selected: true } };
+      return { ...prev, [key]: { ...cur, selected: !cur.selected } };
+    });
+  }
+
+  function toggleBiliAll(keys: string[], select: boolean) {
+    setBiliSelections((prev) => {
+      const next = { ...prev };
+      for (const key of keys) {
+        next[key] = { ...(prev[key] ?? {}), selected: select };
+      }
+      return next;
+    });
+  }
+
+  function toggleBiliMode(key: string) {
+    setBiliSelections((prev) => {
+      const cur = prev[key];
+      const effective = cur?.mode ?? biliBatchMode;
+      const nextMode: LinkPlaybackMode = effective === "direct" ? "proxy" : "direct";
+      return { ...prev, [key]: { selected: cur?.selected ?? false, mode: nextMode } };
+    });
+  }
+
+  async function handleBilibiliAdd() {
+    if (!biliInfo) return;
+    if (selectedBili.length === 0) {
+      setError(t("bilibili.parse.noneSelected"));
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const multi = selectedBili.length > 1;
+      let targetParent = parentId;
+      if (multi) {
+        const folderName = (biliInfo.season?.title || biliInfo.title || "Bilibili").slice(0, 80);
+        const folder = await api.rooms.createFolder(code, {
+          name: folderName,
+          parentId,
+          category: "watch",
+        });
+        targetParent = folder.id;
+      }
+      const width = Math.max(2, String(selectedBili.length).length);
+      for (let i = 0; i < selectedBili.length; i++) {
+        const c = selectedBili[i];
+        const sel = biliSelections[c.key];
+        const mode: LinkPlaybackMode = sel?.mode ?? biliBatchMode;
+        const baseTitle = c.title || biliInfo.title || "Bilibili";
+        const itemName = (
+          multi ? `${String(i + 1).padStart(width, "0")} ${baseTitle}` : baseTitle
+        ).slice(0, 80);
+        if (c.isLive && c.liveRoomId) {
+          await api.rooms.createItem(code, {
+            name: itemName,
+            url: `https://live.bilibili.com/${c.liveRoomId}`,
+            mediaType: "live",
+            duration: 0,
+            direct: mode === "direct",
+            parentId: targetParent,
+            source: "bilibili",
+            liveRoomId: c.liveRoomId,
+          });
+          continue;
+        }
+        const pageSuffix = c.page > 1 ? `?p=${c.page}` : "";
+        await api.rooms.createItem(code, {
+          name: itemName,
+          url: `https://www.bilibili.com/video/${c.bvid}${pageSuffix}`,
+          mediaType: "vod",
+          duration: c.duration > 0 ? c.duration : 0,
+          direct: mode === "direct",
+          parentId: targetParent,
+          source: "bilibili",
+          bvid: c.bvid,
+          cid: c.cid,
+        });
+      }
+      onCreated();
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  // ---- NetEase selection / add ----
+  const neteaseSongs = useMemo(() => neteaseInfo?.songs ?? [], [neteaseInfo]);
+  const selectedNetease = useMemo(
+    () =>
+      neteaseSongs.filter(
+        (s) => s.playable && neteaseSelections[neteaseSelectionKey(s.id)]?.selected,
+      ),
+    [neteaseSongs, neteaseSelections],
+  );
+
+  function toggleNetease(key: string) {
+    setNeteaseSelections((prev) => {
+      const cur = prev[key];
+      if (!cur) return { ...prev, [key]: { selected: true } };
+      return { ...prev, [key]: { ...cur, selected: !cur.selected } };
+    });
+  }
+
+  function toggleNeteaseAll(keys: string[], select: boolean) {
+    setNeteaseSelections((prev) => {
+      const next = { ...prev };
+      for (const key of keys) {
+        next[key] = { ...(prev[key] ?? {}), selected: select };
+      }
+      return next;
+    });
+  }
+
+  function toggleNeteaseMode(key: string) {
+    setNeteaseSelections((prev) => {
+      const cur = prev[key];
+      const effective = cur?.mode ?? neteaseBatchMode;
+      const nextMode: LinkPlaybackMode = effective === "direct" ? "proxy" : "direct";
+      return { ...prev, [key]: { selected: cur?.selected ?? false, mode: nextMode } };
+    });
+  }
+
+  async function handleNeteaseAdd() {
+    if (!neteaseInfo) return;
+    if (selectedNetease.length === 0) {
+      setError(t("netease.parse.noneSelected"));
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const multi = selectedNetease.length > 1;
+      let targetParent = parentId;
+      if (multi) {
+        const folderName = (neteaseInfo.name || "网易云歌单").slice(0, 80);
+        const folder = await api.rooms.createFolder(code, {
+          name: folderName,
+          parentId,
+          category: "listen",
+        });
+        targetParent = folder.id;
+      }
+      const width = Math.max(2, String(selectedNetease.length).length);
+      for (let i = 0; i < selectedNetease.length; i++) {
+        const song = selectedNetease[i];
+        const sel = neteaseSelections[neteaseSelectionKey(song.id)];
+        const mode: LinkPlaybackMode = sel?.mode ?? neteaseBatchMode;
+        const baseTitle = song.artists ? `${song.name} - ${song.artists}` : song.name;
+        const itemName = (
+          multi ? `${String(i + 1).padStart(width, "0")} ${baseTitle}` : baseTitle
+        ).slice(0, 80);
+        await api.rooms.createItem(code, {
+          name: itemName,
+          url: `https://music.163.com/song?id=${song.id}`,
+          mediaType: "audio",
+          duration: song.duration > 0 ? song.duration : 0,
+          direct: mode === "direct",
+          parentId: targetParent,
+          source: "netease",
+          neteaseId: song.id,
+          artist: song.artists || null,
+          cover: song.cover || null,
+        });
+      }
+      onCreated();
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  // ---- Upload file pickers ----
   function handleWatchFile(e: ChangeEvent<HTMLInputElement>) {
     const next = e.target.files?.[0] ?? null;
     setWatchFile(next);
@@ -116,6 +486,15 @@ export function RoomFileAddDialog({
     e.preventDefault();
     if (pending || uploading) return;
     setError(null);
+
+    if (mode === "bilibili") {
+      await handleBilibiliAdd();
+      return;
+    }
+    if (mode === "netease") {
+      await handleNeteaseAdd();
+      return;
+    }
 
     if (mode === "folder") {
       if (!name.trim()) {
@@ -150,49 +529,28 @@ export function RoomFileAddDialog({
         setError(t("room.files.error.urlRequired"));
         return;
       }
-      const extraLyric = category === "listen" && linkType === "audio" ? lyricUrl.trim() : "";
-      if (extraLyric && !looksLikeLink(extraLyric)) {
-        setError(t("room.files.error.lyricUrlInvalid"));
-        return;
-      }
       setPending(true);
       try {
+        const dur = Number(duration);
         if (category === "watch") {
-          const dur = Number(duration);
           await api.rooms.createItem(code, {
             name: displayName,
             url: mediaUrl,
             mediaType: linkType === "live" ? "live" : "vod",
             duration:
               linkType === "live" || !Number.isFinite(dur) || dur <= 0 ? 0 : dur,
-            parentId,
-          });
-        } else if (linkType === "lyric") {
-          await api.rooms.createItem(code, {
-            name: displayName,
-            url: mediaUrl,
-            mediaType: "lyric",
-            duration: 0,
+            direct: linkDirect,
             parentId,
           });
         } else {
-          const dur = Number(duration);
           await api.rooms.createItem(code, {
             name: displayName,
             url: mediaUrl,
             mediaType: "audio",
             duration: !Number.isFinite(dur) || dur <= 0 ? 0 : dur,
+            direct: linkDirect,
             parentId,
           });
-          if (extraLyric) {
-            await api.rooms.createItem(code, {
-              name: displayName,
-              url: extraLyric,
-              mediaType: "lyric",
-              duration: 0,
-              parentId,
-            });
-          }
         }
         onCreated();
         onOpenChange(false);
@@ -279,12 +637,46 @@ export function RoomFileAddDialog({
   }
 
   const busy = pending || uploading;
-  const submitLabel =
-    mode === "folder"
-      ? t("room.files.add.submit.folder")
-      : mode === "upload"
-        ? t("room.files.add.submit.upload")
-        : t("room.files.add.submit.link");
+  const modeTabs: [AddMode, MessageKey, LucideIcon][] =
+    category === "watch"
+      ? [
+          ["link", "room.files.add.mode.link", Link2],
+          ["upload", "room.files.add.mode.uploadVideo", Upload],
+          ["bilibili", "room.files.add.mode.bilibili", Tv],
+        ]
+      : [
+          ["link", "room.files.add.mode.link", Link2],
+          ["upload", "room.files.add.mode.uploadAudio", Upload],
+          ["netease", "room.files.add.mode.netease", Music2],
+        ];
+
+  let submitLabel = t("room.files.add.submit.link");
+  let submitDisabled = busy;
+  if (mode === "folder") {
+    submitLabel = t("room.files.add.submit.folder");
+  } else if (mode === "upload") {
+    submitLabel = t("room.files.add.submit.upload");
+  } else if (mode === "bilibili") {
+    submitLabel = t("bilibili.parse.addSelected", { count: selectedBili.length });
+    submitDisabled = busy || !biliInfo || selectedBili.length === 0;
+  } else if (mode === "netease") {
+    submitLabel = t("netease.parse.addSelected", { count: selectedNetease.length });
+    submitDisabled = busy || !neteaseInfo || selectedNetease.length === 0;
+  } else if (mode === "link" && detectedLinkTarget) {
+    submitDisabled = true;
+  }
+
+  const showSelectedCount =
+    (mode === "bilibili" && biliInfo) || (mode === "netease" && neteaseInfo);
+  const selectedCount = mode === "bilibili" ? selectedBili.length : selectedNetease.length;
+
+  const typeOptions: [LinkMediaType, MessageKey][] =
+    category === "watch"
+      ? [
+          ["vod", "room.files.add.type.vod"],
+          ["live", "room.files.add.type.live"],
+        ]
+      : [["audio", "room.files.add.type.audio"]];
 
   return (
     <Dialog.Root
@@ -294,150 +686,191 @@ export function RoomFileAddDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/10 bg-elevated p-6 shadow-float focus:outline-none sm:p-7">
-          <div className="flex items-start justify-between gap-3">
-            <div>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[80vh] w-[90vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/10 bg-elevated shadow-float focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
+          {/* Fixed header */}
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/8 px-6 pb-4 pt-6">
+            <div className="min-w-0">
               <Dialog.Title className="text-xl font-bold tracking-tight">
                 {t("room.files.add.title")}
               </Dialog.Title>
               <Dialog.Description className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {t("room.files.add.desc")}
               </Dialog.Description>
+              <p className="mt-2 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="shrink-0">{t("room.files.add.location")}</span>
+                <span className="truncate font-semibold text-foreground">
+                  {parentName || t("room.files.root")}
+                </span>
+                <span className="shrink-0 text-muted-foreground/50">·</span>
+                <span className="shrink-0 font-semibold text-primary">
+                  {t(categoryLabelKey(category))}
+                </span>
+              </p>
             </div>
             <Dialog.Close asChild>
-              <Button variant="ghost" size="icon" aria-label={t("common.close")}>
+              <Button variant="ghost" size="icon" aria-label={t("common.close")} className="shrink-0">
                 <X className="h-4 w-4" />
               </Button>
             </Dialog.Close>
           </div>
 
-          <p className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-lg border border-white/8 bg-white/[0.03] px-2.5 py-1 text-[11px] text-muted-foreground">
-            <span className="shrink-0">{t("room.files.add.location")}</span>
-            <span className="truncate font-semibold text-foreground">
-              {parentName || t("room.files.root")}
-            </span>
-            <span className="shrink-0 text-muted-foreground/50">·</span>
-            <span className="shrink-0 font-semibold text-primary">
-              {t(categoryLabelKey(category))}
-            </span>
-          </p>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {(
-              [
-                ["link", "room.files.add.mode.link", Link2],
-                ["upload", "room.files.add.mode.upload", Upload],
-                ["folder", "room.files.add.mode.folder", FolderPlus],
-              ] as const
-            ).map(([value, key, Icon]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={mode === value}
-                disabled={busy}
-                onClick={() => {
-                  setMode(value);
-                  setError(null);
-                }}
-                className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60",
-                  mode === value
-                    ? "border-primary/60 bg-primary/20 text-primary"
-                    : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {t(key)}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4" noValidate>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="file-add-name">
-                {mode === "folder" ? t("room.files.field.folderName") : t("room.files.field.name")}
-              </Label>
-              <Input
-                id="file-add-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={
-                  mode === "folder"
-                    ? t("room.files.field.folderName.placeholder")
-                    : t("room.files.field.name.placeholder")
-                }
-                maxLength={80}
-              />
-            </div>
-
-            {mode === "link" && (
-              <>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="file-add-url">{t("room.files.field.url")}</Label>
-                  <Input
-                    id="file-add-url"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    placeholder={
-                      category === "listen"
-                        ? linkType === "lyric"
-                          ? "https://example.com/song.lrc"
-                          : "https://example.com/song.mp3"
-                        : "https://example.com/video.mp4"
-                    }
-                    inputMode="url"
-                    maxLength={2048}
-                  />
-                </div>
-
+          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
+            {/* Scrollable body */}
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
+              {initialMode !== "folder" && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {t("room.files.field.type")}
-                  </span>
-                  {(category === "watch"
-                    ? ([
-                        ["vod", "room.files.add.type.vod"],
-                        ["live", "room.files.add.type.live"],
-                      ] as const)
-                    : ([
-                        ["audio", "room.files.add.type.audio"],
-                        ["lyric", "room.files.add.type.lyric"],
-                      ] as const)
-                  ).map(([value, key]) => (
+                  {modeTabs.map(([value, key, Icon]) => (
                     <button
                       key={value}
                       type="button"
-                      aria-pressed={linkType === value}
+                      aria-pressed={mode === value}
                       disabled={busy}
-                      onClick={() => setLinkType(value)}
+                      onClick={() => {
+                        setMode(value);
+                        setError(null);
+                      }}
                       className={cn(
-                        "h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-default",
-                        linkType === value
+                        "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60",
+                        mode === value
                           ? "border-primary/60 bg-primary/20 text-primary"
                           : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
                       )}
                     >
+                      <Icon className="h-3.5 w-3.5" />
                       {t(key)}
                     </button>
                   ))}
                 </div>
+              )}
 
-                {category === "listen" && linkType === "audio" && (
+              {mode !== "bilibili" && mode !== "netease" && (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="file-add-name">
+                    {mode === "folder"
+                      ? t("room.files.field.folderName")
+                      : t("room.files.field.name")}
+                  </Label>
+                  <Input
+                    id="file-add-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={
+                      mode === "folder"
+                        ? t("room.files.field.folderName.placeholder")
+                        : t("room.files.field.name.placeholder")
+                    }
+                    maxLength={80}
+                  />
+                </div>
+              )}
+
+              {mode === "link" && (
+                <>
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="file-add-lyric-url">{t("room.files.add.lyricLinkLabel")}</Label>
+                    <Label htmlFor="file-add-url">{t("room.files.field.url")}</Label>
                     <Input
-                      id="file-add-lyric-url"
-                      value={lyricUrl}
-                      onChange={(e) => setLyricUrl(e.target.value)}
-                      placeholder={t("room.files.add.lyricLinkPlaceholder")}
+                      id="file-add-url"
+                      value={url}
+                      onChange={(e) => setUrl(e.target.value)}
+                      placeholder={
+                        category === "listen"
+                          ? "https://example.com/song.mp3"
+                          : "https://example.com/video.mp4"
+                      }
                       inputMode="url"
                       maxLength={2048}
                     />
                   </div>
-                )}
 
-                {linkType !== "lyric" && (
+                  {detectedLinkTarget && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-2.5">
+                      <p className="min-w-0 flex-1 text-xs text-foreground">
+                        {t(
+                          detectedLinkTarget === "bilibili"
+                            ? "room.files.link.hint.bilibili"
+                            : "room.files.link.hint.netease",
+                        )}
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="h-7 shrink-0"
+                        onClick={() => goToParse(detectedLinkTarget)}
+                      >
+                        {t("room.files.link.goParse")}
+                      </Button>
+                    </div>
+                  )}
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {t("room.files.field.type")}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {typeOptions.map(([value, key]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            aria-pressed={linkType === value}
+                            disabled={busy}
+                            onClick={() => setLinkType(value)}
+                            className={cn(
+                              "h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-default",
+                              linkType === value
+                                ? "border-primary/60 bg-primary/20 text-primary"
+                                : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
+                            )}
+                          >
+                            {t(key)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {t("room.files.field.linkMode")}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(
+                          [
+                            ["proxy", "room.files.linkMode.proxy"],
+                            ["direct", "room.files.linkMode.direct"],
+                          ] as const
+                        ).map(([value, key]) => {
+                          const active = (value === "direct") === linkDirect;
+                          return (
+                            <button
+                              key={value}
+                              type="button"
+                              aria-pressed={active}
+                              disabled={busy}
+                              onClick={() => setLinkDirect(value === "direct")}
+                              className={cn(
+                                "h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-default",
+                                active
+                                  ? "border-primary/60 bg-primary/20 text-primary"
+                                  : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
+                              )}
+                            >
+                              {t(key)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="-mt-2 text-[11px] leading-relaxed text-muted-foreground/75">
+                    {t(
+                      linkDirect
+                        ? "room.files.linkMode.directHint"
+                        : "room.files.linkMode.proxyHint",
+                    )}
+                  </p>
+
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="file-add-duration">{t("room.files.field.duration")}</Label>
                     <Input
@@ -452,115 +885,232 @@ export function RoomFileAddDialog({
                       className="max-w-[180px]"
                     />
                   </div>
-                )}
-              </>
-            )}
+                </>
+              )}
 
-            {mode === "upload" && category === "watch" && (
-              <div className="flex flex-col gap-2 rounded-xl border border-dashed border-white/15 bg-white/[0.02] px-3 py-3">
-                <label
-                  className={cn(
-                    "inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-white/[0.06]",
-                    busy && "pointer-events-none opacity-60",
-                  )}
-                >
-                  {uploading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              {mode === "upload" && (
+                <div className="rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-4">
+                  {category === "watch" ? (
+                    <label
+                      className={cn(
+                        "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg py-3 text-center transition-colors hover:bg-white/[0.03]",
+                        busy && "pointer-events-none opacity-60",
+                      )}
+                    >
+                      {uploading ? (
+                        <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                      ) : (
+                        <Upload className="h-5 w-5 text-primary" />
+                      )}
+                      <span className="text-xs font-semibold text-foreground">
+                        {uploading
+                          ? t("media.upload.uploading", { percent: progress })
+                          : t("media.upload.video")}
+                      </span>
+                      <span className="break-all text-[11px] text-muted-foreground">
+                        {watchFile ? watchFile.name : t("media.upload.hint")}
+                      </span>
+                      <input
+                        type="file"
+                        accept="video/*,.mp4,.webm,.mkv,.mov,.m4v"
+                        className="sr-only"
+                        onChange={handleWatchFile}
+                        disabled={busy}
+                      />
+                    </label>
                   ) : (
-                    <Upload className="h-3.5 w-3.5" />
+                    <div className="flex flex-col gap-3">
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label
+                          className={cn(
+                            uploadCardClass,
+                            busy && "pointer-events-none opacity-60",
+                          )}
+                        >
+                          {uploading ? (
+                            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                          ) : (
+                            <Upload className="h-4 w-4 text-primary" />
+                          )}
+                          <span className="text-xs font-semibold text-foreground">
+                            {uploading
+                              ? t("media.upload.uploading", { percent: progress })
+                              : t("room.files.add.uploadAudio")}
+                          </span>
+                          <span className="break-all text-[11px] text-muted-foreground">
+                            {audioFile ? audioFile.name : t("room.files.add.uploadAudioHint")}
+                          </span>
+                          <input
+                            data-stf-file-audio-input
+                            type="file"
+                            accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac"
+                            className="sr-only"
+                            onChange={handleAudioFile}
+                            disabled={busy}
+                          />
+                        </label>
+                        <label
+                          className={cn(
+                            uploadCardClass,
+                            busy && "pointer-events-none opacity-60",
+                          )}
+                        >
+                          <Upload className="h-4 w-4 text-primary" />
+                          <span className="text-xs font-semibold text-foreground">
+                            {t("room.files.add.uploadLyric")}
+                          </span>
+                          <span className="break-all text-[11px] text-muted-foreground">
+                            {lyricFile ? lyricFile.name : t("room.files.add.uploadLyricHint")}
+                          </span>
+                          <input
+                            data-stf-file-lyric-input
+                            type="file"
+                            accept=".lrc,text/plain"
+                            className="sr-only"
+                            onChange={handleLyricFile}
+                            disabled={busy}
+                          />
+                        </label>
+                      </div>
+                      <p className="text-center text-[11px] leading-relaxed text-muted-foreground/75">
+                        {t("room.files.add.uploadBothHint")}
+                      </p>
+                    </div>
                   )}
-                  {uploading
-                    ? t("media.upload.uploading", { percent: progress })
-                    : t("media.upload.video")}
-                  <input
-                    type="file"
-                    accept="video/*,.mp4,.webm,.mkv,.mov,.m4v"
-                    className="sr-only"
-                    onChange={handleWatchFile}
-                    disabled={busy}
-                  />
-                </label>
-                <span className="break-all text-[11px] text-muted-foreground">
-                  {watchFile ? watchFile.name : t("media.upload.hint")}
-                </span>
-              </div>
-            )}
+                </div>
+              )}
 
-            {mode === "upload" && category === "listen" && (
-              <div className="flex flex-col gap-3 rounded-xl border border-dashed border-white/15 bg-white/[0.02] px-3 py-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label
-                    className={cn(
-                      "inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-white/[0.06]",
-                      busy && "pointer-events-none opacity-60",
-                    )}
-                  >
-                    {uploading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Upload className="h-3.5 w-3.5" />
-                    )}
-                    {uploading
-                      ? t("media.upload.uploading", { percent: progress })
-                      : t("room.files.add.uploadAudio")}
-                    <input
-                      data-stf-file-audio-input
-                      type="file"
-                      accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac"
-                      className="sr-only"
-                      onChange={handleAudioFile}
-                      disabled={busy}
-                    />
-                  </label>
-                  <span className="break-all text-[11px] text-muted-foreground">
-                    {audioFile ? audioFile.name : t("room.files.add.uploadAudioHint")}
-                  </span>
+              {mode === "bilibili" && (
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="file-add-url">{t("bilibili.parse.inputLabel")}</Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="file-add-url"
+                        value={biliInput}
+                        onChange={(e) => handleBiliInputChange(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void parseBilibili();
+                          }
+                        }}
+                        placeholder={t("bilibili.parse.placeholder")}
+                        inputMode="url"
+                        maxLength={2048}
+                        className="flex-1"
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="shrink-0"
+                        disabled={busy || biliLoading}
+                        onClick={() => void parseBilibili()}
+                      >
+                        {biliLoading ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Search className="h-4 w-4" />
+                        )}
+                        {t("bilibili.parse.button")}
+                      </Button>
+                    </div>
+                  </div>
+                  <BilibiliParsePanel
+                    info={biliInfo}
+                    loading={biliLoading}
+                    error={biliError}
+                    batchMode={biliBatchMode}
+                    onBatchModeChange={setBiliBatchMode}
+                    selections={biliSelections}
+                    current={biliLists.current}
+                    season={biliLists.season}
+                    onToggle={toggleBili}
+                    onToggleAll={toggleBiliAll}
+                    onToggleMode={toggleBiliMode}
+                    onRetry={() => void parseBilibili()}
+                  />
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label
-                    className={cn(
-                      "inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-white/12 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-white/[0.06]",
-                      busy && "pointer-events-none opacity-60",
-                    )}
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    {t("room.files.add.uploadLyric")}
-                    <input
-                      data-stf-file-lyric-input
-                      type="file"
-                      accept=".lrc,text/plain"
-                      className="sr-only"
-                      onChange={handleLyricFile}
-                      disabled={busy}
-                    />
-                  </label>
-                  <span className="break-all text-[11px] text-muted-foreground">
-                    {lyricFile ? lyricFile.name : t("room.files.add.uploadLyricHint")}
-                  </span>
+              )}
+
+              {mode === "netease" && (
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="file-add-url">{t("netease.parse.inputLabel")}</Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="file-add-url"
+                        value={neteaseInput}
+                        onChange={(e) => handleNeteaseInputChange(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void parseNetease();
+                          }
+                        }}
+                        placeholder={t("netease.parse.placeholder")}
+                        inputMode="url"
+                        maxLength={2048}
+                        className="flex-1"
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="shrink-0"
+                        disabled={busy || neteaseLoading}
+                        onClick={() => void parseNetease()}
+                      >
+                        {neteaseLoading ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Search className="h-4 w-4" />
+                        )}
+                        {t("netease.parse.button")}
+                      </Button>
+                    </div>
+                  </div>
+                  <NeteaseParsePanel
+                    info={neteaseInfo}
+                    loading={neteaseLoading}
+                    error={neteaseError}
+                    batchMode={neteaseBatchMode}
+                    onBatchModeChange={setNeteaseBatchMode}
+                    selections={neteaseSelections}
+                    songs={neteaseSongs}
+                    onToggle={toggleNetease}
+                    onToggleAll={toggleNeteaseAll}
+                    onToggleMode={toggleNeteaseMode}
+                    onRetry={() => void parseNetease()}
+                  />
                 </div>
-                <p className="text-[11px] leading-relaxed text-muted-foreground/75">
-                  {t("room.files.add.uploadBothHint")}
+              )}
+            </div>
+
+            {error && (
+              <div className="flex shrink-0 px-6 pb-2">
+                <p
+                  role="alert"
+                  className="flex w-full items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  {error}
                 </p>
               </div>
             )}
 
-            {error && (
-              <p
-                role="alert"
-                className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
-              >
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                {error}
-              </p>
-            )}
-
-            <div className="flex items-center justify-end gap-2.5">
+            {/* Fixed footer */}
+            <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-white/8 px-6 py-4">
+              {showSelectedCount && (
+                <span className="mr-auto text-[11px] text-muted-foreground">
+                  {t("room.files.selectedCount", { count: selectedCount })}
+                </span>
+              )}
               <Dialog.Close asChild>
                 <Button type="button" variant="outline" disabled={busy}>
                   {t("common.cancel")}
                 </Button>
               </Dialog.Close>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={submitDisabled}>
                 {busy ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (

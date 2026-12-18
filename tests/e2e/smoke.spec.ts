@@ -5,15 +5,21 @@ import { expect, test, type Page } from "@playwright/test";
 
 import {
   FIXTURES,
+  cleanupTestRooms,
   createPublicRoom,
   joinRoom,
   newUserWithContext,
   registerUser,
   sendText,
+  trackRoom,
   uniqueName,
 } from "./helpers";
 
 const CHAT_INPUT = 'input[placeholder="说点什么吧…"]';
+
+test.afterEach(async () => {
+  await cleanupTestRooms();
+});
 
 test("account, room, chat, reactions, recall, P2P file and plaza search", async ({
   browser,
@@ -161,6 +167,7 @@ test("room visibility password policy: public forbids, private requires", async 
   await page.fill("#room-password", "secret12");
   await createDialog.getByRole("button", { name: /创建并进入/ }).click();
   await page.waitForURL(/\/rooms\/[A-Z0-9]{6}$/, { timeout: 10_000 });
+  trackRoom(page.url().split("/").pop() as string);
 
   // Settings: switching to public removes the password (field hidden, save ok).
   await page.getByRole("tab", { name: "管理" }).click();
@@ -281,11 +288,18 @@ test("synced watch timeline and gomoku game", async ({ browser }) => {
   await expect(bob.page.getByText("黑棋获胜！").first()).toBeVisible();
   await expect(alice.page.getByText("黑棋获胜！").first()).toBeVisible();
 
-  // Seated player can restart.
-  await bob.page.getByRole("button", { name: "重新开局" }).click();
+  // End-of-game dialog: seated player restarts with first-move swap.
+  const endDialog = bob.page.locator("[data-stf-gomoku-end-dialog]");
+  await expect(endDialog).toBeVisible();
+  await endDialog.locator("[data-stf-swap-first]").check();
+  await endDialog.getByRole("button", { name: "再来一局" }).click();
   await expect
     .poll(async () => (await bob.page.locator("main").innerText()).includes("0 / 225"))
     .toBe(true);
+  // After swapping, Bob (formerly white) is black and moves first.
+  await expect(bob.page.getByText("轮到黑棋落子").first()).toBeVisible();
+  await clickCell(bob.page, "7-7");
+  await expect(alice.page.getByText("轮到白棋落子").first()).toBeVisible();
 
   await alice.context.close();
   await bob.context.close();
@@ -398,9 +412,11 @@ test("file manager: folders, empty location, add while playing, switch watch and
   ).toHaveCount(0);
 
   // Watch tree: create the folder 电影 and enter it.
-  await filesSection.getByRole("button", { name: "添加", exact: true }).click();
+  await filesSection
+    .locator("[data-stf-files-path]")
+    .getByRole("button", { name: "新建文件夹", exact: true })
+    .click();
   let dialog = alice.page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "新建文件夹", exact: true }).click();
   await dialog.locator("#file-add-name").fill("电影");
   await dialog.getByRole("button", { name: "创建文件夹" }).click();
   await expect(alice.page.getByRole("dialog")).toHaveCount(0);
@@ -421,9 +437,11 @@ test("file manager: folders, empty location, add while playing, switch watch and
       .locator("[data-stf-files-path]")
       .getByRole("button", { name: "显示 .lrc 歌词文件" }),
   ).toBeVisible();
-  await filesSection.getByRole("button", { name: "添加", exact: true }).click();
+  await filesSection
+    .locator("[data-stf-files-path]")
+    .getByRole("button", { name: "新建文件夹", exact: true })
+    .click();
   dialog = alice.page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "新建文件夹", exact: true }).click();
   await dialog.locator("#file-add-name").fill("歌单");
   await dialog.getByRole("button", { name: "创建文件夹" }).click();
   await expect(alice.page.getByRole("dialog")).toHaveCount(0);
@@ -524,7 +542,7 @@ test("file manager: folders, empty location, add while playing, switch watch and
     .click();
   await filesSection.getByRole("button", { name: "添加", exact: true }).click();
   const addSongDialog = alice.page.getByRole("dialog");
-  await addSongDialog.getByRole("button", { name: "上传文件", exact: true }).click();
+  await addSongDialog.getByRole("button", { name: "上传音频", exact: true }).click();
   await addSongDialog.locator("#file-add-name").fill("Song C");
   await addSongDialog
     .locator("[data-stf-file-audio-input]")

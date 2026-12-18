@@ -35,3 +35,13 @@ export function proxiedMediaUrl(rawUrl: string): string {
   if (isRelayUrl(rawUrl)) return rawUrl;
   return `/api/v1/proxy/media?url=${encodeURIComponent(rawUrl)}`;
 }
+
+/**
+ * Resolve the URL actually handed to the player: direct links connect to the
+ * original remote URL from the browser, everything else streams through the
+ * same-origin server proxy.
+ */
+export function playbackMediaUrl(rawUrl: string, direct?: boolean): string {
+  if (direct) return rawUrl;
+  return proxiedMediaUrl(rawUrl);
+}

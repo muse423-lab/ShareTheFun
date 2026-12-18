@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { MonitorPlay } from "lucide-react";
 
 import { getActivityPlugin, type ActivityActionSender } from "@/activities";
@@ -19,7 +20,7 @@ interface StagePanelProps {
 /**
  * Main theater surface: renders the active foreground activity plugin or a
  * clean idle placeholder. All room/activity controls live in the right
- * sidebar's management tab (SyncTV-style theater + side panel layout).
+ * sidebar's management tab (theater stage + side panel layout).
  */
 export function StagePanel({
   code,
@@ -35,9 +36,25 @@ export function StagePanel({
   const plugin = stage.kind ? getActivityPlugin(stage.kind) : undefined;
   const StageView = plugin?.StageView;
   const stageActive = Boolean(StageView && stage.kind && stage.state != null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+
+  // The room is empty/idle: make sure no video or audio keeps playing.
+  useEffect(() => {
+    if (stageActive) return;
+    sectionRef.current
+      ?.querySelectorAll<HTMLMediaElement>("video, audio")
+      .forEach((media) => {
+        try {
+          media.pause();
+        } catch {
+          // ignore
+        }
+      });
+  }, [stageActive]);
 
   return (
     <section
+      ref={sectionRef}
       data-stf-stage
       className="relative flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl border border-white/8 bg-panel shadow-card lg:min-h-0"
     >

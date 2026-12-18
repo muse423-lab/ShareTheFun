@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useState } from "react";
+
+import { t } from "@/i18n";
+import { api, ApiError } from "@/lib/api";
+import { playbackMediaUrl, type MediaFormat } from "@/lib/media-source";
+
+export interface MediaSourceDescriptor {
+  url: string;
+  direct?: boolean;
+  source?: string;
+  bvid?: string;
+  cid?: number;
+  liveRoomId?: number;
+  neteaseId?: number;
+}
+
+export interface ResolvedMediaSource {
+  /** Final URL handed to the player (already proxied or direct as chosen). */
+  mediaUrl: string;
+  loading: boolean;
+  error: string | null;
+  refresh: () => void;
+  /** Format reported by the resolver (currently Bilibili live: flv/hls). */
+  formatHint: MediaFormat | null;
+}
+
+/**
+ * Resolve the URL a player should load. Normal items are resolved
+ * synchronously from their url + direct flag; Bilibili/NetEase items ask the
+ * server for a fresh signed stream URL (they expire) and then either pass it
+ * straight to the browser or wrap it in the server proxy.
+ */
+export function useMediaSourceUrl({
+  url,
+  direct = false,
+  source,
+  bvid,
+  cid,
+  liveRoomId,
+  neteaseId,
+}: MediaSourceDescriptor): ResolvedMediaSource {
+  const isBilibiliLive =
+    source === "bilibili" && typeof liveRoomId === "number" && liveRoomId > 0;
+  const isBilibili =
+    !isBilibiliLive &&
+    source === "bilibili" &&
+    Boolean(bvid) &&
+    typeof cid === "number" &&
+    cid > 0;
+  const isNetease = source === "netease" && typeof neteaseId === "number" && neteaseId > 0;
+  const [cdnUrl, setCdnUrl] = useState("");
+  const [formatHint, setFormatHint] = useState<MediaFormat | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
+
+  useEffect(() => {
+    if (!isBilibili && !isNetease && !isBilibiliLive) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    setCdnUrl("");
+    setFormatHint(null);
+    const load = async () => {
+      const res = isBilibiliLive
+        ? await api.bilibili.livePlay(liveRoomId!, direct)
+        : isBilibili && bvid && cid
+          ? await api.bilibili.play(bvid, cid)
+          : await api.netease.play(neteaseId!);
+      return res;
+    };
+    load()
+      .then((res) => {
+        if (cancelled) return;
+        setCdnUrl(res.url);
+        if (isBilibiliLive && "format" in res) {
+          setFormatHint(res.format === "hls" ? "hls" : "flv");
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof ApiError ? err.message : t("media.error.load"));
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isBilibili, isNetease, isBilibiliLive, bvid, cid, liveRoomId, neteaseId, direct, nonce]);
+
+  const refresh = useCallback(() => setNonce((n) => n + 1), []);
+
+  if (!isBilibili && !isNetease && !isBilibiliLive) {
+    return {
+      mediaUrl: url ? playbackMediaUrl(url, direct) : "",
+      loading: false,
+      error: null,
+      refresh,
+      formatHint: null,
+    };
+  }
+  return {
+    mediaUrl: cdnUrl ? playbackMediaUrl(cdnUrl, direct) : "",
+    loading,
+    error,
+    refresh,
+    formatHint,
+  };
+}

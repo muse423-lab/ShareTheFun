@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useReducer } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
+import { uuid } from "@/lib/utils";
 import { RealtimeClient, type ConnectionStatus } from "@/lib/realtime-client";
 import { initialRoomLiveState, roomLiveReducer } from "@/lib/room-events";
 import {
@@ -199,7 +200,7 @@ export function useRoomRealtime(code: string) {
     }
     try {
       const env = await client.sendWithAck(WS_INTENT_TYPES.chatSend, {
-        clientId: crypto.randomUUID(),
+        clientId: uuid(),
         kind: input.kind,
         ...(input.text !== undefined ? { text: input.text } : {}),
         ...(input.file ? { file: input.file } : {}),
@@ -260,7 +261,7 @@ export function useRoomRealtime(code: string) {
         channel,
         action,
         data: data ?? {},
-        clientId: crypto.randomUUID(),
+        clientId: uuid(),
       };
       try {
         const env = await client.sendWithAck(WS_INTENT_TYPES.activityAction, payload);

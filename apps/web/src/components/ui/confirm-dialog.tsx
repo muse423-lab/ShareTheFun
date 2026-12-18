@@ -37,8 +37,8 @@ export function ConfirmDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-sm" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-[60] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/10 bg-elevated p-6 shadow-float focus:outline-none">
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/45" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[60] max-h-[80vh] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-white/10 bg-elevated p-6 shadow-float focus:outline-none">
           <div className="flex items-start justify-between gap-3">
             <span
               className={cn(
@@ -63,7 +63,7 @@ export function ConfirmDialog({
           <Dialog.Description className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
             {description}
           </Dialog.Description>
-          <div className="mt-5 flex justify-end gap-2.5">
+          <div className="mt-6 flex justify-end gap-3">
             <Dialog.Close asChild>
               <Button type="button" variant="outline" disabled={pending}>
                 {cancelLabel ?? t("common.cancel")}

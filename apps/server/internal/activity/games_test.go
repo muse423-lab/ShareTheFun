@@ -117,6 +117,35 @@ func TestGomokuSeatsTurnsAndWin(t *testing.T) {
 	if st.Status != "playing" || st.MoveCount != 0 || st.Winner != 0 || st.Turn != gomokuBlack {
 		t.Fatalf("after restart: %+v", st)
 	}
+	if st.Players["black"].UserID != "a" || st.Players["white"].UserID != "b" {
+		t.Fatalf("plain restart must keep seats: %+v", st.Players)
+	}
+
+	// Swap-first restart exchanges the seated colors.
+	state, err = applyActor(t, act, state, "restart", map[string]bool{"swap": true}, "b", "bob", false, 3150)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st = state.(*GomokuState)
+	if st.Players["black"].UserID != "b" || st.Players["white"].UserID != "a" {
+		t.Fatalf("swap restart must exchange seats: %+v", st.Players)
+	}
+	if st.Status != "playing" || st.Turn != gomokuBlack || st.MoveCount != 0 {
+		t.Fatalf("after swap restart: %+v", st)
+	}
+	// Now Bob (black) moves first; Alice (white) is rejected.
+	if _, err := applyActor(t, act, state, "move", map[string]int{"r": 7, "c": 7}, "a", "alice", false, 3160); err == nil {
+		assertUserErr(t, err, "not_your_turn")
+	}
+	state, err = applyActor(t, act, state, "move", map[string]int{"r": 7, "c": 7}, "b", "bob", false, 3170)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Swap back to the original seats for the resign assertion below.
+	state, err = applyActor(t, act, state, "restart", map[string]bool{"swap": true}, "b", "bob", false, 3180)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// Resign gives the win to the opponent.
 	state, err = applyActor(t, act, state, "resign", nil, "b", "bob", false, 3200)
