@@ -110,11 +110,11 @@ npm run dev:web
 - **coturn 端口**：`3478/tcp`、`3478/3478/udp` 信令，以及连续中继端口段 `34500-34520/udp`
 
 ```bash
-cp deploy/.env.example deploy/.env   # 修改 WEB_ORIGIN / TURN_SECRET / TURN_EXTERNAL_IP / 密码等
+cp deploy/.env.example deploy/.env   # 修改 WEB_ORIGIN / TURN_EXTERNAL_IP 等（密钥留空会自动生成）
 ./deploy/deploy.sh                   # 构建并启动单个 all-in-one 容器（数据持久化在 appdata 卷 /data）
 ```
 
-HTTP 场景直接访问 `http://<主机地址>/` 即可；如需 HTTPS，在主机前自行加 Nginx / Cloudflare 等反向代理并转发 WebSocket Upgrade，同时设置 `WEB_ORIGIN=https://你的域名` 与 `COOKIE_SECURE=true`。数据卷、备份升级、TURN/NAT 与排障见 [`docs/DEPLOY.md`](docs/DEPLOY.md)。
+首次启动会自动生成 `BINDING_SECRET`、`TURN_SECRET` 并持久化在数据卷 `/data/secrets/`（`BINDING_SECRET` / `TURN_SECRET` 不出现在 `.env` 配置中；`SUPERADMIN_PASSWORD` 仍由你在 `.env` 中手动配置，留空则不创建/提升超管）；HTTP 场景直接访问 `http://<主机地址>/` 即可；如需 HTTPS，在主机前自行加 Nginx / Cloudflare 等反向代理并转发 WebSocket Upgrade，同时设置 `WEB_ORIGIN=https://你的域名` 与 `COOKIE_SECURE=true`。数据卷、备份升级、TURN/NAT 与排障见 [`docs/DEPLOY.md`](docs/DEPLOY.md)。
 
 ### 使用预编译发布包部署（无需源码构建）
 
@@ -123,7 +123,7 @@ HTTP 场景直接访问 `http://<主机地址>/` 即可；如需 HTTPS，在主�
 ```bash
 tar -xzf ShareTheFun-v0.0.1-linux-amd64.tar.gz
 cd ShareTheFun-v0.0.1-linux-amd64
-cp deploy/.env.example deploy/.env   # 修改 WEB_ORIGIN / HTTP_PORT / TURN_EXTERNAL_IP / 密钥
+cp deploy/.env.example deploy/.env   # 修改 WEB_ORIGIN / HTTP_PORT / TURN_EXTERNAL_IP 等（密钥留空自动生成）
 sudo bash ./deploy/deploy.sh         # 自动识别发布包，使用 all-in-one 的 Dockerfile.release
 ```
 
