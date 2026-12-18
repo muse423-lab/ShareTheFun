@@ -23,6 +23,7 @@ import { MembersPanel } from "@/components/room/MembersPanel";
 import { RoomManagePanel } from "@/components/room/RoomManagePanel";
 import { StagePanel } from "@/components/room/StagePanel";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,6 +36,7 @@ import { api, ApiError, type Room, type RoomDetail, type RoomMember } from "@/li
 import { applyThemeColor, resetThemeColor } from "@/lib/material-theme";
 import { WS_EVENT_TYPES } from "@/lib/realtime-types";
 import { useAuthStore } from "@/stores/auth";
+import { useThemeStore } from "@/stores/theme";
 import { cn } from "@/lib/utils";
 
 type TabKey = "stage" | "chat" | "members" | "manage";
@@ -404,14 +406,18 @@ function MemberRoomView({
   const canManageRoom = room.myRole === "owner" || room.myRole === "admin";
   const panelTab: "chat" | "members" | "manage" = activeTab === "stage" ? "chat" : activeTab;
 
-  // Room-scoped Material You theme: override CSS variables on entry, restore
-  // the global default theme when leaving the room.
+  // Room-scoped Material You theme: override CSS variables on entry (and when
+  // the light/dark mode changes), restore the global default when leaving.
+  const themeMode = useThemeStore((s) => s.mode);
   useEffect(() => {
     applyThemeColor(room.themeColor);
-    return () => {
+  }, [room.themeColor, themeMode]);
+  useEffect(
+    () => () => {
       resetThemeColor();
-    };
-  }, [room.themeColor]);
+    },
+    [],
+  );
 
   const sideTabs: { key: "chat" | "members" | "manage"; label: string; dot?: boolean }[] = [
     { key: "chat", label: t("room.tab.chat"), dot: chatDot },
@@ -477,6 +483,7 @@ function MemberRoomView({
               )}
               {code}
             </button>
+            <ThemeToggle className="h-8 w-8" />
             <StatusPill status={status} />
             <Button
               variant="ghost"

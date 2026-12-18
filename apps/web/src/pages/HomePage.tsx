@@ -19,6 +19,7 @@ import { ProfileDialog } from "@/components/ProfileDialog";
 import { UserAvatar } from "@/components/UserAvatar";
 import { RoomCard } from "@/components/RoomCard";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { t } from "@/i18n";
@@ -138,6 +139,7 @@ export default function HomePage() {
         <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 sm:px-6 lg:px-8">
           <BrandLogo />
           <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeToggle />
             <button
               type="button"
               onClick={() => setProfileOpen(true)}

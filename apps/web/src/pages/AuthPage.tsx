@@ -18,6 +18,7 @@ import {
 
 import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { t, type MessageKey } from "@/i18n";
@@ -91,8 +92,11 @@ export default function AuthPage() {
 
   return (
     <div className="relative grid min-h-screen bg-night lg:grid-cols-[1.05fr_0.95fr]">
+      <div className="absolute right-4 top-4 z-30">
+        <ThemeToggle />
+      </div>
       {/* Brand panel */}
-      <section className="cinema-aurora relative hidden flex-col justify-between overflow-hidden p-10 lg:flex xl:p-14">
+      <section className="cinema-aurora force-dark relative hidden flex-col justify-between overflow-hidden p-10 lg:flex xl:p-14">
         <div
           aria-hidden
           className="pointer-events-none absolute -left-24 top-1/3 h-80 w-80 rounded-full bg-primary/25 blur-3xl"

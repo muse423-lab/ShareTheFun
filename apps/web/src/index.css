@@ -611,6 +611,59 @@
 }
 
 /* ------------------------------------------------------------------ */
+/* Light theme mode: semantic vars are injected by material-theme.ts;   */
+/* white overlay utilities flip to a dark ink so borders/fills stay    */
+/* visible on light surfaces. Stages opt out via `.force-dark`.         */
+/* ------------------------------------------------------------------ */
+html[data-mode="light"] {
+  color-scheme: light;
+  --color-white: #211e2c;
+  --color-black: #000000;
+}
+
+html[data-mode="light"] .force-dark {
+  color-scheme: dark;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-night: var(--stf-dark-night);
+  --color-background: var(--stf-dark-background);
+  --color-surface: var(--stf-dark-surface);
+  --color-panel: var(--stf-dark-panel);
+  --color-elevated: var(--stf-dark-elevated);
+  --color-card: var(--stf-dark-card);
+  --color-card-foreground: var(--stf-dark-card-foreground);
+  --color-foreground: var(--stf-dark-foreground);
+  --color-muted: var(--stf-dark-muted);
+  --color-muted-foreground: var(--stf-dark-muted-foreground);
+  --color-primary: var(--stf-dark-primary);
+  --color-primary-foreground: var(--stf-dark-primary-foreground);
+  --color-primary-hover: var(--stf-dark-primary-hover);
+  --color-primary-deep: var(--stf-dark-primary-deep);
+  --color-secondary: var(--stf-dark-secondary);
+  --color-secondary-foreground: var(--stf-dark-secondary-foreground);
+  --color-accent: var(--stf-dark-accent);
+  --color-accent-foreground: var(--stf-dark-accent-foreground);
+  --color-honey: var(--stf-dark-honey);
+  --color-sakura: var(--stf-dark-sakura);
+  --color-mint: var(--stf-dark-mint);
+  --color-sky: var(--stf-dark-sky);
+  --color-destructive: var(--stf-dark-destructive);
+  --color-destructive-foreground: var(--stf-dark-destructive-foreground);
+  --color-border: var(--stf-dark-border);
+  --color-input: var(--stf-dark-input);
+  --color-ring: var(--stf-dark-ring);
+  --stf-accent-1: var(--stf-dark-accent-1);
+  --stf-accent-2: var(--stf-dark-accent-2);
+  --stf-accent-3: var(--stf-dark-accent-3);
+  --stf-accent-rgb: var(--stf-dark-accent-rgb);
+  --stf-accent-2-rgb: var(--stf-dark-accent-2-rgb);
+  --stf-accent-3-rgb: var(--stf-dark-accent-3-rgb);
+  --stf-glow-1: var(--stf-dark-glow-1);
+  --stf-glow-2: var(--stf-dark-glow-2);
+  --stf-glow-3: var(--stf-dark-glow-3);
+}
+
+/* ------------------------------------------------------------------ */
 /* Fluent-style material layers + Material You dynamic accents          */
 /* ------------------------------------------------------------------ */
 
@@ -629,11 +682,11 @@
   backdrop-filter: blur(16px) saturate(130%);
 }
 .acrylic-bar {
-  background: rgba(15, 15, 24, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: color-mix(in oklab, var(--color-night) 68%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-foreground) 13%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(150%);
   backdrop-filter: blur(24px) saturate(150%);
-  box-shadow: 0 20px 50px -18px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 20px 50px -18px rgba(0, 0, 0, 0.45);
 }
 
 /* Reveal: pointer-tracked radial highlight, subtle border lift on hover. */
@@ -748,12 +801,12 @@
   .acrylic-soft {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: color-mix(in oklab, var(--color-panel) 94%, black);
+    background: var(--color-panel);
   }
   .acrylic-bar {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: color-mix(in oklab, var(--color-night) 94%, black);
+    background: var(--color-night);
   }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -761,24 +814,24 @@
   .acrylic-soft {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: color-mix(in oklab, var(--color-panel) 96%, black);
+    background: var(--color-panel);
   }
   .acrylic-bar {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: color-mix(in oklab, var(--color-night) 96%, black);
+    background: var(--color-night);
   }
 }
 html[data-low-end="true"] .acrylic,
 html[data-low-end="true"] .acrylic-soft {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  background: color-mix(in oklab, var(--color-panel) 95%, black);
+  background: var(--color-panel);
 }
 html[data-low-end="true"] .acrylic-bar {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  background: color-mix(in oklab, var(--color-night) 96%, black);
+  background: var(--color-night);
 }
 html[data-low-end="true"] .reveal::after {
   display: none;

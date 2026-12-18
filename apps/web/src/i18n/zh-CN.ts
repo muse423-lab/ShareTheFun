@@ -256,6 +256,8 @@ export const zhCN = {
   "common.loading": "加载中…",
   "common.retry": "重试",
   "common.error": "出了点问题",
+  "theme.switchToLight": "切换为亮色主题",
+  "theme.switchToDark": "切换为暗色主题",
   "common.close": "关闭",
 
   "activity.choose": "选择一个活动开始",

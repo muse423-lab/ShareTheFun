@@ -787,7 +787,7 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
                               <img
                                 src={qrSession.verifyImage}
                                 alt="QR"
-                                className="h-52 w-52 rounded-xl border border-white/15 bg-white p-2"
+                                className="h-52 w-52 rounded-xl border border-white/15 bg-[#ffffff] p-2"
                                 data-stf-bind-qr
                               />
                               <p className="text-center text-xs text-muted-foreground">
@@ -809,7 +809,7 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
                                 : qrSession.image
                             }
                             alt="QR"
-                            className="h-52 w-52 rounded-xl border border-white/15 bg-white p-2"
+                            className="h-52 w-52 rounded-xl border border-white/15 bg-[#ffffff] p-2"
                             data-stf-bind-qr
                           />
                           <p className="text-center text-xs text-muted-foreground">

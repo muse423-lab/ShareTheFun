@@ -59,7 +59,7 @@ export function StagePanel({
     <section
       ref={sectionRef}
       data-stf-stage
-      className="relative flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl border border-white/8 bg-[#0a0a12] shadow-card lg:min-h-0"
+      className="force-dark relative flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl border border-white/8 bg-[#0a0a12] shadow-card lg:min-h-0"
     >
       <div
         aria-hidden

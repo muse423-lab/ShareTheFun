@@ -17,6 +17,7 @@ import { t, type MessageKey } from "@/i18n";
 import type { Room } from "@/lib/api";
 import { buildThemeTokens } from "@/lib/material-theme";
 import { handleRevealMove } from "@/lib/reveal";
+import { useThemeStore } from "@/stores/theme";
 import { cn } from "@/lib/utils";
 
 interface RoomCardProps {
@@ -49,9 +50,10 @@ export function RoomCard({ room, showMineBadge = false, featured = false }: Room
   const activityKind = room.currentActivity ?? "";
   const activity = activityKind ? ACTIVITY_META[activityKind] : undefined;
   const ActivityIcon = activity?.icon;
+  const mode = useThemeStore((s) => s.mode);
 
   const themeStyle = useMemo(() => {
-    const { vars } = buildThemeTokens(room.themeColor);
+    const { vars } = buildThemeTokens(room.themeColor, mode);
     return {
       "--color-primary": vars["--color-primary"],
       "--color-primary-foreground": vars["--color-primary-foreground"],
@@ -60,7 +62,7 @@ export function RoomCard({ room, showMineBadge = false, featured = false }: Room
       "--stf-accent-rgb": vars["--stf-accent-rgb"],
       "--stf-accent-2-rgb": vars["--stf-accent-2-rgb"],
     } as CSSProperties;
-  }, [room.themeColor]);
+  }, [room.themeColor, mode]);
 
   return (
     <article

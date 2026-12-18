@@ -41,19 +41,37 @@ describe("material theme generator", () => {
     expect(buildThemeTokens("#AABBCC").source).toBe("#aabbcc");
   });
 
-  it("keeps text and controls at WCAG AA contrast", () => {
-    for (const preset of THEME_PRESETS) {
-      const { vars } = buildThemeTokens(preset.color);
-      const v = (name: string) => vars[name];
+  it("keeps text and controls at WCAG AA contrast in dark and light modes", () => {
+    for (const mode of ["dark", "light"] as const) {
+      for (const preset of THEME_PRESETS) {
+        const { vars } = buildThemeTokens(preset.color, mode);
+        const v = (name: string) => vars[name];
+        const surfaces = ["--color-background", "--color-surface", "--color-panel"];
 
-      expect(contrastRatio(v("--color-foreground"), v("--color-background"))).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(v("--color-foreground"), v("--color-panel"))).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(v("--color-muted-foreground"), v("--color-panel"))).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(v("--color-primary"), v("--color-panel"))).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(v("--color-primary-foreground"), v("--color-primary"))).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(v("--color-accent-foreground"), v("--color-accent"))).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(v("--color-destructive-foreground"), v("--color-destructive"))).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(v("--color-foreground"), v("--color-background"))).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(v("--color-foreground"), v("--color-panel"))).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(v("--color-foreground"), v("--color-surface"))).toBeGreaterThanOrEqual(4.5);
+        for (const surface of surfaces) {
+          expect(contrastRatio(v("--color-muted-foreground"), v(surface))).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(v("--color-primary"), v(surface))).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(v("--color-destructive"), v(surface))).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(contrastRatio(v("--color-primary-foreground"), v("--color-primary"))).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(v("--color-secondary-foreground"), v("--color-secondary"))).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(v("--color-accent-foreground"), v("--color-accent"))).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(v("--color-destructive-foreground"), v("--color-destructive"))).toBeGreaterThanOrEqual(4.5);
+      }
     }
+  });
+
+  it("produces distinct light and dark surfaces for the same source", () => {
+    const light = buildThemeTokens("#c4b5fd", "light");
+    const dark = buildThemeTokens("#c4b5fd", "dark");
+    expect(light.mode).toBe("light");
+    expect(dark.mode).toBe("dark");
+    expect(contrastRatio(light.vars["--color-night"], "#ffffff")).toBeLessThan(1.5);
+    expect(contrastRatio(dark.vars["--color-night"], "#ffffff")).toBeGreaterThan(15);
+    expect(light.palette.accent1).toEqual(dark.palette.accent1);
   });
 
   it("ensureContrast nudges low contrast foregrounds until they pass", () => {
