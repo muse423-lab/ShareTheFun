@@ -122,7 +122,7 @@ export default function AuthPage() {
             {FEATURES.map(({ icon: Icon, title, desc }) => (
               <div
                 key={title}
-                className="rounded-2xl border border-white/8 bg-white/[0.04] p-4 backdrop-blur-sm"
+                className="acrylic-soft reveal reveal-lift rounded-2xl p-4"
               >
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/15 text-primary">
@@ -143,7 +143,11 @@ export default function AuthPage() {
 
       {/* Form panel */}
       <section className="relative flex items-center justify-center px-5 py-10 sm:px-10">
-        <div className="animate-fade-up w-full max-w-[400px]">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(720px_460px_at_70%_30%,var(--stf-glow-1),transparent_68%)]"
+        />
+        <div className="acrylic animate-fade-up w-full max-w-[420px] rounded-3xl p-6 sm:p-8">
           <BrandLogo className="mb-8 lg:hidden" />
 
           <h2 className="text-[28px] font-extrabold tracking-tight text-foreground">

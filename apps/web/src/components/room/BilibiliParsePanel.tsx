@@ -158,7 +158,7 @@ function CandidateList({
                     type="checkbox"
                     checked={Boolean(sel?.selected)}
                     onChange={() => onToggle(c.key)}
-                    className="h-3.5 w-3.5 shrink-0 accent-[#6ea8ff]"
+                    className="h-3.5 w-3.5 shrink-0 accent-primary"
                   />
                   <span className="min-w-0 flex-1 truncate text-xs text-foreground" title={c.title}>
                     {c.title}

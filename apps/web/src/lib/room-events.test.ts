@@ -21,6 +21,7 @@ const room: Room = {
   memberCount: 2,
   onlineCount: 1,
   tags: [],
+  themeColor: "#c4b5fd",
   createdAt: "2026-01-01T00:00:00Z",
   lastActiveAt: "2026-01-01T00:00:00Z",
   myRole: "member",

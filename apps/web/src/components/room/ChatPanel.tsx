@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   AlertCircle,
   Download,
@@ -109,6 +110,7 @@ export function ChatPanel({
   onRecall,
 }: ChatPanelProps) {
   const { seedFile } = useFileMesh();
+  const reduceMotion = useReducedMotion();
 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -322,7 +324,7 @@ export function ChatPanel({
                   {isFileBubble && fileMeta ? (
                     <div
                       className={cn(
-                        "inline-block max-w-full rounded-2xl border border-white/8 bg-elevated p-1.5 text-left shadow-card",
+                        "inline-block max-w-full rounded-2xl border border-white/10 bg-white/[0.06] p-1.5 text-left shadow-card",
                         mine ? "rounded-br-md" : "rounded-bl-md",
                       )}
                     >
@@ -339,7 +341,7 @@ export function ChatPanel({
                         "inline-block whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-left text-[13px] font-medium leading-relaxed",
                         mine
                           ? "rounded-br-md bg-primary text-primary-foreground"
-                          : "rounded-bl-md border border-white/8 bg-elevated text-foreground",
+                          : "rounded-bl-md border border-white/10 bg-white/[0.07] text-foreground",
                       )}
                     >
                       {body}
@@ -355,21 +357,29 @@ export function ChatPanel({
                     {(msg.reactions ?? []).map((reaction) => {
                       const reactedByMe = reaction.userIds.includes(currentUserId);
                       return (
-                        <button
+                        <motion.button
                           key={reaction.emoji}
                           type="button"
                           onClick={() => void handleReact(msg.id, reaction.emoji)}
                           aria-pressed={reactedByMe}
+                          whileTap={reduceMotion ? undefined : { scale: 0.88 }}
                           className={cn(
                             "inline-flex cursor-pointer items-center gap-1 rounded-full border px-1.5 text-[11px] font-medium leading-5 transition-colors",
                             reactedByMe
                               ? "border-primary/50 bg-primary/15 text-primary"
-                              : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/25 hover:text-foreground",
+                              : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-primary/40 hover:text-foreground",
                           )}
                         >
-                          <span>{reaction.emoji}</span>
+                          <motion.span
+                            key={reaction.userIds.length}
+                            initial={reduceMotion ? false : { scale: 0.6 }}
+                            animate={{ scale: 1 }}
+                            transition={{ type: "spring", stiffness: 420, damping: 16 }}
+                          >
+                            {reaction.emoji}
+                          </motion.span>
                           <span className="tabular text-[10px]">{reaction.userIds.length}</span>
-                        </button>
+                        </motion.button>
                       );
                     })}
                     <button
@@ -377,7 +387,7 @@ export function ChatPanel({
                       onClick={() => setPickerFor(pickerFor === msg.id ? null : msg.id)}
                       aria-label={t("chat.react")}
                       title={t("chat.react")}
-                      className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-muted-foreground transition-colors hover:border-white/25 hover:text-foreground"
+                      className="reveal flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
                     >
                       <SmilePlus className="h-3 w-3" />
                     </button>
@@ -428,7 +438,7 @@ export function ChatPanel({
 
       <form
         onSubmit={handleSubmit}
-        className="flex shrink-0 items-center gap-1.5 border-t border-white/8 bg-panel/70 p-3"
+        className="flex shrink-0 items-center gap-1.5 border-t border-white/8 bg-white/[0.02] p-3"
       >
         {recording ? (
           <>

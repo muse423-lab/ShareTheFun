@@ -197,7 +197,7 @@ export function NeteaseParsePanel({
                     checked={song.playable && Boolean(sel?.selected)}
                     disabled={!song.playable}
                     onChange={() => onToggle(key)}
-                    className="h-3.5 w-3.5 shrink-0 accent-[#6ea8ff]"
+                    className="h-3.5 w-3.5 shrink-0 accent-primary"
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs text-foreground" title={`${song.name} - ${song.artists}`}>

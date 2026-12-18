@@ -403,14 +403,14 @@ export function DrawView({
               </div>
 
               <div className="draw-canvas-area relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                <div className="draw-canvas-frame relative overflow-hidden rounded-xl border border-white/8 bg-white shadow-card">
+                <div className="draw-canvas-frame relative overflow-hidden rounded-[20px] border-[10px] border-[#fbf7ec] bg-white shadow-float">
                   <canvas
                     ref={canvasRef}
                     width={CANVAS_W}
                     height={CANVAS_H}
                     data-stf-canvas
                     className={cn(
-                      "absolute inset-0 h-full w-full touch-none",
+                      "absolute inset-0 h-full w-full touch-none rounded-xl",
                       canDraw ? "cursor-crosshair" : "cursor-default",
                     )}
                     onPointerDown={handlePointerDown}
@@ -419,8 +419,8 @@ export function DrawView({
                     onPointerCancel={handlePointerUp}
                   />
                   {phase === "roundEnd" && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0b1020]/75 p-4 text-center backdrop-blur-[2px]">
-                      <p className="rounded-xl border border-primary/40 bg-[#111831] px-5 py-2 text-xl font-bold text-foreground shadow-float">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/60 p-4 text-center backdrop-blur-[2px]">
+                      <p className="acrylic rounded-2xl px-5 py-2 text-xl font-bold text-foreground">
                         {t("draw.answer", { word: state.revealedWord ?? "" })}
                       </p>
                       {canControl && (

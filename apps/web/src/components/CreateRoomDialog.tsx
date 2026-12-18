@@ -6,6 +6,7 @@ import { AlertCircle, Globe, Loader2, Lock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ThemeColorPicker } from "@/components/ui/theme-color-picker";
 import { t } from "@/i18n";
 import { api, ApiError, type RoomVisibility } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,7 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
   const [maxMembers, setMaxMembers] = useState(8);
   const [password, setPassword] = useState("");
   const [tagsInput, setTagsInput] = useState("");
+  const [themeColor, setThemeColor] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   function reset() {
@@ -34,6 +36,7 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
     setMaxMembers(8);
     setPassword("");
     setTagsInput("");
+    setThemeColor("");
     setError(null);
   }
 
@@ -51,6 +54,7 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
         maxMembers,
         password: visibility === "private" ? password : null,
         tags,
+        themeColor: themeColor.trim() || undefined,
       });
     },
     onSuccess: (detail) => {
@@ -87,8 +91,8 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[80vh] w-[90vw] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/10 bg-elevated shadow-float focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px]" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[80vh] w-[90vw] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden acrylic rounded-2xl focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
           <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-4 pt-6">
             <div>
               <Dialog.Title className="text-xl font-bold tracking-tight">
@@ -128,6 +132,15 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
                 maxLength={200}
               />
             </Field>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>{t("rooms.field.themeColor")}</Label>
+              <ThemeColorPicker
+                value={themeColor}
+                onChange={setThemeColor}
+                disabled={mutation.isPending}
+              />
+            </div>
 
             <div className="flex flex-col gap-1.5">
               <Label>{t("rooms.field.visibility")}</Label>

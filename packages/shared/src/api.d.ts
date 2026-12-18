@@ -876,6 +876,10 @@ export interface components {
             memberCount: number;
             onlineCount: number;
             tags: string[];
+            /** @description Per-room theme accent color (#rrggbb); empty inherits the global default */
+            themeColor: string;
+            /** @description Kind of the activity currently live on the room stage (watch/listen/gomoku/draw/xiangqi/weiqi/doudizhu/screen); absent when idle */
+            currentActivity?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -909,6 +913,8 @@ export interface components {
             password?: string | null;
             maxMembers?: number;
             tags?: string[];
+            /** @description Optional room theme accent (#rrggbb); empty inherits the global default */
+            themeColor?: string;
         };
         UpdateRoomRequest: {
             name?: string;
@@ -918,6 +924,8 @@ export interface components {
             password?: string | null;
             maxMembers?: number;
             tags?: string[];
+            /** @description Optional room theme accent (#rrggbb); empty resets to the global default */
+            themeColor?: string;
         };
         JoinRoomRequest: {
             password?: string | null;

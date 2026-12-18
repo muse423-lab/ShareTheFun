@@ -335,8 +335,11 @@ type CreateRoomRequest struct {
 	Name        string  `json:"name"`
 
 	// Password Required for private rooms (min 4 chars); must be omitted or null for public rooms
-	Password   *string         `json:"password"`
-	Tags       *[]string       `json:"tags,omitempty"`
+	Password *string   `json:"password"`
+	Tags     *[]string `json:"tags,omitempty"`
+
+	// ThemeColor Optional room theme accent (#rrggbb); empty inherits the global default
+	ThemeColor *string         `json:"themeColor,omitempty"`
 	Visibility *RoomVisibility `json:"visibility,omitempty"`
 }
 
@@ -494,23 +497,29 @@ type Role string
 
 // Room defines model for Room.
 type Room struct {
-	Code         string    `json:"code"`
-	CreatedAt    time.Time `json:"createdAt"`
-	Description  string    `json:"description"`
-	HasPassword  bool      `json:"hasPassword"`
-	Id           string    `json:"id"`
-	LastActiveAt time.Time `json:"lastActiveAt"`
-	MaxMembers   int       `json:"maxMembers"`
-	MemberCount  int       `json:"memberCount"`
+	Code      string    `json:"code"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CurrentActivity Kind of the activity currently live on the room stage (watch/listen/gomoku/draw/xiangqi/weiqi/doudizhu/screen); absent when idle
+	CurrentActivity *string   `json:"currentActivity,omitempty"`
+	Description     string    `json:"description"`
+	HasPassword     bool      `json:"hasPassword"`
+	Id              string    `json:"id"`
+	LastActiveAt    time.Time `json:"lastActiveAt"`
+	MaxMembers      int       `json:"maxMembers"`
+	MemberCount     int       `json:"memberCount"`
 
 	// MyRole Present for rooms the viewer belongs to (owner / admin / member)
-	MyRole      *string        `json:"myRole"`
-	Name        string         `json:"name"`
-	OnlineCount int            `json:"onlineCount"`
-	OwnerId     string         `json:"ownerId"`
-	OwnerName   string         `json:"ownerName"`
-	Tags        []string       `json:"tags"`
-	Visibility  RoomVisibility `json:"visibility"`
+	MyRole      *string  `json:"myRole"`
+	Name        string   `json:"name"`
+	OnlineCount int      `json:"onlineCount"`
+	OwnerId     string   `json:"ownerId"`
+	OwnerName   string   `json:"ownerName"`
+	Tags        []string `json:"tags"`
+
+	// ThemeColor Per-room theme accent color (#rrggbb); empty inherits the global default
+	ThemeColor string         `json:"themeColor"`
+	Visibility RoomVisibility `json:"visibility"`
 }
 
 // RoomDetail defines model for RoomDetail.
@@ -680,8 +689,11 @@ type UpdateRoomRequest struct {
 	Name        *string `json:"name,omitempty"`
 
 	// Password For private rooms only. Omit to keep the current password; provide a new value to change it. Public rooms never keep a password (switching to public clears it; setting one on a public room is rejected)
-	Password   *string         `json:"password"`
-	Tags       *[]string       `json:"tags,omitempty"`
+	Password *string   `json:"password"`
+	Tags     *[]string `json:"tags,omitempty"`
+
+	// ThemeColor Optional room theme accent (#rrggbb); empty resets to the global default
+	ThemeColor *string         `json:"themeColor,omitempty"`
 	Visibility *RoomVisibility `json:"visibility,omitempty"`
 }
 

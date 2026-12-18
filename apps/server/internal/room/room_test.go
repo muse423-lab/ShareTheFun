@@ -100,3 +100,19 @@ func TestCheckPasswordPolicy(t *testing.T) {
 		t.Error("private without password should fail")
 	}
 }
+
+func TestValidateThemeColor(t *testing.T) {
+	if got := NormalizeThemeColor("  #AABBCC "); got != "#aabbcc" {
+		t.Fatalf("NormalizeThemeColor = %q", got)
+	}
+	for _, ok := range []string{"", "#aabbcc", "#000000", "#ffffff"} {
+		if err := ValidateThemeColor(ok); err != nil {
+			t.Errorf("ValidateThemeColor(%q) = %v, want nil", ok, err)
+		}
+	}
+	for _, bad := range []string{"#abc", "aabbcc", "#aabbc", "#aabbcg", "red"} {
+		if err := ValidateThemeColor(bad); err == nil {
+			t.Errorf("ValidateThemeColor(%q) = nil, want error", bad)
+		}
+	}
+}

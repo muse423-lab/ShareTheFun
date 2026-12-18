@@ -6,6 +6,7 @@ import { AlertCircle, Globe, Loader2, Lock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ThemeColorPicker } from "@/components/ui/theme-color-picker";
 import { useToast } from "@/components/ui/toast";
 import { t } from "@/i18n";
 import { api, ApiError, type Room, type RoomVisibility, type UpdateRoomRequest } from "@/lib/api";
@@ -29,6 +30,7 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
   const [maxMembers, setMaxMembers] = useState(room.maxMembers);
   const [password, setPassword] = useState("");
   const [tagsInput, setTagsInput] = useState(room.tags.join(" "));
+  const [themeColor, setThemeColor] = useState(room.themeColor ?? "");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -39,6 +41,7 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
     setMaxMembers(room.maxMembers);
     setPassword("");
     setTagsInput(room.tags.join(" "));
+    setThemeColor(room.themeColor ?? "");
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -55,6 +58,7 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
           .map((s) => s.trim())
           .filter(Boolean)
           .slice(0, 5),
+        themeColor: themeColor.trim().toLowerCase(),
       };
       if (visibility === "private" && password.trim()) {
         body.password = password;
@@ -96,8 +100,8 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[80vh] w-[90vw] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/10 bg-elevated shadow-float focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px]" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[80vh] w-[90vw] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden acrylic rounded-2xl focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
           <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-4 pt-6">
             <div>
               <Dialog.Title className="text-xl font-bold tracking-tight">
@@ -136,6 +140,15 @@ export function RoomSettingsDialog({ open, onOpenChange, room }: RoomSettingsDia
                 maxLength={200}
               />
             </Field>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>{t("rooms.field.themeColor")}</Label>
+              <ThemeColorPicker
+                value={themeColor}
+                onChange={setThemeColor}
+                disabled={mutation.isPending}
+              />
+            </div>
 
             <div className="flex flex-col gap-1.5">
               <Label>{t("rooms.field.visibility")}</Label>

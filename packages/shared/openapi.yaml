@@ -1475,6 +1475,7 @@ components:
         - memberCount
         - onlineCount
         - tags
+        - themeColor
         - createdAt
         - lastActiveAt
       properties:
@@ -1504,6 +1505,12 @@ components:
           type: array
           items:
             type: string
+        themeColor:
+          type: string
+          description: Per-room theme accent color (#rrggbb); empty inherits the global default
+        currentActivity:
+          type: string
+          description: Kind of the activity currently live on the room stage (watch/listen/gomoku/draw/xiangqi/weiqi/doudizhu/screen); absent when idle
         createdAt:
           type: string
           format: date-time
@@ -1583,6 +1590,10 @@ components:
           items:
             type: string
             maxLength: 12
+        themeColor:
+          type: string
+          pattern: '^#?[0-9a-fA-F]{6}$|^$'
+          description: Optional room theme accent (#rrggbb); empty inherits the global default
     UpdateRoomRequest:
       type: object
       properties:
@@ -1611,6 +1622,10 @@ components:
           items:
             type: string
             maxLength: 12
+        themeColor:
+          type: string
+          pattern: '^#?[0-9a-fA-F]{6}$|^$'
+          description: Optional room theme accent (#rrggbb); empty resets to the global default
     JoinRoomRequest:
       type: object
       properties:

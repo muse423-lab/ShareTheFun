@@ -134,7 +134,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-night">
       {/* Top navigation */}
-      <header className="sticky top-0 z-30 border-b border-white/8 bg-night/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/8 bg-night/70 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 sm:px-6 lg:px-8">
           <BrandLogo />
           <div className="flex items-center gap-2 sm:gap-3">
@@ -191,7 +191,7 @@ export default function HomePage() {
         {/* Lobby heading */}
         <section className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-[28px]">
+            <h1 className="bg-gradient-to-r from-foreground via-foreground to-primary bg-clip-text text-3xl font-extrabold tracking-tight text-transparent sm:text-[34px]">
               {t("home.lobby.title")}
             </h1>
             <p className="mt-1.5 text-sm text-muted-foreground">{t("home.lobby.subtitle")}</p>
@@ -203,7 +203,7 @@ export default function HomePage() {
         </section>
 
         {/* Toolbar: search, join by code, refresh */}
-        <section className="mt-6 rounded-2xl border border-white/8 bg-surface p-3">
+        <section className="acrylic mt-6 rounded-2xl p-3">
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -380,8 +380,19 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {rooms.map((room) => (
-                <RoomCard key={room.id} room={room} showMineBadge={tab === "mine"} />
+              {rooms.map((room, index) => (
+                <RoomCard
+                  key={room.id}
+                  room={room}
+                  showMineBadge={tab === "mine"}
+                  featured={
+                    tab === "plaza" &&
+                    index === 0 &&
+                    !searchQuery &&
+                    !activeTag &&
+                    rooms.length > 1
+                  }
+                />
               ))}
             </div>
           )}

@@ -52,22 +52,22 @@ const LISTEN_PARTICLES: {
   dy: string;
   opacity: number;
 }[] = [
-  { left: "6%", top: "18%", size: 4, color: "#6ea8ff", blur: 0.4, delay: "0s", duration: "9s", dx: "12px", dy: "-26px", opacity: 0.7 },
-  { left: "13%", top: "62%", size: 3, color: "#00d4ff", blur: 0.2, delay: "1.4s", duration: "11s", dx: "-10px", dy: "-22px", opacity: 0.65 },
-  { left: "21%", top: "30%", size: 5, color: "#ff70d8", blur: 1.2, delay: "2.2s", duration: "13s", dx: "8px", dy: "-32px", opacity: 0.45 },
-  { left: "29%", top: "76%", size: 3, color: "#9be7ff", blur: 0.4, delay: "0.8s", duration: "10s", dx: "14px", dy: "-20px", opacity: 0.6 },
+  { left: "6%", top: "18%", size: 4, color: "var(--color-primary)", blur: 0.4, delay: "0s", duration: "9s", dx: "12px", dy: "-26px", opacity: 0.7 },
+  { left: "13%", top: "62%", size: 3, color: "var(--color-mint)", blur: 0.2, delay: "1.4s", duration: "11s", dx: "-10px", dy: "-22px", opacity: 0.65 },
+  { left: "21%", top: "30%", size: 5, color: "var(--color-accent)", blur: 1.2, delay: "2.2s", duration: "13s", dx: "8px", dy: "-32px", opacity: 0.45 },
+  { left: "29%", top: "76%", size: 3, color: "var(--color-sky)", blur: 0.4, delay: "0.8s", duration: "10s", dx: "14px", dy: "-20px", opacity: 0.6 },
   { left: "36%", top: "12%", size: 2, color: "#ffffff", blur: 0, delay: "3.1s", duration: "8s", dx: "-6px", dy: "-18px", opacity: 0.55 },
-  { left: "42%", top: "46%", size: 4, color: "#c4b5fd", blur: 1, delay: "1.9s", duration: "12s", dx: "10px", dy: "-28px", opacity: 0.42 },
-  { left: "49%", top: "70%", size: 2, color: "#00d4ff", blur: 0.2, delay: "4.2s", duration: "9s", dx: "-8px", dy: "-24px", opacity: 0.55 },
-  { left: "56%", top: "20%", size: 5, color: "#ff70d8", blur: 1.4, delay: "0.5s", duration: "14s", dx: "12px", dy: "-30px", opacity: 0.4 },
-  { left: "63%", top: "58%", size: 3, color: "#9be7ff", blur: 0.5, delay: "2.8s", duration: "11s", dx: "-12px", dy: "-22px", opacity: 0.55 },
-  { left: "70%", top: "14%", size: 4, color: "#6ea8ff", blur: 0.8, delay: "3.7s", duration: "10s", dx: "8px", dy: "-26px", opacity: 0.5 },
+  { left: "42%", top: "46%", size: 4, color: "var(--color-primary)", blur: 1, delay: "1.9s", duration: "12s", dx: "10px", dy: "-28px", opacity: 0.42 },
+  { left: "49%", top: "70%", size: 2, color: "var(--color-mint)", blur: 0.2, delay: "4.2s", duration: "9s", dx: "-8px", dy: "-24px", opacity: 0.55 },
+  { left: "56%", top: "20%", size: 5, color: "var(--color-accent)", blur: 1.4, delay: "0.5s", duration: "14s", dx: "12px", dy: "-30px", opacity: 0.4 },
+  { left: "63%", top: "58%", size: 3, color: "var(--color-sky)", blur: 0.5, delay: "2.8s", duration: "11s", dx: "-12px", dy: "-22px", opacity: 0.55 },
+  { left: "70%", top: "14%", size: 4, color: "var(--color-primary)", blur: 0.8, delay: "3.7s", duration: "10s", dx: "8px", dy: "-26px", opacity: 0.5 },
   { left: "77%", top: "66%", size: 2, color: "#ffffff", blur: 0, delay: "1.1s", duration: "8s", dx: "10px", dy: "-18px", opacity: 0.5 },
-  { left: "84%", top: "32%", size: 5, color: "#ff9ed2", blur: 1.6, delay: "2.4s", duration: "15s", dx: "-10px", dy: "-34px", opacity: 0.38 },
-  { left: "91%", top: "74%", size: 3, color: "#00d4ff", blur: 0.4, delay: "0.3s", duration: "12s", dx: "8px", dy: "-24px", opacity: 0.6 },
-  { left: "95%", top: "22%", size: 3, color: "#9be7ff", blur: 0.6, delay: "3.4s", duration: "10s", dx: "-10px", dy: "-20px", opacity: 0.5 },
-  { left: "17%", top: "86%", size: 4, color: "#ff70d8", blur: 1.2, delay: "4.6s", duration: "13s", dx: "8px", dy: "-28px", opacity: 0.4 },
-  { left: "58%", top: "88%", size: 2, color: "#9be7ff", blur: 0.2, delay: "2.0s", duration: "9s", dx: "-6px", dy: "-20px", opacity: 0.55 },
+  { left: "84%", top: "32%", size: 5, color: "var(--color-accent)", blur: 1.6, delay: "2.4s", duration: "15s", dx: "-10px", dy: "-34px", opacity: 0.38 },
+  { left: "91%", top: "74%", size: 3, color: "var(--color-mint)", blur: 0.4, delay: "0.3s", duration: "12s", dx: "8px", dy: "-24px", opacity: 0.6 },
+  { left: "95%", top: "22%", size: 3, color: "var(--color-sky)", blur: 0.6, delay: "3.4s", duration: "10s", dx: "-10px", dy: "-20px", opacity: 0.5 },
+  { left: "17%", top: "86%", size: 4, color: "var(--color-accent)", blur: 1.2, delay: "4.6s", duration: "13s", dx: "8px", dy: "-28px", opacity: 0.4 },
+  { left: "58%", top: "88%", size: 2, color: "var(--color-sky)", blur: 0.2, delay: "2.0s", duration: "9s", dx: "-6px", dy: "-20px", opacity: 0.55 },
 ];
 
 /** Builds a closed, organically wavy ring path (not a perfect circle). */
@@ -336,6 +336,12 @@ export function ListenView({
         </div>
       ) : (
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#04070f]">
+          {current.source === "netease" && (
+            <span className="acrylic-soft pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold text-primary">
+              <Music2 className="h-3 w-3" />
+              {t("activity.listen.vipShared")}
+            </span>
+          )}
           {/* Dark studio backdrop with neon glow, mist, bokeh particles and depth of field */}
           <div aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
             <div className="absolute inset-0 bg-[radial-gradient(120%_95%_at_14%_16%,#0d2650_0%,#09162f_38%,#040711_78%)]" />
@@ -349,15 +355,15 @@ export function ListenView({
                 className="absolute -left-[10%] top-1/2 h-[125%] w-[52%] max-w-[540px] -translate-y-1/2 scale-125 object-cover opacity-[0.14] blur-[100px] saturate-150"
               />
             )}
-            <div className="listen-mist absolute -left-28 top-[4%] h-[62%] w-[54%] rounded-full bg-[radial-gradient(circle,rgba(0,212,255,0.30),transparent_68%)] blur-3xl" />
-            <div className="listen-mist listen-mist-2 absolute -right-24 -top-16 h-[72%] w-[58%] rounded-full bg-[radial-gradient(circle,rgba(255,79,216,0.28),transparent_68%)] blur-3xl" />
+            <div className="listen-mist listen-blob-primary absolute -left-28 top-[4%] h-[62%] w-[54%] rounded-full blur-3xl" />
+            <div className="listen-mist listen-mist-2 listen-blob-accent absolute -right-24 -top-16 h-[72%] w-[58%] rounded-full blur-3xl" />
             <div
-              className="listen-mist absolute -bottom-32 left-[20%] h-[62%] w-[58%] rounded-full bg-[radial-gradient(circle,rgba(155,231,255,0.20),transparent_70%)] blur-3xl"
+              className="listen-mist listen-blob-tertiary absolute -bottom-32 left-[20%] h-[62%] w-[58%] rounded-full blur-3xl"
               style={{ animationDelay: "-6s" }}
             />
             {/* Studio floor light pool + vignette for depth of field */}
-            <div className="absolute bottom-[12%] left-[18%] h-16 w-[38%] -translate-x-1/2 rounded-[100%] bg-[#4f88ea]/20 blur-3xl" />
-            <div className="absolute bottom-[11%] right-[10%] h-14 w-[32%] rounded-[100%] bg-[#ff4fd8]/12 blur-3xl" />
+            <div className="listen-glow-primary absolute bottom-[12%] left-[18%] h-16 w-[38%] -translate-x-1/2 rounded-[100%] blur-3xl" />
+            <div className="listen-glow-accent absolute bottom-[11%] right-[10%] h-14 w-[32%] rounded-[100%] blur-3xl" />
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_38%,rgba(2,4,12,0.58)_100%)]" />
             <div className="absolute inset-x-0 bottom-0 h-36 bg-[linear-gradient(180deg,transparent,rgba(3,6,14,0.75))]" />
             {LISTEN_PARTICLES.map((p, i) => (
@@ -396,11 +402,11 @@ export function ListenView({
               {/* Neon blue/magenta blooms */}
               <div
                 aria-hidden
-                className="pointer-events-none absolute left-[18%] top-[42%] h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#00d4ff]/22 blur-3xl"
+                className="listen-glow-primary pointer-events-none absolute left-[18%] top-[42%] h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
               />
               <div
                 aria-hidden
-                className="pointer-events-none absolute left-[82%] top-[58%] h-48 w-48 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff4fd8]/20 blur-3xl"
+                className="listen-glow-accent pointer-events-none absolute left-[82%] top-[58%] h-48 w-48 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
               />
               <div
                 aria-hidden
@@ -417,24 +423,24 @@ export function ListenView({
                 >
                   <defs>
                     <linearGradient id="listen-wave-grad-cyan" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#66e0ff" stopOpacity="0.85" />
-                      <stop offset="55%" stopColor="#6ea8ff" stopOpacity="0.35" />
-                      <stop offset="100%" stopColor="#ff6bd6" stopOpacity="0.7" />
+                      <stop offset="0%" stopColor="var(--color-primary)" stopOpacity="0.85" />
+                      <stop offset="55%" stopColor="var(--color-primary)" stopOpacity="0.35" />
+                      <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0.7" />
                     </linearGradient>
                     <linearGradient id="listen-wave-grad-pink" x1="1" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#ff6bd6" stopOpacity="0.75" />
-                      <stop offset="50%" stopColor="#ff9ed2" stopOpacity="0.3" />
-                      <stop offset="100%" stopColor="#66e0ff" stopOpacity="0.65" />
+                      <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.75" />
+                      <stop offset="50%" stopColor="var(--color-accent)" stopOpacity="0.3" />
+                      <stop offset="100%" stopColor="var(--color-primary)" stopOpacity="0.65" />
                     </linearGradient>
                     <linearGradient id="listen-wave-grad-ice" x1="0" y1="1" x2="1" y2="0">
-                      <stop offset="0%" stopColor="#9be7ff" stopOpacity="0.6" />
-                      <stop offset="50%" stopColor="#c4b5fd" stopOpacity="0.3" />
-                      <stop offset="100%" stopColor="#6ea8ff" stopOpacity="0.55" />
+                      <stop offset="0%" stopColor="var(--color-sky)" stopOpacity="0.6" />
+                      <stop offset="50%" stopColor="var(--color-primary)" stopOpacity="0.3" />
+                      <stop offset="100%" stopColor="var(--color-primary)" stopOpacity="0.55" />
                     </linearGradient>
                     <linearGradient id="listen-wave-grad-violet" x1="1" y1="1" x2="0" y2="0">
-                      <stop offset="0%" stopColor="#ff8fe0" stopOpacity="0.5" />
-                      <stop offset="55%" stopColor="#9be7ff" stopOpacity="0.22" />
-                      <stop offset="100%" stopColor="#c4b5fd" stopOpacity="0.5" />
+                      <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.5" />
+                      <stop offset="55%" stopColor="var(--color-sky)" stopOpacity="0.22" />
+                      <stop offset="100%" stopColor="var(--color-primary)" stopOpacity="0.5" />
                     </linearGradient>
                   </defs>
                   {SOUND_WAVES.map((wave, i) => (
@@ -464,7 +470,7 @@ export function ListenView({
               >
                 <div className="listen-aura-ring listen-aura-spin h-full w-full rounded-full" />
               </div>
-              <div className="relative flex aspect-square w-full max-w-[480px] items-center justify-center rounded-full bg-[conic-gradient(from_120deg,rgba(0,212,255,0.75),rgba(110,168,255,0.35),rgba(255,79,216,0.72),rgba(255,158,210,0.35),rgba(0,212,255,0.75))] p-[3px] shadow-[0_0_55px_-12px_rgba(0,212,255,0.65),0_0_80px_-20px_rgba(255,79,216,0.55),0_28px_60px_-24px_rgba(0,0,0,0.9)]">
+              <div className="listen-vinyl-ring relative flex aspect-square w-full max-w-[480px] items-center justify-center rounded-full p-[3px]">
                 <div
                   data-stf-vinyl
                   data-playing={isPlaying ? "true" : "false"}
@@ -475,7 +481,7 @@ export function ListenView({
                 >
                   <div
                     aria-hidden
-                    className="absolute inset-0 rounded-full bg-[conic-gradient(from_140deg,transparent_0deg,rgba(155,231,255,0.20)_55deg,transparent_120deg,rgba(196,181,253,0.18)_230deg,transparent_300deg)] mix-blend-screen"
+                    className="listen-vinyl-glow absolute inset-0 rounded-full mix-blend-screen"
                   />
                   <div aria-hidden className="absolute inset-[12%] rounded-full border border-white/[0.08]" />
                   <div aria-hidden className="absolute inset-[23%] rounded-full border border-white/[0.06]" />
@@ -560,7 +566,7 @@ export function ListenView({
                             className={cn(
                               "group flex w-fit max-w-full cursor-pointer flex-col items-start justify-center rounded-2xl px-4 py-1 text-left transition-all duration-[650ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] disabled:cursor-default will-change-transform",
                               active
-                                ? "bg-[linear-gradient(90deg,transparent,rgba(0,212,255,0.22)_22%,rgba(255,79,216,0.14)_78%,transparent)] text-[#eaf7ff] shadow-[0_0_28px_-8px_rgba(110,168,255,0.85)] [text-shadow:0_0_18px_rgba(125,227,255,0.55),0_0_30px_rgba(255,79,216,0.28)]"
+                                ? "listen-lyric-active"
                                 : "text-white/40 hover:bg-white/[0.05] hover:text-white/75",
                             )}
                           >
@@ -603,7 +609,7 @@ export function ListenView({
             {showPlaylist && (
               <aside
                 data-stf-playlist
-                className="flex min-h-0 max-h-[190px] flex-col overflow-hidden border-t border-white/10 bg-[#060b1c]/55 backdrop-blur-2xl xl:max-h-none xl:border-l xl:border-t-0"
+                className="acrylic-soft flex min-h-0 max-h-[190px] flex-col overflow-hidden border-t border-white/10 xl:max-h-none xl:border-l xl:border-t-0"
               >
                 <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2.5 pt-3.5 sm:px-4">
                   <h4 className="flex min-w-0 items-center gap-2 text-sm font-bold text-white">
@@ -644,7 +650,7 @@ export function ListenView({
                         className={cn(
                           "group flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-all",
                           active
-                            ? "bg-[linear-gradient(90deg,rgba(0,212,255,0.20),rgba(255,79,216,0.08))] ring-1 ring-inset ring-primary/25 shadow-[0_0_22px_-10px_rgba(0,212,255,0.7)]"
+                            ? "listen-queue-active ring-1 ring-inset ring-primary/25"
                             : "hover:bg-white/[0.05]",
                         )}
                       >
@@ -732,7 +738,7 @@ export function ListenView({
           {/* Fixed bottom playback bar (~80px) */}
           <div
             data-stf-listen-controls
-            className="relative flex h-20 shrink-0 items-center gap-2 border-t border-white/8 bg-night/60 px-3 backdrop-blur-sm sm:gap-4 sm:px-6"
+            className="acrylic-soft relative flex h-20 shrink-0 items-center gap-2 border-t border-white/10 px-3 sm:gap-4 sm:px-6"
           >
             {/* Left: song title (14px) + artist */}
             <div className="flex min-w-0 flex-1 basis-0 flex-col justify-center">
@@ -850,7 +856,8 @@ export function ListenView({
                   if (next > 0) setMuted(false);
                 }}
                 aria-label={t("activity.listen.volume")}
-                className="hidden h-1.5 w-16 cursor-pointer accent-[#6ea8ff] sm:block lg:w-24"
+                style={{ accentColor: "var(--color-primary)" }}
+                className="hidden h-1.5 w-16 cursor-pointer sm:block lg:w-24"
               />
               <button
                 type="button"

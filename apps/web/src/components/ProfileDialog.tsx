@@ -188,18 +188,24 @@ const PLATFORMS: {
   labelKey: "profile.bindings.bilibili" | "profile.bindings.netease";
   descKey: "profile.bindings.bilibiliDesc" | "profile.bindings.neteaseDesc";
   appKey: "profile.bindings.appBilibili" | "profile.bindings.appNetease";
+  badge: string;
+  badgeClass: string;
 }[] = [
   {
     id: "bilibili",
     labelKey: "profile.bindings.bilibili",
     descKey: "profile.bindings.bilibiliDesc",
     appKey: "profile.bindings.appBilibili",
+    badge: "B",
+    badgeClass: "border-[#fb7299]/45 bg-[#fb7299]/15 text-[#ffb1c9]",
   },
   {
     id: "netease",
     labelKey: "profile.bindings.netease",
     descKey: "profile.bindings.neteaseDesc",
     appKey: "profile.bindings.appNetease",
+    badge: "云",
+    badgeClass: "border-[#ff5d5d]/45 bg-[#ff5d5d]/15 text-[#ffb8b8]",
   },
 ];
 
@@ -540,8 +546,8 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/45" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-[60] flex max-h-[80vh] w-[90vw] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/10 bg-elevated shadow-float focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-[2px]" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[60] flex max-h-[80vh] w-[90vw] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden acrylic rounded-2xl focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
           {/* Fixed header */}
           <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-4 pt-6">
             <div className="min-w-0">
@@ -869,14 +875,14 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
                     </div>
                   )}
 
-                  {PLATFORMS.map(({ id, labelKey, descKey }) => {
+                  {PLATFORMS.map(({ id, labelKey, descKey, badge, badgeClass }) => {
                     const binding = bindings.find((b) => b.platform === id);
                     const label = t(labelKey);
                     return (
                       <div
                         key={id}
                         data-stf-binding={id}
-                        className="flex flex-wrap items-center gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-4"
+                        className="reveal reveal-lift flex flex-wrap items-center gap-3 rounded-xl border border-white/8 bg-white/[0.03] p-4 hover:border-primary/30"
                       >
                         {binding ? (
                           <UserAvatar
@@ -893,6 +899,9 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
                           <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-foreground">
                             <span className="truncate">
                               {binding?.displayName || label}
+                            </span>
+                            <span className={cn("inline-flex h-4 items-center rounded border px-1 text-[9px] font-bold", badgeClass)}>
+                              {badge}
                             </span>
                             <span
                               className={cn(

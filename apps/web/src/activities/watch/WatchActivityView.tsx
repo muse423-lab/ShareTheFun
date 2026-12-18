@@ -304,11 +304,16 @@ export function WatchActivityView({
       });
     }
 
+    const themeColor =
+      typeof window !== "undefined"
+        ? (getComputedStyle(document.documentElement).getPropertyValue("--color-primary").trim() ||
+          "#c4b5fd")
+        : "#c4b5fd";
     const art = new Artplayer({
       container,
       url: proxied,
       type,
-      theme: "#6ea8ff",
+      theme: themeColor,
       lang: "zh-cn",
       autoplay: false,
       muted: false,
@@ -495,7 +500,7 @@ export function WatchActivityView({
         <div
           data-stf-watch-pos={pos.toFixed(3)}
           data-stf-watch-duration={dur}
-          className="relative min-h-0 w-full flex-1 overflow-hidden bg-black"
+          className="relative min-h-0 w-full flex-1 overflow-hidden bg-[#050508]"
         >
             <div
               ref={containerRef}

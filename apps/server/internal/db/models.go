@@ -53,6 +53,7 @@ type Room struct {
 	LastActiveAt time.Time `json:"last_active_at"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	ThemeColor   string    `json:"theme_color"`
 }
 
 type RoomFile struct {

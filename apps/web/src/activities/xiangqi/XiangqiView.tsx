@@ -108,8 +108,8 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
           className={cn(
             "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-bold",
             color === "red"
-              ? "border-[#e05a52]/50 bg-[#fff5f2] text-[#c0392b]"
-              : "border-white/25 bg-[#101a3a] text-white/85",
+              ? "border-[#b93a30]/50 bg-[#fff6ea] text-[#a02c22]"
+              : "border-[#8a6a4a]/50 bg-[#2a1e16] text-[#f6ead8]",
           )}
         >
           {color === "red" ? "帅" : "将"}
@@ -172,12 +172,12 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
           <div className="flex min-h-0 flex-1 items-center justify-center">
             <svg
               viewBox={`0 0 ${W} ${H}`}
-              className="h-full max-h-full w-full max-w-full touch-none select-none rounded-xl shadow-card"
+              className="h-full max-h-full w-full max-w-full touch-none select-none rounded-2xl shadow-float"
               role="img"
               aria-label={t("feature.xiangqi")}
               data-stf-xiangqi-board
             >
-              <rect x="2" y="2" width={W - 4} height={H - 4} rx="14" fill="#dbe6fb" stroke="#0b1020" strokeWidth="4" />
+              <rect x="2" y="2" width={W - 4} height={H - 4} rx="20" fill="#f2e6cf" stroke="#4a2f1b" strokeWidth="8" />
               {/* Outer frame and grid */}
               <rect
                 x={cx(0) - 8}
@@ -185,7 +185,7 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                 width={cx(COLS - 1) - cx(0) + 16}
                 height={cy(ROWS - 1) - cy(0) + 16}
                 fill="none"
-                stroke="#3a4a78"
+                stroke="#6b4a2b"
                 strokeWidth="2.4"
               />
               {Array.from({ length: ROWS }, (_, r) => (
@@ -195,7 +195,7 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                     y1={cy(r)}
                     x2={cx(COLS - 1)}
                     y2={cy(r)}
-                    stroke="#3a4a78"
+                    stroke="#6b4a2b"
                     strokeWidth={r === 0 || r === ROWS - 1 ? 2.2 : 1.4}
                     opacity={0.8}
                   />
@@ -209,7 +209,7 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                           y1={cy(r)}
                           x2={cx(c)}
                           y2={cy(r + 1)}
-                          stroke="#3a4a78"
+                          stroke="#6b4a2b"
                           strokeWidth="1.4"
                           opacity={0.8}
                         />
@@ -218,8 +218,8 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                     if (r === 4) {
                       return (
                         <g key={`col-${r}-${c}`}>
-                          <line x1={cx(c)} y1={cy(0)} x2={cx(c)} y2={cy(4)} stroke="#3a4a78" strokeWidth="1.4" opacity={0.8} />
-                          <line x1={cx(c)} y1={cy(5)} x2={cx(c)} y2={cy(9)} stroke="#3a4a78" strokeWidth="1.4" opacity={0.8} />
+                          <line x1={cx(c)} y1={cy(0)} x2={cx(c)} y2={cy(4)} stroke="#6b4a2b" strokeWidth="1.4" opacity={0.8} />
+                          <line x1={cx(c)} y1={cy(5)} x2={cx(c)} y2={cy(9)} stroke="#6b4a2b" strokeWidth="1.4" opacity={0.8} />
                         </g>
                       );
                     }
@@ -228,7 +228,7 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                 </g>
               ))}
               {/* Palaces */}
-              <g stroke="#3a4a78" strokeWidth="1.3" opacity="0.8">
+              <g stroke="#6b4a2b" strokeWidth="1.3" opacity="0.8">
                 <line x1={cx(3)} y1={cy(0)} x2={cx(5)} y2={cy(2)} />
                 <line x1={cx(5)} y1={cy(0)} x2={cx(3)} y2={cy(2)} />
                 <line x1={cx(3)} y1={cy(7)} x2={cx(5)} y2={cy(9)} />
@@ -240,7 +240,7 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                 textAnchor="middle"
                 fontSize="21"
                 fontWeight="700"
-                fill="#3a4a78"
+                fill="#6b4a2b"
                 opacity="0.6"
                 letterSpacing="4"
               >
@@ -252,7 +252,7 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                 textAnchor="middle"
                 fontSize="21"
                 fontWeight="700"
-                fill="#3a4a78"
+                fill="#6b4a2b"
                 opacity="0.6"
                 letterSpacing="4"
               >
@@ -266,7 +266,7 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                     cy={cy(state.lastMove.fromR)}
                     r={21}
                     fill="none"
-                    stroke="#6ea8ff"
+                    stroke="var(--color-primary)"
                     strokeWidth="2"
                     strokeDasharray="4 4"
                   />
@@ -275,7 +275,7 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                     cy={cy(state.lastMove.toR)}
                     r={22}
                     fill="none"
-                    stroke="#ff8fc7"
+                    stroke="var(--color-accent)"
                     strokeWidth="3"
                   />
                 </g>
@@ -294,18 +294,18 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                         cx={cx(c)}
                         cy={cy(r)}
                         r="19"
-                        fill={isRed ? "#fff5f2" : "#16213f"}
-                        stroke={isSel ? "#6ea8ff" : isRed ? "#e05a52" : "#6d8bd6"}
+                        fill={isRed ? "#fff6ea" : "#2a1e16"}
+                        stroke={isSel ? "var(--color-primary)" : isRed ? "#b93a30" : "#8a6a4a"}
                         strokeWidth={isSel ? 3.5 : 2}
                       />
-                      <circle cx={cx(c)} cy={cy(r)} r="15" fill="none" stroke={isRed ? "#e05a52" : "#6d8bd6"} strokeWidth="0.9" opacity="0.5" />
+                      <circle cx={cx(c)} cy={cy(r)} r="15" fill="none" stroke={isRed ? "#b93a30" : "#b08c66"} strokeWidth="0.9" opacity="0.5" />
                       <text
                         x={cx(c)}
                         y={cy(r) + 7}
                         textAnchor="middle"
                         fontSize="20"
                         fontWeight="800"
-                        fill={isRed ? "#c0392b" : "#e8efff"}
+                        fill={isRed ? "#a02c22" : "#f6ead8"}
                         style={{ fontFamily: "'Songti SC', 'SimSun', serif" }}
                       >
                         {label}
@@ -324,10 +324,11 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                     y={cy(r) - 23}
                     width={46}
                     height={46}
+                    rx={12}
                     fill="transparent"
                     className={
                       state.status === "playing" && myTurn
-                        ? "cursor-pointer"
+                        ? "xiangqi-cell-hit cursor-pointer"
                         : "cursor-default"
                     }
                     onClick={() => handleCell(r, c)}

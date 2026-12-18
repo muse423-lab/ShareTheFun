@@ -2,17 +2,18 @@ import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 
+import { handleRevealMove } from "@/lib/reveal";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-primary/70 focus-visible:ring-offset-2 focus-visible:ring-offset-night disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "reveal inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-primary/70 focus-visible:ring-offset-2 focus-visible:ring-offset-night disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
           "bg-primary text-primary-foreground shadow-glow hover:bg-primary-hover active:translate-y-px",
         secondary:
-          "border border-white/10 bg-elevated text-foreground hover:border-white/20 hover:bg-[#24315c]",
+          "border border-white/10 bg-elevated text-foreground hover:border-primary/30 hover:bg-white/[0.08]",
         outline:
           "border border-white/12 bg-transparent text-foreground hover:border-white/25 hover:bg-white/[0.06]",
         ghost: "text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",
@@ -46,6 +47,7 @@ export function Button({
   size,
   asChild = false,
   type = "button",
+  onMouseMove,
   ...props
 }: ButtonProps) {
   const Comp = asChild ? Slot : "button";
@@ -54,6 +56,10 @@ export function Button({
       type={asChild ? undefined : type}
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}
+      onMouseMove={(event: React.MouseEvent<HTMLElement>) => {
+        handleRevealMove(event);
+        onMouseMove?.(event as React.MouseEvent<HTMLButtonElement>);
+      }}
     />
   );
 }

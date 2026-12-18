@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "react";
 import { MonitorPlay } from "lucide-react";
 
+import { VoiceControl } from "@/components/room/VoiceControl";
+import { cn } from "@/lib/utils";
+
 import { getActivityPlugin, type ActivityActionSender } from "@/activities";
 import { t } from "@/i18n";
 import type { ChannelEnvelope } from "@/lib/activity-types";
@@ -56,11 +59,11 @@ export function StagePanel({
     <section
       ref={sectionRef}
       data-stf-stage
-      className="relative flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl border border-white/8 bg-panel shadow-card lg:min-h-0"
+      className="relative flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl border border-white/8 bg-[#0a0a12] shadow-card lg:min-h-0"
     >
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(640px_320px_at_50%_32%,rgba(110,168,255,0.12),transparent_72%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(640px_320px_at_50%_32%,var(--stf-glow-1),transparent_72%)]"
       />
       {stageActive && StageView && plugin ? (
         <>
@@ -105,6 +108,16 @@ export function StagePanel({
           </p>
         </div>
       )}
+      <div
+        className={cn(
+          "pointer-events-none absolute right-3 z-30 lg:hidden",
+          stage.kind === "listen" || stage.kind === "watch" ? "bottom-24" : "bottom-3",
+        )}
+      >
+        <div className="pointer-events-auto">
+          <VoiceControl />
+        </div>
+      </div>
     </section>
   );
 }

@@ -101,8 +101,8 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
           className={cn(
             "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border",
             color === "white"
-              ? "border-white/30 bg-[#f2f6ff] text-[#081226]"
-              : "border-white/20 bg-[#101a3a] text-white/80",
+              ? "border-[#b8ae9c] bg-[#f7f2e7] text-[#2a1c0e]"
+              : "border-[#3b3440] bg-[#17151c] text-white/80",
           )}
         >
           {color === "black" ? "●" : "○"}
@@ -157,12 +157,12 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
           <div className="flex min-h-0 flex-1 items-center justify-center">
             <svg
               viewBox={`0 0 ${total} ${total}`}
-              className="h-full max-h-full w-full max-w-full touch-none select-none rounded-xl shadow-card"
+              className="h-full max-h-full w-full max-w-full touch-none select-none rounded-2xl shadow-float"
               role="img"
               aria-label={t("feature.weiqi")}
               data-stf-weiqi-board
             >
-              <rect x="2" y="2" width={total - 4} height={total - 4} rx="14" fill="#dbe6fb" stroke="#0b1020" strokeWidth="4" />
+              <rect x="2" y="2" width={total - 4} height={total - 4} rx="20" fill="#e8cf9e" stroke="#4a2f1b" strokeWidth="8" />
               {Array.from({ length: size }, (_, i) => (
                 <g key={`grid-${i}`}>
                   <line
@@ -170,7 +170,7 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
                     y1={py(i)}
                     x2={px(size - 1)}
                     y2={py(i)}
-                    stroke="#3a4a78"
+                    stroke="#5a3b22"
                     strokeWidth="1.2"
                     opacity="0.75"
                   />
@@ -179,14 +179,14 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
                     y1={py(0)}
                     x2={px(i)}
                     y2={py(size - 1)}
-                    stroke="#3a4a78"
+                    stroke="#5a3b22"
                     strokeWidth="1.2"
                     opacity="0.75"
                   />
                 </g>
               ))}
               {starPoints(size).map(([r, c]) => (
-                <circle key={`star-${r}-${c}`} cx={px(c)} cy={py(r)} r={Math.max(2.6, CELL * 0.08)} fill="#3a4a78" />
+                <circle key={`star-${r}-${c}`} cx={px(c)} cy={py(r)} r={Math.max(2.6, CELL * 0.08)} fill="#5a3b22" />
               ))}
 
               {board.map((row, r) =>
@@ -200,15 +200,15 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
                         cx={px(c)}
                         cy={py(r)}
                         r={CELL * 0.45}
-                        fill={isBlack ? "#101a3a" : "#f2f6ff"}
-                        stroke={isBlack ? "#4b6fc4" : "#a9bde6"}
+                        fill={isBlack ? "#17151c" : "#f7f2e7"}
+                        stroke={isBlack ? "#3b3440" : "#b8ae9c"}
                         strokeWidth="1.5"
                       />
                       <circle
                         cx={px(c) - CELL * 0.14}
                         cy={py(r) - CELL * 0.14}
                         r={CELL * 0.1}
-                        fill={isBlack ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.95)"}
+                        fill={isBlack ? "rgba(255,255,255,0.30)" : "rgba(255,255,255,0.95)"}
                       />
                     </g>
                   );
@@ -221,7 +221,7 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
                   cy={py(state.lastMove.r)}
                   r={CELL * 0.5}
                   fill="none"
-                  stroke="#ff8fc7"
+                  stroke="var(--color-accent)"
                   strokeWidth="2.4"
                   pointerEvents="none"
                 />
@@ -236,8 +236,9 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
                     y={py(r) - CELL / 2}
                     width={CELL}
                     height={CELL}
+                    rx={Math.min(12, CELL * 0.22)}
                     fill="transparent"
-                    className={myTurn && (board[r]?.[c] ?? 0) === 0 ? "cursor-pointer" : "cursor-default"}
+                    className={myTurn && (board[r]?.[c] ?? 0) === 0 ? "weiqi-cell-hit cursor-pointer" : "cursor-default"}
                     onClick={() => handlePoint(r, c)}
                   />
                 )),

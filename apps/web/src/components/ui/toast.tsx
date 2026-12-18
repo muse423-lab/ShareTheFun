@@ -63,7 +63,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={item.id}
               role="status"
               className={cn(
-                "toast-in flex items-start gap-2.5 rounded-xl border border-white/10 bg-elevated px-4 py-3 text-sm font-medium text-foreground shadow-float",
+                "toast-in acrylic flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm font-medium text-foreground",
                 item.kind === "error" && "border-destructive/35",
               )}
             >

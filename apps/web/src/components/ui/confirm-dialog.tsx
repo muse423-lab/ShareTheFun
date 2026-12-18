@@ -37,8 +37,8 @@ export function ConfirmDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/45" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-[60] max-h-[80vh] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-white/10 bg-elevated p-6 shadow-float focus:outline-none">
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-[2px]" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[60] max-h-[80vh] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto acrylic rounded-2xl p-6 focus:outline-none">
           <div className="flex items-start justify-between gap-3">
             <span
               className={cn(

@@ -25,6 +25,7 @@ var (
 	ErrInvalidPassword    = errors.New("房间密码长度需为 4–64 个字符")
 	ErrInvalidMaxMembers  = errors.New("房间人数上限需为 2–8 人")
 	ErrInvalidVisibility  = errors.New("房间可见性只能是 public 或 private")
+	ErrInvalidThemeColor  = errors.New("房间主题色需为 #RRGGBB 格式")
 
 	ErrPublicRoomHasPassword    = errors.New("公开房间不能设置密码")
 	ErrPrivateRoomNeedsPassword = errors.New("私密房间必须设置密码")
@@ -92,6 +93,29 @@ func ValidateRoomPassword(pw string) error {
 func ValidateMaxMembers(n int) error {
 	if n < MinMembers || n > MaxMembers {
 		return ErrInvalidMaxMembers
+	}
+	return nil
+}
+
+// NormalizeThemeColor trims and lower-cases a theme color; empty inherits the
+// global default theme.
+func NormalizeThemeColor(raw string) string {
+	return strings.ToLower(strings.TrimSpace(raw))
+}
+
+// ValidateThemeColor accepts an empty string (default theme) or #rrggbb.
+func ValidateThemeColor(color string) error {
+	if color == "" {
+		return nil
+	}
+	if len(color) != 7 || color[0] != '#' {
+		return ErrInvalidThemeColor
+	}
+	for i := 1; i < 7; i++ {
+		ch := color[i]
+		if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')) {
+			return ErrInvalidThemeColor
+		}
 	}
 	return nil
 }

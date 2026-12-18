@@ -1,5 +1,5 @@
 -- name: CreateRoom :one
-INSERT INTO rooms (code, name, description, owner_id, visibility, password_hash, max_members, tags)
+INSERT INTO rooms (code, name, description, owner_id, visibility, password_hash, max_members, tags, theme_color)
 VALUES (
     sqlc.arg(code),
     sqlc.arg(name),
@@ -8,7 +8,8 @@ VALUES (
     sqlc.arg(visibility),
     sqlc.narg(password_hash),
     sqlc.arg(max_members),
-    sqlc.arg(tags)
+    sqlc.arg(tags),
+    sqlc.arg(theme_color)
 )
 RETURNING *;
 
@@ -60,6 +61,7 @@ SET name          = sqlc.arg(name),
     password_hash = sqlc.narg(password_hash),
     max_members   = sqlc.arg(max_members),
     tags          = sqlc.arg(tags),
+    theme_color   = sqlc.arg(theme_color),
     updated_at    = now()
 WHERE id = sqlc.arg(id)
 RETURNING *;

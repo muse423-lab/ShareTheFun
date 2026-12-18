@@ -22,7 +22,7 @@ func (q *Queries) AdminDeleteUser(ctx context.Context, id uuid.UUID) error {
 }
 
 const adminListRooms = `-- name: AdminListRooms :many
-SELECT r.id, r.code, r.name, r.description, r.owner_id, r.visibility, r.password_hash, r.max_members, r.tags, r.last_active_at, r.created_at, r.updated_at,
+SELECT r.id, r.code, r.name, r.description, r.owner_id, r.visibility, r.password_hash, r.max_members, r.tags, r.last_active_at, r.created_at, r.updated_at, r.theme_color,
        u.display_name AS owner_name,
        (SELECT COUNT(*) FROM room_members m WHERE m.room_id = r.id)::int AS member_count
 FROM rooms r
@@ -56,6 +56,7 @@ type AdminListRoomsRow struct {
 	LastActiveAt time.Time `json:"last_active_at"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	ThemeColor   string    `json:"theme_color"`
 	OwnerName    string    `json:"owner_name"`
 	MemberCount  int32     `json:"member_count"`
 }
@@ -82,6 +83,7 @@ func (q *Queries) AdminListRooms(ctx context.Context, arg AdminListRoomsParams) 
 			&i.LastActiveAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ThemeColor,
 			&i.OwnerName,
 			&i.MemberCount,
 		); err != nil {

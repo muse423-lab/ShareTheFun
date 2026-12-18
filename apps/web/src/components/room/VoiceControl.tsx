@@ -53,7 +53,7 @@ export function VoiceControl() {
   }
 
   return (
-    <div className="flex items-center gap-0.5 rounded-full border border-white/10 bg-white/[0.04] p-0.5">
+    <div className="acrylic-soft flex items-center gap-0.5 rounded-full p-0.5">
       <span
         className={cn(
           "ml-1.5 mr-0.5 h-2 w-2 shrink-0 rounded-full",

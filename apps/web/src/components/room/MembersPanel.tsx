@@ -149,14 +149,14 @@ export function MembersPanel({ code, members, online, currentUserId, speaking }:
                 onClick={(e) => handleRowClick(e, m)}
                 className={cn(
                   "group flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors",
-                  isSpeaking ? "bg-mint/[0.08]" : "hover:bg-white/[0.03]",
+                  isSpeaking ? "bg-primary/[0.10]" : "hover:bg-white/[0.04]",
                   canManage ? "cursor-pointer" : "cursor-default",
                 )}
               >
                 <div
                   className={cn(
                     "relative shrink-0 rounded-full transition-all",
-                    isSpeaking && "ring-2 ring-mint ring-offset-2 ring-offset-panel",
+                    isSpeaking && "speaking-ring",
                   )}
                 >
                   <MemberAvatar member={m} />
@@ -179,7 +179,7 @@ export function MembersPanel({ code, members, online, currentUserId, speaking }:
                   <p
                     className={cn(
                       "text-[10px] font-medium",
-                      isSpeaking ? "text-mint" : "text-muted-foreground",
+                      isSpeaking ? "text-primary" : "text-muted-foreground",
                     )}
                   >
                     {isOnline

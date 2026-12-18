@@ -92,8 +92,8 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
           className={cn(
             "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold",
             color === "black"
-              ? "border-white/20 bg-[#101a3a] text-white/80"
-              : "border-white/30 bg-[#f2f6ff] text-[#081226]",
+              ? "border-[#3b3440] bg-[#17151c] text-white/80"
+              : "border-[#b8ae9c] bg-[#f7f2e7] text-[#2a1c0e]",
           )}
         >
           {color === "black" ? "●" : "○"}
@@ -145,12 +145,24 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
           <div className="flex min-h-0 flex-1 items-center justify-center">
           <svg
             viewBox="0 0 560 560"
-            className="h-full max-h-full w-full max-w-full touch-none select-none rounded-xl shadow-card"
+            className="h-full max-h-full w-full max-w-full touch-none select-none rounded-2xl shadow-float"
             role="img"
             aria-label={t("feature.gomoku")}
             data-stf-gomoku-board
           >
-            <rect x="2" y="2" width="556" height="556" rx="16" fill="#dbe6fb" stroke="#0b1020" strokeWidth="4" />
+            <defs>
+              <linearGradient id="gomoku-wood" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#eac58f" />
+                <stop offset="55%" stopColor="#d2a366" />
+                <stop offset="100%" stopColor="#b9864a" />
+              </linearGradient>
+              <pattern id="gomoku-grain" width="64" height="18" patternUnits="userSpaceOnUse">
+                <path d="M0 9 Q32 3 64 9" stroke="rgba(92,52,18,0.22)" strokeWidth="1.2" fill="none" />
+                <path d="M0 16 Q32 11 64 16" stroke="rgba(255,255,255,0.10)" strokeWidth="1" fill="none" />
+              </pattern>
+            </defs>
+            <rect x="2" y="2" width="556" height="556" rx="20" fill="url(#gomoku-wood)" stroke="#3a2414" strokeWidth="8" />
+            <rect x="10" y="10" width="540" height="540" rx="14" fill="url(#gomoku-grain)" />
             {Array.from({ length: SIZE }, (_, i) => (
               <g key={i}>
                 <line
@@ -158,7 +170,7 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                   y1={coord(i)}
                   x2={coord(SIZE - 1)}
                   y2={coord(i)}
-                  stroke="#3a4a78"
+                  stroke="#4a2c12"
                   strokeWidth={1.4}
                   opacity={0.7}
                 />
@@ -167,14 +179,14 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                   y1={coord(0)}
                   x2={coord(i)}
                   y2={coord(SIZE - 1)}
-                  stroke="#3a4a78"
+                  stroke="#4a2c12"
                   strokeWidth={1.4}
                   opacity={0.7}
                 />
               </g>
             ))}
             {STAR_POINTS.map(([r, c]) => (
-              <circle key={`star-${r}-${c}`} cx={coord(c)} cy={coord(r)} r={4} fill="#3a4a78" />
+              <circle key={`star-${r}-${c}`} cx={coord(c)} cy={coord(r)} r={4} fill="#4a2c12" />
             ))}
             {board.map((row, r) =>
               (row ?? []).map((cell, c) =>
@@ -190,8 +202,8 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                       cx={coord(c)}
                       cy={coord(r)}
                       r={16}
-                      fill={cell === 1 ? "#101a3a" : "#f2f6ff"}
-                      stroke={cell === 1 ? "#4b6fc4" : "#a9bde6"}
+                      fill={cell === 1 ? "#17151c" : "#f7f2e7"}
+                      stroke={cell === 1 ? "#3b3440" : "#b8ae9c"}
                       strokeWidth={2}
                     />
                     <circle
@@ -199,7 +211,7 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                       cy={coord(r) - 5}
                       r={3.5}
                       fill={
-                        cell === 1 ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.95)"
+                        cell === 1 ? "rgba(255,255,255,0.30)" : "rgba(255,255,255,0.95)"
                       }
                     />
                   </g>
@@ -211,8 +223,8 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                 cx={coord(state.lastMove.c)}
                 cy={coord(state.lastMove.r)}
                 r={6}
-                fill="#6ea8ff"
-                stroke="#0b1020"
+                fill="var(--color-primary)"
+                stroke="#2a1c0e"
                 strokeWidth={2}
               />
             )}
@@ -223,7 +235,7 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                 cy={coord(r)}
                 r={19}
                 fill="none"
-                stroke="#ff8fc7"
+                stroke="var(--color-accent)"
                 strokeWidth={4}
               />
             ))}
@@ -236,8 +248,9 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                   y={coord(r) - 16}
                   width={32}
                   height={32}
+                  rx={14}
                   fill="transparent"
-                  className={canPlay && !cell ? "cursor-pointer" : "cursor-default"}
+                  className={canPlay && !cell ? "gomoku-cell-hit cursor-pointer" : "cursor-default"}
                   onClick={() => handleCell(r, c)}
                 />
               )),
@@ -302,9 +315,9 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/45" />
+          <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-[2px]" />
           <Dialog.Content
-            className="fixed left-1/2 top-1/2 z-[60] max-h-[80vh] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-white/10 bg-elevated p-6 shadow-float focus:outline-none"
+            className="fixed left-1/2 top-1/2 z-[60] max-h-[80vh] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto acrylic rounded-2xl p-6 focus:outline-none"
             data-stf-gomoku-end-dialog
           >
             <div className="flex items-start justify-between gap-3">
@@ -335,7 +348,8 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
                     checked={swapFirst}
                     disabled={pending}
                     onChange={(e) => setSwapFirst(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-[#6ea8ff]"
+                    style={{ accentColor: "var(--color-primary)" }}
+                    className="mt-0.5 h-4 w-4"
                   />
                   <span>
                     <span className="block text-sm font-semibold text-foreground">

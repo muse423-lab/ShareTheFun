@@ -467,7 +467,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                   key={entry.id}
                   data-stf-file-active={isActiveFile(entry) ? "true" : undefined}
                   className={cn(
-                    "group flex items-center gap-1.5 rounded-lg border px-1.5 py-1 transition-colors",
+                    "reveal group flex items-center gap-1.5 rounded-lg border px-1.5 py-1 transition-colors",
                     isActiveFile(entry)
                       ? "border-primary/45 bg-primary/15"
                       : "border-transparent hover:bg-white/[0.04]",

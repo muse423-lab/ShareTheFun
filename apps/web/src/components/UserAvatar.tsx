@@ -3,12 +3,12 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 const GRADIENTS = [
-  "from-[#6ea8ff] to-[#9be7ff]",
-  "from-[#c4b5fd] to-[#ff9ed2]",
-  "from-[#7dd3fc] to-[#7ce8d5]",
-  "from-[#ff9ed2] to-[#c4b5fd]",
-  "from-[#7ce8d5] to-[#6ea8ff]",
-  "from-[#9be7ff] to-[#c4b5fd]",
+  "from-primary to-accent",
+  "from-accent to-primary",
+  "from-mint to-sky",
+  "from-accent to-mint",
+  "from-primary to-sky",
+  "from-mint to-accent",
 ];
 
 /** Deterministic cool gradient derived from a name. */

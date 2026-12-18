@@ -57,13 +57,13 @@ function CardFace({
   const info = cardInfo(card);
   const isJoker = card >= 52;
   const cls = cn(
-    "relative flex flex-col items-center justify-center rounded-md border bg-[#f6f8ff] shadow-card transition-transform",
+    "relative flex flex-col items-center justify-center rounded-md border bg-[#fbf6ea] shadow-card transition-transform",
     small ? "h-10 w-8 text-[10px]" : "h-14 w-10 text-xs",
     isJoker ? "text-[11px] font-bold" : "font-bold",
-    info.red ? "text-[#c0392b]" : "text-[#0b1020]",
+    info.red ? "text-[#b3261e]" : "text-[#2a1e16]",
     selected
       ? "-translate-y-2 border-primary ring-2 ring-primary/60"
-      : "border-white/25 hover:border-primary/50",
+      : "border-[#d9c9ae] hover:-translate-y-0.5 hover:border-primary/60",
     onClick && "cursor-pointer",
   );
   const content = (
@@ -254,7 +254,7 @@ export function DoudizhuView({
             </span>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-white/8 bg-[linear-gradient(160deg,#11294d_0%,#0d2040_46%,#091831_100%)] p-3">
+          <div className="game-felt flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-2xl p-4">
             {state.kitty && state.kitty.length > 0 && (
               <div className="flex flex-col items-center gap-1">
                 <span className="text-[10px] font-semibold tracking-wider text-muted-foreground">

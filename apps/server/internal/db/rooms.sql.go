@@ -43,7 +43,7 @@ func (q *Queries) CountRoomMembers(ctx context.Context, roomID uuid.UUID) (int32
 }
 
 const createRoom = `-- name: CreateRoom :one
-INSERT INTO rooms (code, name, description, owner_id, visibility, password_hash, max_members, tags)
+INSERT INTO rooms (code, name, description, owner_id, visibility, password_hash, max_members, tags, theme_color)
 VALUES (
     $1,
     $2,
@@ -52,9 +52,10 @@ VALUES (
     $5,
     $6,
     $7,
-    $8
+    $8,
+    $9
 )
-RETURNING id, code, name, description, owner_id, visibility, password_hash, max_members, tags, last_active_at, created_at, updated_at
+RETURNING id, code, name, description, owner_id, visibility, password_hash, max_members, tags, last_active_at, created_at, updated_at, theme_color
 `
 
 type CreateRoomParams struct {
@@ -66,6 +67,7 @@ type CreateRoomParams struct {
 	PasswordHash *string   `json:"password_hash"`
 	MaxMembers   int32     `json:"max_members"`
 	Tags         []string  `json:"tags"`
+	ThemeColor   string    `json:"theme_color"`
 }
 
 func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (Room, error) {
@@ -78,6 +80,7 @@ func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (Room, e
 		arg.PasswordHash,
 		arg.MaxMembers,
 		arg.Tags,
+		arg.ThemeColor,
 	)
 	var i Room
 	err := row.Scan(
@@ -93,6 +96,7 @@ func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (Room, e
 		&i.LastActiveAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ThemeColor,
 	)
 	return i, err
 }
@@ -107,7 +111,7 @@ func (q *Queries) DeleteRoom(ctx context.Context, id uuid.UUID) error {
 }
 
 const getRoomByCode = `-- name: GetRoomByCode :one
-SELECT id, code, name, description, owner_id, visibility, password_hash, max_members, tags, last_active_at, created_at, updated_at
+SELECT id, code, name, description, owner_id, visibility, password_hash, max_members, tags, last_active_at, created_at, updated_at, theme_color
 FROM rooms
 WHERE code = $1
 `
@@ -128,12 +132,13 @@ func (q *Queries) GetRoomByCode(ctx context.Context, code string) (Room, error) 
 		&i.LastActiveAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ThemeColor,
 	)
 	return i, err
 }
 
 const getRoomByID = `-- name: GetRoomByID :one
-SELECT id, code, name, description, owner_id, visibility, password_hash, max_members, tags, last_active_at, created_at, updated_at
+SELECT id, code, name, description, owner_id, visibility, password_hash, max_members, tags, last_active_at, created_at, updated_at, theme_color
 FROM rooms
 WHERE id = $1
 `
@@ -154,6 +159,7 @@ func (q *Queries) GetRoomByID(ctx context.Context, id uuid.UUID) (Room, error) {
 		&i.LastActiveAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ThemeColor,
 	)
 	return i, err
 }
@@ -202,7 +208,7 @@ func (q *Queries) GetRoomSnapshot(ctx context.Context, roomID uuid.UUID) (RoomSn
 }
 
 const listPublicRooms = `-- name: ListPublicRooms :many
-SELECT r.id, r.code, r.name, r.description, r.owner_id, r.visibility, r.password_hash, r.max_members, r.tags, r.last_active_at, r.created_at, r.updated_at,
+SELECT r.id, r.code, r.name, r.description, r.owner_id, r.visibility, r.password_hash, r.max_members, r.tags, r.last_active_at, r.created_at, r.updated_at, r.theme_color,
        u.display_name AS owner_name,
        (SELECT COUNT(*) FROM room_members m WHERE m.room_id = r.id)::int AS member_count
 FROM rooms r
@@ -240,6 +246,7 @@ type ListPublicRoomsRow struct {
 	LastActiveAt time.Time `json:"last_active_at"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	ThemeColor   string    `json:"theme_color"`
 	OwnerName    string    `json:"owner_name"`
 	MemberCount  int32     `json:"member_count"`
 }
@@ -266,6 +273,7 @@ func (q *Queries) ListPublicRooms(ctx context.Context, arg ListPublicRoomsParams
 			&i.LastActiveAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ThemeColor,
 			&i.OwnerName,
 			&i.MemberCount,
 		); err != nil {
@@ -338,7 +346,7 @@ func (q *Queries) ListRoomMembers(ctx context.Context, roomID uuid.UUID) ([]List
 }
 
 const listUserRooms = `-- name: ListUserRooms :many
-SELECT r.id, r.code, r.name, r.description, r.owner_id, r.visibility, r.password_hash, r.max_members, r.tags, r.last_active_at, r.created_at, r.updated_at,
+SELECT r.id, r.code, r.name, r.description, r.owner_id, r.visibility, r.password_hash, r.max_members, r.tags, r.last_active_at, r.created_at, r.updated_at, r.theme_color,
        u.display_name AS owner_name,
        m.role AS my_role,
        (SELECT COUNT(*) FROM room_members mm WHERE mm.room_id = r.id)::int AS member_count
@@ -368,6 +376,7 @@ type ListUserRoomsRow struct {
 	LastActiveAt time.Time `json:"last_active_at"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	ThemeColor   string    `json:"theme_color"`
 	OwnerName    string    `json:"owner_name"`
 	MyRole       string    `json:"my_role"`
 	MemberCount  int32     `json:"member_count"`
@@ -395,6 +404,7 @@ func (q *Queries) ListUserRooms(ctx context.Context, arg ListUserRoomsParams) ([
 			&i.LastActiveAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ThemeColor,
 			&i.OwnerName,
 			&i.MyRole,
 			&i.MemberCount,
@@ -460,9 +470,10 @@ SET name          = $1,
     password_hash = $4,
     max_members   = $5,
     tags          = $6,
+    theme_color   = $7,
     updated_at    = now()
-WHERE id = $7
-RETURNING id, code, name, description, owner_id, visibility, password_hash, max_members, tags, last_active_at, created_at, updated_at
+WHERE id = $8
+RETURNING id, code, name, description, owner_id, visibility, password_hash, max_members, tags, last_active_at, created_at, updated_at, theme_color
 `
 
 type UpdateRoomParams struct {
@@ -472,6 +483,7 @@ type UpdateRoomParams struct {
 	PasswordHash *string   `json:"password_hash"`
 	MaxMembers   int32     `json:"max_members"`
 	Tags         []string  `json:"tags"`
+	ThemeColor   string    `json:"theme_color"`
 	ID           uuid.UUID `json:"id"`
 }
 
@@ -483,6 +495,7 @@ func (q *Queries) UpdateRoom(ctx context.Context, arg UpdateRoomParams) (Room, e
 		arg.PasswordHash,
 		arg.MaxMembers,
 		arg.Tags,
+		arg.ThemeColor,
 		arg.ID,
 	)
 	var i Room
@@ -499,6 +512,7 @@ func (q *Queries) UpdateRoom(ctx context.Context, arg UpdateRoomParams) (Room, e
 		&i.LastActiveAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ThemeColor,
 	)
 	return i, err
 }

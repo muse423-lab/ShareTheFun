@@ -88,18 +88,25 @@ func (s *Server) roomToAPI(r db.Room, ownerName string, memberCount int, myRole 
 		tags = []string{}
 	}
 	return api.Room{
-		Id:           r.ID.String(),
-		Code:         r.Code,
-		Name:         r.Name,
-		Description:  r.Description,
-		Visibility:   api.RoomVisibility(r.Visibility),
-		OwnerId:      r.OwnerID.String(),
-		OwnerName:    ownerName,
-		HasPassword:  r.PasswordHash != nil,
-		MaxMembers:   int(r.MaxMembers),
-		MemberCount:  memberCount,
-		OnlineCount:  s.hub.OnlineCount(r.ID),
-		Tags:         tags,
+		Id:          r.ID.String(),
+		Code:        r.Code,
+		Name:        r.Name,
+		Description: r.Description,
+		Visibility:  api.RoomVisibility(r.Visibility),
+		OwnerId:     r.OwnerID.String(),
+		OwnerName:   ownerName,
+		HasPassword: r.PasswordHash != nil,
+		MaxMembers:  int(r.MaxMembers),
+		MemberCount: memberCount,
+		OnlineCount: s.hub.OnlineCount(r.ID),
+		Tags:        tags,
+		ThemeColor:  r.ThemeColor,
+		CurrentActivity: func() *string {
+			if kind := s.activity.CurrentStageKind(r.ID); kind != "" {
+				return &kind
+			}
+			return nil
+		}(),
 		CreatedAt:    r.CreatedAt.UTC(),
 		LastActiveAt: r.LastActiveAt.UTC(),
 		MyRole:       myRole,
@@ -181,7 +188,7 @@ func (s *Server) handleListRooms(c *gin.Context) {
 		items = append(items, s.roomToAPI(db.Room{
 			ID: r.ID, Code: r.Code, Name: r.Name, Description: r.Description, OwnerID: r.OwnerID,
 			Visibility: r.Visibility, PasswordHash: r.PasswordHash, MaxMembers: r.MaxMembers,
-			Tags: r.Tags, LastActiveAt: r.LastActiveAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			Tags: r.Tags, ThemeColor: r.ThemeColor, LastActiveAt: r.LastActiveAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		}, r.OwnerName, int(r.MemberCount), nil))
 	}
 	c.JSON(http.StatusOK, api.RoomListResponse{Items: items})
@@ -206,7 +213,7 @@ func (s *Server) handleListMyRooms(c *gin.Context) {
 		items = append(items, s.roomToAPI(db.Room{
 			ID: r.ID, Code: r.Code, Name: r.Name, Description: r.Description, OwnerID: r.OwnerID,
 			Visibility: r.Visibility, PasswordHash: r.PasswordHash, MaxMembers: r.MaxMembers,
-			Tags: r.Tags, LastActiveAt: r.LastActiveAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			Tags: r.Tags, ThemeColor: r.ThemeColor, LastActiveAt: r.LastActiveAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		}, r.OwnerName, int(r.MemberCount), &role))
 	}
 	c.JSON(http.StatusOK, api.RoomListResponse{Items: items})
@@ -254,6 +261,14 @@ func (s *Server) handleCreateRoom(c *gin.Context) {
 		tags = room.NormalizeTags(*req.Tags)
 		if err := room.ValidateTags(tags); err != nil {
 			abortError(c, http.StatusBadRequest, "invalid_tags", err.Error())
+			return
+		}
+	}
+	themeColor := ""
+	if req.ThemeColor != nil {
+		themeColor = room.NormalizeThemeColor(*req.ThemeColor)
+		if err := room.ValidateThemeColor(themeColor); err != nil {
+			abortError(c, http.StatusBadRequest, "invalid_theme_color", err.Error())
 			return
 		}
 	}
@@ -313,6 +328,7 @@ func (s *Server) handleCreateRoom(c *gin.Context) {
 			PasswordHash: passwordHash,
 			MaxMembers:   int32(maxMembers),
 			Tags:         tags,
+			ThemeColor:   themeColor,
 		})
 		if err == nil {
 			if err = qtx.AddRoomMember(ctx, db.AddRoomMemberParams{RoomID: r.ID, UserID: user.ID, Role: "owner"}); err == nil {
@@ -448,6 +464,14 @@ func (s *Server) handleUpdateRoom(c *gin.Context) {
 			return
 		}
 	}
+	themeColor := r.ThemeColor
+	if req.ThemeColor != nil {
+		themeColor = room.NormalizeThemeColor(*req.ThemeColor)
+		if err := room.ValidateThemeColor(themeColor); err != nil {
+			abortError(c, http.StatusBadRequest, "invalid_theme_color", err.Error())
+			return
+		}
+	}
 	passwordHash := r.PasswordHash
 	if req.Password != nil {
 		if *req.Password == "" {
@@ -495,6 +519,7 @@ func (s *Server) handleUpdateRoom(c *gin.Context) {
 		PasswordHash: passwordHash,
 		MaxMembers:   int32(maxMembers),
 		Tags:         tags,
+		ThemeColor:   themeColor,
 		ID:           r.ID,
 	})
 	if err != nil {

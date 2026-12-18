@@ -246,6 +246,18 @@ func (s *Service) Snapshot(ctx context.Context, roomID uuid.UUID) (stage Channel
 	return envelopeOf(ChannelStage, live.stage), envelopeOf(ChannelAudio, live.audio)
 }
 
+// CurrentStageKind returns the live foreground stage activity kind for a room
+// without loading or restoring persisted state. Empty when the room is idle.
+func (s *Service) CurrentStageKind(roomID uuid.UUID) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	live, ok := s.rooms[roomID]
+	if !ok {
+		return ""
+	}
+	return live.stage.kind
+}
+
 func toPersisted(ch channelState) persistedChannel {
 	pc := persistedChannel{Kind: ch.kind, UpdatedBy: ch.updatedBy, UpdatedAt: ch.updatedAt}
 	if ch.state != nil {

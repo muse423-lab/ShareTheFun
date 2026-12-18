@@ -32,6 +32,7 @@ import { MediaMeshProvider, useMediaMesh } from "@/hooks/useMediaMesh";
 import { useRoomRealtime } from "@/hooks/useRoomRealtime";
 import { t } from "@/i18n";
 import { api, ApiError, type Room, type RoomDetail, type RoomMember } from "@/lib/api";
+import { applyThemeColor, resetThemeColor } from "@/lib/material-theme";
 import { WS_EVENT_TYPES } from "@/lib/realtime-types";
 import { useAuthStore } from "@/stores/auth";
 import { cn } from "@/lib/utils";
@@ -403,6 +404,15 @@ function MemberRoomView({
   const canManageRoom = room.myRole === "owner" || room.myRole === "admin";
   const panelTab: "chat" | "members" | "manage" = activeTab === "stage" ? "chat" : activeTab;
 
+  // Room-scoped Material You theme: override CSS variables on entry, restore
+  // the global default theme when leaving the room.
+  useEffect(() => {
+    applyThemeColor(room.themeColor);
+    return () => {
+      resetThemeColor();
+    };
+  }, [room.themeColor]);
+
   const sideTabs: { key: "chat" | "members" | "manage"; label: string; dot?: boolean }[] = [
     { key: "chat", label: t("room.tab.chat"), dot: chatDot },
     { key: "members", label: t("room.tab.members"), dot: membersDot },
@@ -491,9 +501,9 @@ function MemberRoomView({
         {/* Theater / main stage */}
         <div
           className={cn(
-            "min-h-0 min-w-0",
+            "min-h-0 min-w-0 transition-opacity",
             !isDesktop && "h-[calc(100dvh-11rem)]",
-            !isDesktop && activeTab !== "stage" && "hidden",
+            !isDesktop && activeTab !== "stage" && "opacity-40",
           )}
         >
           <StagePanel
@@ -515,14 +525,25 @@ function MemberRoomView({
 
         {/* Right side panel (tabs) */}
         <aside
-          className={cn("min-h-0 min-w-0", !isDesktop && activeTab === "stage" && "hidden")}
+          className={cn(
+            "min-h-0 min-w-0",
+            !isDesktop && activeTab === "stage" && "hidden",
+            !isDesktop &&
+              activeTab !== "stage" &&
+              "fixed inset-x-2.5 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30",
+          )}
         >
           <div
             className={cn(
-              "flex flex-col overflow-hidden rounded-2xl border border-white/8 bg-panel shadow-card",
-              isDesktop ? "h-full" : "h-[calc(100dvh-11.5rem)] min-h-[420px]",
+              "flex flex-col overflow-hidden",
+              isDesktop
+                ? "acrylic h-full rounded-2xl"
+                : "acrylic animate-sheet-up h-[min(70dvh,560px)] min-h-[340px] rounded-3xl",
             )}
           >
+            {!isDesktop && (
+              <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-white/20" aria-hidden />
+            )}
             <div
               role="tablist"
               aria-label={t("room.tab.chat")}
@@ -536,7 +557,7 @@ function MemberRoomView({
                   aria-selected={panelTab === tab.key}
                   onClick={() => setActiveTab(tab.key)}
                   className={cn(
-                    "relative flex h-10 cursor-pointer items-center gap-1.5 px-3 text-[13px] font-semibold transition-colors",
+                    "relative flex h-11 cursor-pointer items-center gap-1.5 px-3 text-[13px] font-semibold transition-colors",
                     panelTab === tab.key
                       ? "text-foreground"
                       : "text-muted-foreground hover:text-foreground",
@@ -606,7 +627,7 @@ function MemberRoomView({
                     type="button"
                     onClick={() => setActiveTab(key)}
                     className={cn(
-                      "relative flex cursor-pointer flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors",
+                      "relative flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors",
                       active ? "text-primary" : "text-muted-foreground",
                     )}
                   >
