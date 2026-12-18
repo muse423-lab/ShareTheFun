@@ -314,10 +314,10 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                   setAddOpen(true);
                 }}
                 title={t("room.files.add.mode.folder")}
-                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/10 bg-white/[0.03] px-2 text-[10px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                aria-label={t("room.files.add.mode.folder")}
+                className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border border-white/10 bg-white/[0.03] text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
               >
-                <FolderPlus className="h-3 w-3" />
-                {t("room.files.add.mode.folder")}
+                <FolderPlus className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
@@ -326,10 +326,10 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                   setAddOpen(true);
                 }}
                 title={t("room.files.add")}
-                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-primary/40 bg-primary/15 px-2 text-[10px] font-semibold text-primary transition-colors hover:bg-primary/25"
+                aria-label={t("room.files.add")}
+                className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border border-primary/40 bg-primary/15 text-primary transition-colors hover:bg-primary/25"
               >
-                <Plus className="h-3 w-3" />
-                {t("room.files.add")}
+                <Plus className="h-3.5 w-3.5" />
               </button>
             </>
           )}
