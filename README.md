@@ -13,6 +13,7 @@ ShareTheFun 是一个可自托管的多人实时共享房间平台：无论相�
 ![React](https://img.shields.io/badge/React-19-61dafb.svg)
 ![Tests](https://img.shields.io/badge/tests-Go%20%2B%20Vitest%20%2B%20Playwright-2ea44f.svg)
 ![Status](https://img.shields.io/badge/status-MVP%20complete-ff7a59.svg)
+[![Release](https://img.shields.io/badge/release-v0.0.1-c4b5fd.svg)](https://github.com/muse423-lab/ShareTheFun/releases/tag/v0.0.1)
 
 ## 界面预览
 
@@ -35,6 +36,10 @@ ShareTheFun 是一个可自托管的多人实时共享房间平台：无论相�
 | 五子棋 | 你画我猜 |
 |---|---|
 | ![五子棋](docs/screenshots/gomoku.png) | ![你画我猜](docs/screenshots/draw-guess.png) |
+
+| 亮色主题 · 房间大厅 | 亮色主题 · 一起听 |
+|---|---|
+| ![亮色大厅](docs/screenshots/light-lobby.png) | ![亮色一起听](docs/screenshots/light-listen.png) |
 
 ## 核心特性
 
@@ -157,6 +162,10 @@ cp deploy/.env.example deploy/.env   # 修改密码、TURN_SECRET、SITE_ADDRESS
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — 生产部署、HTTPS、TURN/NAT、备份升级与排障
 - [`docs/DEMO.md`](docs/DEMO.md) — 5–8 分钟演示/录屏脚本
 - [`packages/shared/openapi.yaml`](packages/shared/openapi.yaml) — HTTP 契约（唯一事实来源）
+
+## 版本
+
+当前版本 **v0.0.1**：首个开源版本，仅提供源代码——GitHub Releases 仅附自动生成的 Source code 归档，不包含预编译二进制或 Docker 镜像。版本记录见 [Releases](https://github.com/muse423-lab/ShareTheFun/releases)。
 
 ## 开源协议
 
