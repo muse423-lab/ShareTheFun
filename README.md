@@ -6,6 +6,8 @@ ShareTheFun 是一个可自托管的多人实时共享房间平台：无论相�
 
 项目源于一个简单的想法：想和异地的朋友、伴侣、家人一起追番、听歌、下一盘棋，或者只是开着语音聊聊天。于是把「一起做任何事」抽象为 **同步引擎 + 插件化活动**，让每一种「一起」都能被装进同一个房间。
 
+项目地址：<https://github.com/muse423-lab/ShareTheFun>
+
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8.svg)
 ![React](https://img.shields.io/badge/React-19-61dafb.svg)
@@ -75,6 +77,10 @@ Browser (React 19 SPA)                      Caddy (:80/:443, static + /api proxy
 **环境要求**：Go 1.24+（开发使用 1.26）、Node.js 24+、Docker Desktop（或任意 Docker + Compose）。
 
 ```bash
+# 0. 克隆仓库
+git clone https://github.com/muse423-lab/ShareTheFun.git
+cd ShareTheFun
+
 # 1. 安装依赖并生成 TypeScript 类型
 npm install
 npm run gen:ts
