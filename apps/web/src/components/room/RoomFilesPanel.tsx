@@ -29,7 +29,7 @@ import { useToast } from "@/components/ui/toast";
 import { useRoomFiles } from "@/hooks/useRoomFiles";
 import { t } from "@/i18n";
 import { api, ApiError, type RoomFile } from "@/lib/api";
-import type { ChannelEnvelope } from "@/lib/activity-types";
+import type { ChannelEnvelope, ListenState, WatchState } from "@/lib/activity-types";
 import {
   categoryLabelKey,
   isListenFile,
@@ -93,6 +93,27 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
   const [localError, setLocalError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RoomFile | null>(null);
   const [deletePending, setDeletePending] = useState(false);
+
+  // URL of the media currently loaded on the stage, used to highlight its row.
+  const activeCategory: FileCategory | null =
+    stage.kind === "watch" || stage.kind === "listen" ? stage.kind : null;
+  const activeMediaUrl = useMemo(() => {
+    if (stage.kind === "watch") {
+      const watch = stage.state as WatchState | null;
+      return watch?.source?.url ?? "";
+    }
+    if (stage.kind === "listen") {
+      const listen = stage.state as ListenState | null;
+      const idx = listen?.currentIndex ?? -1;
+      return idx >= 0 ? (listen?.queue?.[idx]?.url ?? "") : "";
+    }
+    return "";
+  }, [stage.kind, stage.state]);
+  const isActiveFile = (entry: RoomFile) =>
+    entry.kind === "item" &&
+    activeCategory === category &&
+    Boolean(entry.url) &&
+    entry.url === activeMediaUrl;
 
   const pathIds = paths[category];
   function updatePath(ids: string[]) {
@@ -444,7 +465,13 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
               ) : (
                 <li
                   key={entry.id}
-                  className="group flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.04]"
+                  data-stf-file-active={isActiveFile(entry) ? "true" : undefined}
+                  className={cn(
+                    "group flex items-center gap-1.5 rounded-lg border px-1.5 py-1 transition-colors",
+                    isActiveFile(entry)
+                      ? "border-primary/45 bg-primary/15"
+                      : "border-transparent hover:bg-white/[0.04]",
+                  )}
                 >
                   {entry.kind === "folder" ? (
                     <button
@@ -466,7 +493,12 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                     <div className="flex min-w-0 flex-1 items-center gap-2 py-0.5">
                       <FileIcon file={entry} />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-medium text-foreground">
+                        <p
+                          className={cn(
+                            "truncate text-xs font-medium",
+                            isActiveFile(entry) ? "text-primary" : "text-foreground",
+                          )}
+                        >
                           {entry.name}
                         </p>
                         <p className="truncate text-[10px] text-muted-foreground">
@@ -508,14 +540,14 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                           disabled={Boolean(playingKey)}
                           onClick={() => void handlePlay(entry, "watch")}
                           title={t("room.files.playInWatch")}
-                          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/10 bg-white/[0.03] px-2 text-[11px] font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-default disabled:opacity-50"
+                          aria-label={t("feature.watch")}
+                          className={cn(iconButtonClass, "text-primary hover:bg-primary/15 hover:text-primary")}
                         >
                           {playingKey === `${entry.id}:watch` ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           ) : (
-                            <MonitorPlay className="h-3 w-3" />
+                            <MonitorPlay className="h-3.5 w-3.5" />
                           )}
-                          {t("feature.watch")}
                         </button>
                       )}
                       {entry.kind === "item" && isListenFile(entry) && (
@@ -524,14 +556,14 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                           disabled={Boolean(playingKey)}
                           onClick={() => void handlePlay(entry, "listen")}
                           title={t("room.files.playInListen")}
-                          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/10 bg-white/[0.03] px-2 text-[11px] font-semibold text-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-default disabled:opacity-50"
+                          aria-label={t("feature.listen")}
+                          className={cn(iconButtonClass, "text-primary hover:bg-primary/15 hover:text-primary")}
                         >
                           {playingKey === `${entry.id}:listen` ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           ) : (
-                            <Headphones className="h-3 w-3" />
+                            <Headphones className="h-3.5 w-3.5" />
                           )}
-                          {t("feature.listen")}
                         </button>
                       )}
                       <button
