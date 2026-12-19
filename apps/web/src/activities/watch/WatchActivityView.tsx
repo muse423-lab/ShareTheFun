@@ -485,7 +485,7 @@ export function WatchActivityView({
           </span>
           {canControl ? (
             <>
-              <p className="text-sm font-semibold text-foreground">
+              <p className="stage-empty-title text-sm font-semibold text-foreground">
                 {t("activity.watch.noSource")}
               </p>
               <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
@@ -493,7 +493,7 @@ export function WatchActivityView({
               </p>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">{t("activity.watch.waiting")}</p>
+            <p className="stage-empty-title text-sm text-muted-foreground">{t("activity.watch.waiting")}</p>
           )}
         </div>
       ) : (

@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   AlertCircle,
   Clock,
@@ -12,7 +20,6 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
-  Trash2,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -27,6 +34,7 @@ import { t, type MessageKey } from "@/i18n";
 import { api } from "@/lib/api";
 import type { ListenPlayMode, ListenState } from "@/lib/activity-types";
 import {
+  DEMO_LYRICS,
   fetchLyricText,
   findActiveLyricIndex,
   findLyricFile,
@@ -34,11 +42,40 @@ import {
   type LyricLine,
 } from "@/lib/lrc";
 import { detectMediaFormat } from "@/lib/media-source";
+import { isListenFile, listenTrackFromFile } from "@/lib/room-file-play";
 import { formatClock, playbackPosition } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
 import type { ActivityViewProps } from "@/activities/types";
 
 const MODE_ORDER: ListenPlayMode[] = ["list", "one", "shuffle"];
+
+function trackSignature(track: {
+  fileId?: string;
+  title: string;
+  artist?: string;
+  cover?: string;
+  url: string;
+  duration?: number;
+  direct?: boolean;
+  source?: string;
+  bvid?: string;
+  cid?: number;
+  neteaseId?: number;
+}): string {
+  return [
+    track.fileId ?? "",
+    track.title,
+    track.artist ?? "",
+    track.cover ?? "",
+    track.url,
+    track.duration ?? 0,
+    track.direct ? 1 : 0,
+    track.source ?? "",
+    track.bvid ?? "",
+    track.cid ?? 0,
+    track.neteaseId ?? 0,
+  ].join("\u001f");
+}
 
 const LISTEN_PARTICLES: {
   left: string;
@@ -147,12 +184,76 @@ export function ListenView({
   const pos = current ? playbackPosition(playback, now) : 0;
   const dur = current?.duration ?? 0;
 
-  const { items: libraryFiles } = useRoomFiles(roomCode);
+  const {
+    items: libraryFiles,
+    isLoading: libraryLoading,
+    error: libraryError,
+  } = useRoomFiles(roomCode);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [volume, setVolume] = useState(0.3);
   const [muted, setMuted] = useState(false);
   const [playlistOpen, setPlaylistOpen] = useState(false);
+
+  // ---- Playlist is the 一起听 file-management folder backing this queue ----
+  const folderId = state?.folderId ?? "";
+  const folderName = state?.folderName ?? "";
+  const folderAudioFiles = useMemo(() => {
+    if (!folderId) return null;
+    const parentId = folderId === "root" ? null : folderId;
+    return libraryFiles.filter(
+      (f) =>
+        f.category === "listen" &&
+        isListenFile(f) &&
+        (f.parentId ?? null) === parentId,
+    );
+  }, [libraryFiles, folderId]);
+  const expectedFolderName = useMemo(() => {
+    if (!folderId) return "";
+    if (folderId === "root") return t("room.files.root");
+    return (
+      libraryFiles.find(
+        (f) => f.id === folderId && f.category === "listen" && f.kind === "folder",
+      )?.name ?? folderName
+    );
+  }, [folderId, folderName, libraryFiles]);
+  const desiredTracks = useMemo(
+    () => (folderAudioFiles ? folderAudioFiles.map(listenTrackFromFile) : null),
+    [folderAudioFiles],
+  );
+  const syncSigRef = useRef("");
+  useEffect(() => {
+    if (!canControl || !folderId || !desiredTracks || libraryLoading || libraryError) {
+      return;
+    }
+    const desiredSig = desiredTracks.map(trackSignature).join("\n");
+    const queueSig = queue.map(trackSignature).join("\n");
+    const targetFolderName = expectedFolderName || folderName;
+    if (desiredSig === queueSig && targetFolderName === folderName) {
+      syncSigRef.current = "";
+      return;
+    }
+    const sig = `${folderId}\u001f${targetFolderName}\u001f${desiredSig}`;
+    if (syncSigRef.current === sig) return;
+    syncSigRef.current = sig;
+    void sendAction("stage", "queue.sync", {
+      folderId,
+      folderName: targetFolderName,
+      tracks: desiredTracks,
+    }).then((res) => {
+      if (!res.ok) syncSigRef.current = "";
+    });
+  }, [
+    canControl,
+    folderId,
+    folderName,
+    expectedFolderName,
+    desiredTracks,
+    libraryLoading,
+    libraryError,
+    queue,
+    sendAction,
+  ]);
 
   // ---- Lyrics: find a matching .lrc in the 一起听 file library ----
   const lyricFile = useMemo(
@@ -220,19 +321,81 @@ export function ListenView({
     };
   }, [trackId, lyricUrl, lyricKey, neteaseId]);
 
+  const [scrubPos, setScrubPos] = useState<number | null>(null);
+  const effectivePosition = scrubPos ?? pos;
+  const displayLyrics = lyrics.length > 0 ? lyrics : DEMO_LYRICS;
   const activeLyricIndex = useMemo(
-    () => findActiveLyricIndex(lyrics, pos),
-    [lyrics, pos],
+    () => findActiveLyricIndex(displayLyrics, effectivePosition),
+    [displayLyrics, effectivePosition],
   );
+  const centerLyricIndex = activeLyricIndex >= 0 ? activeLyricIndex : 0;
   const lyricsBoxRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
+  const [lyricTranslateY, setLyricTranslateY] = useState(0);
+  const [instantScroll, setInstantScroll] = useState(false);
+  const instantTimerRef = useRef<number | null>(null);
+
+  const triggerInstantScroll = useCallback(() => {
+    setInstantScroll(true);
+    if (instantTimerRef.current !== null) {
+      window.clearTimeout(instantTimerRef.current);
+    }
+    instantTimerRef.current = window.setTimeout(() => {
+      setInstantScroll(false);
+      instantTimerRef.current = null;
+    }, 420);
+  }, []);
+  useEffect(
+    () => () => {
+      if (instantTimerRef.current !== null) {
+        window.clearTimeout(instantTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const recomputeLyricTranslate = useCallback(() => {
     const box = lyricsBoxRef.current;
     const line = activeLineRef.current;
-    if (!box || !line || typeof box.scrollTo !== "function") return;
-    const top = Math.max(0, line.offsetTop - box.clientHeight / 2 + line.clientHeight / 2);
-    box.scrollTo({ top, behavior: "smooth" });
-  }, [activeLyricIndex, lyricKey, trackId]);
+    if (!box || !line) {
+      setLyricTranslateY(0);
+      return;
+    }
+    setLyricTranslateY(
+      box.clientHeight / 2 - (line.offsetTop + line.offsetHeight / 2),
+    );
+  }, []);
+
+  const lyricTrackKey = `${trackId}|${lyricKey}`;
+  const prevLyricTrackKeyRef = useRef(lyricTrackKey);
+  useLayoutEffect(() => {
+    if (prevLyricTrackKeyRef.current !== lyricTrackKey) {
+      prevLyricTrackKeyRef.current = lyricTrackKey;
+      triggerInstantScroll();
+    }
+    recomputeLyricTranslate();
+  }, [
+    activeLyricIndex,
+    displayLyrics,
+    lyricTrackKey,
+    recomputeLyricTranslate,
+    triggerInstantScroll,
+  ]);
+
+  useEffect(() => {
+    const onResize = () => recomputeLyricTranslate();
+    window.addEventListener("resize", onResize);
+    const box = lyricsBoxRef.current;
+    const observer =
+      box && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(onResize)
+        : null;
+    if (box && observer) observer.observe(box);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      observer?.disconnect();
+    };
+  }, [recomputeLyricTranslate, lyricKey, trackId, displayLyrics.length]);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -303,6 +466,7 @@ export function ListenView({
 
   function handleLyricSeek(time: number) {
     if (!canControl || pending) return;
+    triggerInstantScroll();
     const target = Math.max(0, dur > 0 ? Math.min(dur, time) : time);
     void send("seek", { position: target });
   }
@@ -322,7 +486,7 @@ export function ListenView({
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/8 bg-white/[0.04] text-primary">
             <Music2 className="h-6 w-6" />
           </span>
-          <p className="text-sm font-semibold text-foreground">
+          <p className="stage-empty-title text-sm font-semibold text-foreground">
             {canControl ? t("activity.audio.empty") : t("activity.audio.waiting")}
           </p>
           <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
@@ -342,7 +506,7 @@ export function ListenView({
               {t("activity.listen.vipShared")}
             </span>
           )}
-          {/* Dark studio backdrop with neon glow, mist, bokeh particles and depth of field */}
+          {/* Dark studio backdrop with neon glow, bokeh particles and depth of field */}
           <div aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
             {current.cover && (
               <img
@@ -354,13 +518,6 @@ export function ListenView({
                 className="absolute -left-[10%] top-1/2 h-[125%] w-[52%] max-w-[540px] -translate-y-1/2 scale-125 object-cover opacity-[0.14] blur-[100px] saturate-150"
               />
             )}
-            <div className="listen-mist listen-blob-primary absolute -left-28 top-[4%] h-[62%] w-[54%] rounded-full blur-3xl" />
-            <div className="listen-mist listen-mist-2 listen-blob-accent absolute -right-24 -top-16 h-[72%] w-[58%] rounded-full blur-3xl" />
-            <div
-              className="listen-mist listen-blob-tertiary absolute -bottom-32 left-[20%] h-[62%] w-[58%] rounded-full blur-3xl"
-              style={{ animationDelay: "-6s" }}
-            />
-            {/* Studio floor light pool + vignette for depth of field */}
             <div className="listen-glow-primary absolute bottom-[12%] left-[18%] h-16 w-[38%] -translate-x-1/2 rounded-[100%] blur-3xl" />
             <div className="listen-glow-accent absolute bottom-[11%] right-[10%] h-14 w-[32%] rounded-[100%] blur-3xl" />
             <div className="listen-stage-vignette absolute inset-0" />
@@ -389,12 +546,7 @@ export function ListenView({
             ))}
           </div>
 
-          <div
-            className={cn(
-              "listen-stage-grid relative z-10",
-              !showPlaylist && "listen-no-playlist",
-            )}
-          >
+          <div className="listen-stage-grid listen-no-playlist relative z-10">
             <div className="listen-pair relative flex min-h-0 min-w-0">
             {/* Left: rotating vinyl disc, concentric sound waves and neon aura */}
             <div className="force-dark relative hidden min-h-0 w-[360px] shrink-0 items-center justify-center p-5 xl:flex">
@@ -510,46 +662,44 @@ export function ListenView({
             </div>
 
             {/* Middle: floating synced lyrics */}
-            <div className="relative flex h-[352px] min-h-0 min-w-0 flex-col px-4 py-4 sm:h-[360px] sm:pl-2 sm:pr-6 sm:py-5 xl:flex-1 xl:max-w-[560px]">
-              <div className="relative flex min-h-0 flex-1 flex-col">
+            <div className="relative flex min-h-0 min-w-0 flex-col px-4 py-4 sm:pl-2 sm:pr-6 sm:py-5 xl:flex-1 xl:max-w-[560px]">
+              <div className="relative flex min-h-0 flex-col">
                 <div
                   ref={lyricsBoxRef}
                   data-stf-lyrics
                   aria-label={t("activity.listen.lyrics")}
-                  className="lyrics-fade relative min-h-0 flex-1 overflow-y-auto px-2 py-2 sm:px-3"
+                  className="lyrics-fade lyrics-panel relative overflow-hidden px-2 sm:px-3"
                 >
                   {lyricsStatus === "loading" ? (
                     <div className="flex h-full items-center justify-center text-muted-foreground">
                       <Loader2 className="h-5 w-5 animate-spin" />
                     </div>
-                  ) : lyrics.length === 0 ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-2 px-3 text-center">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-muted-foreground/70">
-                        <Music2 className="h-5 w-5" />
-                      </span>
-                      <p className="text-sm font-semibold text-muted-foreground">
-                        {t("activity.listen.noLyrics")}
-                      </p>
-                      <p className="max-w-xs text-[11px] leading-relaxed text-muted-foreground/75">
-                        {t("activity.listen.noLyricsHint")}
-                      </p>
-                    </div>
                   ) : (
-                    <div className="lyrics-wheel flex min-h-full flex-col items-start justify-center gap-0.5 py-[144px] text-left">
-                      {lyrics.map((line, idx) => {
+                    <div
+                      data-stf-lyrics-demo={lyrics.length === 0 ? "true" : undefined}
+                      className={cn(
+                        "lyrics-track relative flex flex-col items-start gap-1 py-3 text-left",
+                        (instantScroll || scrubPos !== null) && "lyrics-instant",
+                      )}
+                      style={{ transform: `translate3d(0, ${lyricTranslateY}px, 0)` }}
+                    >
+                      {displayLyrics.map((line, idx) => {
                         const active = idx === activeLyricIndex;
-                        const focus = activeLyricIndex >= 0 ? activeLyricIndex : 0;
-                        const offset = idx - focus;
-                        // Gaussian falloff from the active line: peak bulges forward, neighbors recede.
-                        const sigma = 1.25;
-                        const weight = Math.exp(-(offset * offset) / (2 * sigma * sigma));
-                        const translateZ = weight * 72;
-                        const scale = 0.76 + 0.24 * weight;
-                        const wheelOpacity = 0.16 + 0.84 * weight;
+                        const nextLine = displayLyrics[idx + 1];
+                        const lineEnd =
+                          nextLine?.time ??
+                          (dur > line.time ? dur : line.time + 5);
+                        const lineSpan = Math.max(0.001, lineEnd - line.time);
+                        const karaokePct = active
+                          ? Math.max(
+                              0,
+                              Math.min(100, ((effectivePosition - line.time) / lineSpan) * 100),
+                            )
+                          : 0;
                         return (
                           <button
                             key={`${line.time}-${idx}`}
-                            ref={active ? activeLineRef : undefined}
+                            ref={idx === centerLyricIndex ? activeLineRef : undefined}
                             type="button"
                             disabled={!canControl}
                             onClick={() => handleLyricSeek(line.time)}
@@ -557,27 +707,20 @@ export function ListenView({
                             data-time={line.time}
                             data-active={active ? "true" : undefined}
                             title={canControl ? t("activity.listen.seekLine") : undefined}
-                            style={{
-                              transform: `perspective(900px) translateZ(${translateZ.toFixed(1)}px) scale(${scale.toFixed(3)})`,
-                              opacity: wheelOpacity,
-                              transformOrigin: "center center",
-                            }}
-                            className={cn(
-                              "group flex w-fit max-w-full cursor-pointer flex-col items-start justify-center rounded-2xl px-4 py-1 text-left transition-all duration-[650ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] disabled:cursor-default will-change-transform",
-                              active
-                                ? "listen-lyric-active"
-                                : "text-muted-foreground/80 hover:bg-white/[0.05] hover:text-foreground",
-                            )}
+                            className="lyric-line group flex w-fit max-w-full cursor-pointer flex-col items-start justify-center rounded-xl px-3 py-1 text-left disabled:cursor-default"
                           >
-                            <span
-                              className={cn(
-                                "max-w-full text-left leading-snug transition-all duration-300",
-                                active
-                                  ? "text-base font-bold sm:text-[19px]"
-                                  : "text-[15px] font-medium sm:text-base",
-                              )}
-                            >
-                              {line.text}
+                            <span className="lyric-karaoke max-w-full">
+                              <span className="lyric-karaoke-base max-w-full" aria-hidden="true">
+                                {line.text}
+                              </span>
+                              <span
+                                className="lyric-karaoke-fill max-w-full"
+                                aria-hidden="true"
+                                style={{ clipPath: `inset(0 ${100 - karaokePct}% 0 0)` }}
+                              >
+                                {line.text}
+                              </span>
+                              <span className="sr-only">{line.text}</span>
                             </span>
                           </button>
                         );
@@ -608,14 +751,16 @@ export function ListenView({
             {showPlaylist && (
               <aside
                 data-stf-playlist
-                className="acrylic-soft flex min-h-0 max-h-[190px] flex-col overflow-hidden border-t border-white/10 xl:max-h-none xl:border-l xl:border-t-0"
+                className="acrylic absolute bottom-0 right-0 top-0 z-30 flex w-[280px] max-w-[85%] flex-col overflow-hidden border-l border-white/10 shadow-float"
               >
                 <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2.5 pt-3.5 sm:px-4">
                   <h4 className="flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
                       <ListMusic className="h-4 w-4" />
                     </span>
-                    <span className="truncate">{t("activity.listen.queueTitle")}</span>
+                    <span className="truncate">
+                      {state?.folderName || t("activity.listen.queueTitle")}
+                    </span>
                     <span className="tabular shrink-0 rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
                       {queue.length}
                     </span>
@@ -627,17 +772,6 @@ export function ListenView({
                         ? t("activity.clock", { offset: Math.round(clockOffset) })
                         : t("activity.clock.unsynced")}
                     </span>
-                    {canControl && (
-                      <button
-                        type="button"
-                        onClick={() => void send("queue.clear")}
-                        disabled={pending}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-white/[0.08] hover:text-foreground disabled:cursor-default disabled:opacity-50"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        {t("activity.listen.clear")}
-                      </button>
-                    )}
                   </div>
                 </div>
                 <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
@@ -704,18 +838,6 @@ export function ListenView({
                             {formatClock(track.duration)}
                           </span>
                         ) : null}
-                        {canControl && (
-                          <button
-                            type="button"
-                            disabled={pending}
-                            onClick={() => void send("queue.remove", { trackId: track.id })}
-                            aria-label={t("activity.audio.remove")}
-                            title={t("activity.audio.remove")}
-                            className="cursor-pointer rounded-md p-1 text-muted-foreground transition-colors hover:bg-white/[0.08] hover:text-destructive disabled:opacity-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
                       </li>
                     );
                   })}
@@ -810,7 +932,11 @@ export function ListenView({
                     duration={Math.max(dur, 1)}
                     position={pos}
                     disabled={pending || dur <= 0}
-                    onCommit={(v) => void send("seek", { position: v })}
+                    onCommit={(v) => {
+                      triggerInstantScroll();
+                      void send("seek", { position: v });
+                    }}
+                    onScrub={setScrubPos}
                     className="min-w-0 w-full"
                   />
                 ) : (

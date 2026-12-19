@@ -60,7 +60,7 @@ func Load() Config {
 		TurnURLs:           getenvList("TURN_URLS", "turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp"),
 		TurnSecret:         getenv("TURN_SECRET", "sharethefun-dev-secret"),
 		TurnTTL:            getenvDuration("TURN_TTL", time.Hour),
-		StunURLs:           getenvList("STUN_URLS", ""),
+		StunURLs:           getenvList("STUN_URLS", "stun:localhost:3478"),
 	}
 }
 

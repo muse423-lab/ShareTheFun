@@ -127,9 +127,9 @@ export function RoomFileAddDialog({
   const neteaseReqRef = useRef(0);
 
   const [duration, setDuration] = useState("");
-  const [watchFile, setWatchFile] = useState<File | null>(null);
-  const [audioFile, setAudioFile] = useState<File | null>(null);
-  const [lyricFile, setLyricFile] = useState<File | null>(null);
+  const [watchFiles, setWatchFiles] = useState<File[]>([]);
+  const [audioFiles, setAudioFiles] = useState<File[]>([]);
+  const [lyricFiles, setLyricFiles] = useState<File[]>([]);
   const [pending, setPending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -157,9 +157,9 @@ export function RoomFileAddDialog({
       setNeteaseSelections({});
       setNeteaseBatchMode("proxy");
       setDuration("");
-      setWatchFile(null);
-      setAudioFile(null);
-      setLyricFile(null);
+      setWatchFiles([]);
+      setAudioFiles([]);
+      setLyricFiles([]);
       setPending(false);
       setUploading(false);
       setProgress(0);
@@ -462,23 +462,42 @@ export function RoomFileAddDialog({
 
   // ---- Upload file pickers ----
   function handleWatchFile(e: ChangeEvent<HTMLInputElement>) {
-    const next = e.target.files?.[0] ?? null;
-    setWatchFile(next);
-    if (next && !name.trim()) setName(stripExt(next.name).slice(0, 80));
+    const next = Array.from(e.target.files ?? []);
+    if (next.length > 0) {
+      setWatchFiles(next);
+      if (next.length === 1) {
+        if (!name.trim()) setName(stripExt(next[0].name).slice(0, 80));
+      } else {
+        setName("");
+      }
+    }
     e.target.value = "";
   }
 
   function handleAudioFile(e: ChangeEvent<HTMLInputElement>) {
-    const next = e.target.files?.[0] ?? null;
-    setAudioFile(next);
-    if (next && !name.trim()) setName(stripExt(next.name).slice(0, 80));
+    const next = Array.from(e.target.files ?? []);
+    if (next.length > 0) {
+      setAudioFiles(next);
+      if (next.length === 1) {
+        if (!name.trim()) setName(stripExt(next[0].name).slice(0, 80));
+      } else {
+        // Multiple files each keep their own filename as the item name.
+        setName("");
+      }
+    }
     e.target.value = "";
   }
 
   function handleLyricFile(e: ChangeEvent<HTMLInputElement>) {
-    const next = e.target.files?.[0] ?? null;
-    setLyricFile(next);
-    if (next && !name.trim()) setName(stripExt(next.name).slice(0, 80));
+    const next = Array.from(e.target.files ?? []);
+    if (next.length > 0) {
+      setLyricFiles(next);
+      if (next.length === 1) {
+        if (!name.trim()) setName(stripExt(next[0].name).slice(0, 80));
+      } else {
+        setName("");
+      }
+    }
     e.target.value = "";
   }
 
@@ -564,26 +583,38 @@ export function RoomFileAddDialog({
 
     // Upload mode: relay local file(s) first, then register them in the library.
     if (category === "watch") {
-      if (!watchFile) {
+      if (watchFiles.length === 0) {
         setError(t("room.files.error.fileRequired"));
         return;
       }
+      const singleName = name.trim();
       setPending(true);
       setUploading(true);
       setProgress(0);
+      let created = 0;
       try {
-        const relay = await api.rooms.uploadRelay(code, watchFile, setProgress);
-        const durationSec = await readMediaDuration(relay.url, "video");
-        await api.rooms.createItem(code, {
-          name: (name.trim() || stripExt(watchFile.name)).slice(0, 80),
-          url: relay.url,
-          mediaType: "vod",
-          duration: durationSec > 0 ? durationSec : 0,
-          parentId,
-        });
+        for (const watch of watchFiles) {
+          setProgress(0);
+          const relay = await api.rooms.uploadRelay(code, watch, setProgress);
+          const durationSec = await readMediaDuration(relay.url, "video");
+          const itemName = (
+            watchFiles.length === 1
+              ? singleName || stripExt(watch.name)
+              : stripExt(watch.name)
+          ) || "未命名";
+          await api.rooms.createItem(code, {
+            name: itemName.slice(0, 80),
+            url: relay.url,
+            mediaType: "vod",
+            duration: durationSec > 0 ? durationSec : 0,
+            parentId,
+          });
+          created += 1;
+        }
         onCreated();
         onOpenChange(false);
       } catch (err) {
+        if (created > 0) onCreated();
         setError(err instanceof ApiError ? err.message : t("common.error"));
       } finally {
         setUploading(false);
@@ -592,43 +623,61 @@ export function RoomFileAddDialog({
       return;
     }
 
-    if (!audioFile && !lyricFile) {
+    if (audioFiles.length === 0 && lyricFiles.length === 0) {
       setError(t("room.files.add.noUpload"));
       return;
     }
+    const singleName = name.trim();
     const displayName = (
-      name.trim() ||
-      (audioFile ? stripExt(audioFile.name) : stripExt(lyricFile?.name ?? ""))
+      singleName ||
+      (audioFiles.length > 0
+        ? stripExt(audioFiles[0].name)
+        : stripExt(lyricFiles[0]?.name ?? ""))
     ).slice(0, 80);
     setPending(true);
     setUploading(true);
     setProgress(0);
+    let created = 0;
     try {
-      if (audioFile) {
-        const audioRelay = await api.rooms.uploadRelay(code, audioFile, setProgress);
+      for (const audio of audioFiles) {
+        setProgress(0);
+        const audioRelay = await api.rooms.uploadRelay(code, audio, setProgress);
         const durationSec = await readMediaDuration(audioRelay.url, "audio");
+        const fallbackName = stripExt(audio.name);
+        const itemName = (
+          audioFiles.length === 1 ? singleName || fallbackName : fallbackName
+        ) || "未命名";
         await api.rooms.createItem(code, {
-          name: displayName || "未命名",
+          name: itemName.slice(0, 80),
           url: audioRelay.url,
           mediaType: "audio",
           duration: durationSec > 0 ? durationSec : 0,
           parentId,
         });
+        created += 1;
       }
-      if (lyricFile) {
+      for (const lyric of lyricFiles) {
         setProgress(0);
-        const lyricRelay = await api.rooms.uploadRelay(code, lyricFile, setProgress);
+        const lyricRelay = await api.rooms.uploadRelay(code, lyric, setProgress);
+        const sharedName = audioFiles.length <= 1 && lyricFiles.length === 1;
+        const itemName = (
+          sharedName
+            ? displayName || stripExt(lyric.name)
+            : stripExt(lyric.name)
+        ) || "未命名";
         await api.rooms.createItem(code, {
-          name: displayName || "未命名",
+          name: itemName.slice(0, 80),
           url: lyricRelay.url,
           mediaType: "lyric",
           duration: 0,
           parentId,
         });
+        created += 1;
       }
       onCreated();
       onOpenChange(false);
     } catch (err) {
+      if (created > 0) onCreated();
       setError(err instanceof ApiError ? err.message : t("common.error"));
     } finally {
       setUploading(false);
@@ -665,6 +714,12 @@ export function RoomFileAddDialog({
   } else if (mode === "link" && detectedLinkTarget) {
     submitDisabled = true;
   }
+
+  const multiUpload =
+    mode === "upload" &&
+    (category === "watch"
+      ? watchFiles.length > 1
+      : audioFiles.length > 1 || lyricFiles.length > 1);
 
   const showSelectedCount =
     (mode === "bilibili" && biliInfo) || (mode === "netease" && neteaseInfo);
@@ -744,7 +799,7 @@ export function RoomFileAddDialog({
                 </div>
               )}
 
-              {mode !== "bilibili" && mode !== "netease" && (
+              {mode !== "bilibili" && mode !== "netease" && !multiUpload && (
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="file-add-name">
                     {mode === "folder"
@@ -907,12 +962,27 @@ export function RoomFileAddDialog({
                           ? t("media.upload.uploading", { percent: progress })
                           : t("media.upload.video")}
                       </span>
-                      <span className="break-all text-[11px] text-muted-foreground">
-                        {watchFile ? watchFile.name : t("media.upload.hint")}
+                      <span
+                        className="line-clamp-2 break-all text-[11px] text-muted-foreground"
+                        title={
+                          watchFiles.length > 0
+                            ? watchFiles.map((f) => f.name).join("\n")
+                            : undefined
+                        }
+                      >
+                        {watchFiles.length === 0
+                          ? t("media.upload.hint")
+                          : watchFiles.length === 1
+                            ? watchFiles[0].name
+                            : t("room.files.add.uploadVideoMultiple", {
+                                count: watchFiles.length,
+                                names: watchFiles.map((f) => f.name).join("、"),
+                              })}
                       </span>
                       <input
                         type="file"
                         accept="video/*,.mp4,.webm,.mkv,.mov,.m4v"
+                        multiple
                         className="sr-only"
                         onChange={handleWatchFile}
                         disabled={busy}
@@ -937,13 +1007,28 @@ export function RoomFileAddDialog({
                               ? t("media.upload.uploading", { percent: progress })
                               : t("room.files.add.uploadAudio")}
                           </span>
-                          <span className="break-all text-[11px] text-muted-foreground">
-                            {audioFile ? audioFile.name : t("room.files.add.uploadAudioHint")}
+                          <span
+                            className="line-clamp-2 break-all text-[11px] text-muted-foreground"
+                            title={
+                              audioFiles.length > 0
+                                ? audioFiles.map((f) => f.name).join("\n")
+                                : undefined
+                            }
+                          >
+                            {audioFiles.length === 0
+                              ? t("room.files.add.uploadAudioHint")
+                              : audioFiles.length === 1
+                                ? audioFiles[0].name
+                                : t("room.files.add.uploadAudioMultiple", {
+                                    count: audioFiles.length,
+                                    names: audioFiles.map((f) => f.name).join("、"),
+                                  })}
                           </span>
                           <input
                             data-stf-file-audio-input
                             type="file"
                             accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac"
+                            multiple
                             className="sr-only"
                             onChange={handleAudioFile}
                             disabled={busy}
@@ -959,13 +1044,28 @@ export function RoomFileAddDialog({
                           <span className="text-xs font-semibold text-foreground">
                             {t("room.files.add.uploadLyric")}
                           </span>
-                          <span className="break-all text-[11px] text-muted-foreground">
-                            {lyricFile ? lyricFile.name : t("room.files.add.uploadLyricHint")}
+                          <span
+                            className="line-clamp-2 break-all text-[11px] text-muted-foreground"
+                            title={
+                              lyricFiles.length > 0
+                                ? lyricFiles.map((f) => f.name).join("\n")
+                                : undefined
+                            }
+                          >
+                            {lyricFiles.length === 0
+                              ? t("room.files.add.uploadLyricHint")
+                              : lyricFiles.length === 1
+                                ? lyricFiles[0].name
+                                : t("room.files.add.uploadLyricMultiple", {
+                                    count: lyricFiles.length,
+                                    names: lyricFiles.map((f) => f.name).join("、"),
+                                  })}
                           </span>
                           <input
                             data-stf-file-lyric-input
                             type="file"
                             accept=".lrc,text/plain"
+                            multiple
                             className="sr-only"
                             onChange={handleLyricFile}
                             disabled={busy}

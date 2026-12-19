@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RoomFile } from "@/lib/api";
 import {
+  DEMO_LYRICS,
   fetchLyricText,
   findActiveLyricIndex,
   findLyricFile,
@@ -45,6 +46,11 @@ describe("parseLrc", () => {
   it("returns an empty list for garbage or empty input", () => {
     expect(parseLrc("")).toEqual([]);
     expect(parseLrc("not lyrics at all")).toEqual([]);
+  });
+
+  it("ships at least 10 built-in demo lyric lines", () => {
+    expect(DEMO_LYRICS.length).toBeGreaterThanOrEqual(10);
+    expect(DEMO_LYRICS[0]).toMatchObject({ time: 0 });
   });
 });
 

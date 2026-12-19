@@ -114,3 +114,24 @@ export async function fetchLyricText(url: string): Promise<string> {
   if (!res.ok) throw new Error("lyric fetch failed");
   return res.text();
 }
+
+/** Built-in sample lyric used as a visual fallback when a song has no LRC. */
+export const DEMO_LYRICS_RAW = [
+  "[ti:Demo Song]",
+  "[ar:ShareTheFun]",
+  "[00:00.00]晚风吹过窗台",
+  "[00:04.00]城市的灯慢慢亮起来",
+  "[00:08.00]耳机里循环着同一段节拍",
+  "[00:12.00]把此刻的心事写进对白",
+  "[00:16.00]我们一起听 这一首旋律",
+  "[00:20.00]让时间停在温柔的夜里",
+  "[00:24.00]星光落在你眼睛里",
+  "[00:28.00]所有喧嚣都渐渐远去",
+  "[00:32.00]下一句歌词 唱给你听",
+  "[00:36.00]把未说完的话藏在歌声里",
+  "[00:40.00]等到天亮 也不会忘记",
+  "[00:44.00]这一晚属于我们的回忆",
+].join("\n");
+
+export const DEMO_LYRICS: LyricLine[] = parseLrc(DEMO_LYRICS_RAW);
+

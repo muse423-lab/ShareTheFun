@@ -7,6 +7,8 @@ interface SeekSliderProps {
   position: number;
   disabled?: boolean;
   onCommit: (position: number) => void;
+  /** Fires with the dragged position while scrubbing, then null on release. */
+  onScrub?: (position: number | null) => void;
   className?: string;
 }
 
@@ -14,7 +16,14 @@ interface SeekSliderProps {
  * Range slider that follows the live shared position until the user starts
  * dragging; the seek is committed on release / blur / keyboard step.
  */
-export function SeekSlider({ duration, position, disabled, onCommit, className }: SeekSliderProps) {
+export function SeekSlider({
+  duration,
+  position,
+  disabled,
+  onCommit,
+  onScrub,
+  className,
+}: SeekSliderProps) {
   const [drag, setDrag] = useState<number | null>(null);
   const max = Math.max(1, duration);
   const value = drag ?? Math.min(max, Math.max(0, position));
@@ -22,6 +31,7 @@ export function SeekSlider({ duration, position, disabled, onCommit, className }
   function commit() {
     if (drag !== null) {
       onCommit(drag);
+      onScrub?.(null);
       setDrag(null);
     }
   }
@@ -35,7 +45,11 @@ export function SeekSlider({ duration, position, disabled, onCommit, className }
       value={value}
       disabled={disabled}
       aria-label="播放进度"
-      onChange={(e) => setDrag(Number(e.target.value))}
+      onChange={(e) => {
+        const next = Number(e.target.value);
+        setDrag(next);
+        onScrub?.(next);
+      }}
       onPointerUp={commit}
       onTouchEnd={commit}
       onKeyUp={(e) => {

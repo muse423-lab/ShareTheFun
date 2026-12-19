@@ -22,6 +22,9 @@ type Track struct {
 	URL      string  `json:"url"`
 	Duration float64 `json:"duration,omitempty"`
 	AddedBy  string  `json:"addedBy,omitempty"`
+	// FileID links this track to its room_files entry when the playlist is
+	// backed by a file-management folder.
+	FileID string `json:"fileId,omitempty"`
 	// Direct means clients connect to URL themselves instead of via the proxy.
 	Direct bool `json:"direct,omitempty"`
 	// Source is "" for a normal media URL, "bilibili" when BVid/Cid are
@@ -41,6 +44,78 @@ type ListenState struct {
 	// Mode controls what happens when a track ends: list (default loop),
 	// one (repeat current track) or shuffle.
 	Mode string `json:"mode"`
+	// FolderID/FolderName identify the file-management folder that currently
+	// backs the playlist ("root" for the category root). Empty when the queue
+	// was populated through the legacy independent-queue actions.
+	FolderID   string `json:"folderId,omitempty"`
+	FolderName string `json:"folderName,omitempty"`
+}
+
+type trackInput struct {
+	FileID    string  `json:"fileId"`
+	Title     string  `json:"title"`
+	Artist    string  `json:"artist"`
+	URL       string  `json:"url"`
+	Duration  float64 `json:"duration"`
+	Direct    bool    `json:"direct"`
+	Source    string  `json:"source"`
+	BVid      string  `json:"bvid"`
+	Cid       int64   `json:"cid"`
+	NeteaseID int64   `json:"neteaseId"`
+	Cover     string  `json:"cover"`
+}
+
+func buildTrack(p trackInput, actorName string) (Track, error) {
+	title := strings.TrimSpace(p.Title)
+	if n := utf8.RuneCountInString(title); n < 1 || n > 80 {
+		return Track{}, userErr("invalid_title", "歌曲名称需为 1–80 个字符")
+	}
+	artist := strings.TrimSpace(p.Artist)
+	if utf8.RuneCountInString(artist) > 60 {
+		return Track{}, userErr("invalid_artist", "歌手名不能超过 60 个字符")
+	}
+	cover := strings.TrimSpace(p.Cover)
+	if cover != "" && (len(cover) > 2048 || (!strings.HasPrefix(cover, "http://") && !strings.HasPrefix(cover, "https://"))) {
+		return Track{}, userErr("invalid_cover", "封面链接格式不正确")
+	}
+	urlVal, err := validateMediaURL(p.URL)
+	if err != nil {
+		return Track{}, err
+	}
+	source, bvid, cid, neteaseID, err := normalizeTrackSource(p.Source, p.BVid, p.Cid, p.NeteaseID)
+	if err != nil {
+		return Track{}, err
+	}
+	if p.Duration < 0 || p.Duration > 4*3600 {
+		return Track{}, userErr("invalid_duration", "时长参数不正确")
+	}
+	fileID := strings.TrimSpace(p.FileID)
+	if utf8.RuneCountInString(fileID) > 80 {
+		return Track{}, userErr("invalid_file_id", "文件标识不正确")
+	}
+	return Track{
+		ID:        uuid.NewString(),
+		Title:     title,
+		Artist:    artist,
+		URL:       urlVal,
+		Duration:  p.Duration,
+		AddedBy:   actorName,
+		FileID:    fileID,
+		Direct:    p.Direct,
+		Source:    source,
+		BVid:      bvid,
+		Cid:       cid,
+		NeteaseID: neteaseID,
+		Cover:     cover,
+	}, nil
+}
+
+func clampFolderName(raw string) string {
+	name := strings.TrimSpace(raw)
+	if utf8.RuneCountInString(name) > 80 {
+		name = string([]rune(name)[:80])
+	}
+	return name
 }
 
 // ListenActivity syncs a background music queue independently of the stage.
@@ -66,6 +141,8 @@ func (ListenActivity) ControlActions() map[string]bool {
 		"prev":         true,
 		"queue.add":    true,
 		"playNow":      true,
+		"playFolder":   true,
+		"queue.sync":   true,
 		"queue.remove": true,
 		"queue.clear":  true,
 		"mode.set":     true,
@@ -325,6 +402,132 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		st.Playback = playingAt(0, act.Now)
 		return st, nil
 
+	case "playFolder":
+		// Replace the playlist with the contents of a file-management folder
+		// and start playing the chosen file inside it.
+		var p struct {
+			FolderID    string       `json:"folderId"`
+			FolderName  string       `json:"folderName"`
+			StartFileID string       `json:"startFileId"`
+			Tracks      []trackInput `json:"tracks"`
+		}
+		if err := decodePayload(act.Payload, &p); err != nil {
+			return nil, err
+		}
+		folderID := strings.TrimSpace(p.FolderID)
+		if folderID == "" || utf8.RuneCountInString(folderID) > 80 {
+			return nil, userErr("invalid_folder", "播放列表不正确")
+		}
+		if len(p.Tracks) == 0 {
+			return nil, userErr("empty_playlist", "播放列表还是空的")
+		}
+		if len(p.Tracks) > 200 {
+			return nil, userErr("queue_full", "播放队列已满")
+		}
+		tracks := make([]Track, 0, len(p.Tracks))
+		for _, in := range p.Tracks {
+			tr, err := buildTrack(in, act.ActorName)
+			if err != nil {
+				return nil, err
+			}
+			tracks = append(tracks, tr)
+		}
+		start := 0
+		if startID := strings.TrimSpace(p.StartFileID); startID != "" {
+			for i, tr := range tracks {
+				if tr.FileID == startID {
+					start = i
+					break
+				}
+			}
+		}
+		st.Queue = tracks
+		st.CurrentIndex = start
+		st.FolderID = folderID
+		st.FolderName = clampFolderName(p.FolderName)
+		st.Playback = playingAt(0, act.Now)
+		return st, nil
+
+	case "queue.sync":
+		// Refresh a folder-backed playlist after the folder's files change,
+		// keeping the current track (and its playback position) when possible.
+		var p struct {
+			FolderID   string       `json:"folderId"`
+			FolderName string       `json:"folderName"`
+			Tracks     []trackInput `json:"tracks"`
+		}
+		if err := decodePayload(act.Payload, &p); err != nil {
+			return nil, err
+		}
+		folderID := strings.TrimSpace(p.FolderID)
+		if folderID == "" || utf8.RuneCountInString(folderID) > 80 {
+			return nil, userErr("invalid_folder", "播放列表不正确")
+		}
+		if len(p.Tracks) > 200 {
+			return nil, userErr("queue_full", "播放队列已满")
+		}
+		tracks := make([]Track, 0, len(p.Tracks))
+		for _, in := range p.Tracks {
+			tr, err := buildTrack(in, act.ActorName)
+			if err != nil {
+				return nil, err
+			}
+			tracks = append(tracks, tr)
+		}
+		var (
+			hasCurrent bool
+			current    Track
+		)
+		if st.CurrentIndex >= 0 && st.CurrentIndex < len(st.Queue) {
+			hasCurrent = true
+			current = st.Queue[st.CurrentIndex]
+		}
+		oldByFile := make(map[string]Track, len(st.Queue))
+		oldByURL := make(map[string]Track, len(st.Queue))
+		for _, tr := range st.Queue {
+			if tr.FileID != "" {
+				oldByFile[tr.FileID] = tr
+			}
+			oldByURL[tr.URL] = tr
+		}
+		for i := range tracks {
+			old, ok := oldByFile[tracks[i].FileID]
+			if !ok && tracks[i].FileID == "" {
+				old, ok = oldByURL[tracks[i].URL]
+			}
+			if ok {
+				if old.ID != "" {
+					tracks[i].ID = old.ID
+				}
+				if tracks[i].AddedBy == "" {
+					tracks[i].AddedBy = old.AddedBy
+				}
+			}
+		}
+		st.FolderID = folderID
+		st.FolderName = clampFolderName(p.FolderName)
+		st.Queue = tracks
+		if len(tracks) == 0 {
+			st.CurrentIndex = -1
+			st.Playback = idleAt(act.Now)
+			return st, nil
+		}
+		if hasCurrent {
+			for i, tr := range tracks {
+				if current.FileID != "" && tr.FileID == current.FileID {
+					st.CurrentIndex = i
+					return st, nil
+				}
+				if tr.URL == current.URL {
+					st.CurrentIndex = i
+					return st, nil
+				}
+			}
+		}
+		st.CurrentIndex = 0
+		st.Playback = playingAt(0, act.Now)
+		return st, nil
+
 	case "queue.remove":
 		var p struct {
 			TrackID string `json:"trackId"`
@@ -362,6 +565,8 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 	case "queue.clear":
 		st.Queue = []Track{}
 		st.CurrentIndex = -1
+		st.FolderID = ""
+		st.FolderName = ""
 		st.Playback = idleAt(act.Now)
 		return st, nil
 

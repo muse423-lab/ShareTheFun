@@ -1,4 +1,5 @@
 import { useState, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
@@ -210,7 +211,7 @@ export function MembersPanel({ code, members, online, currentUserId, speaking }:
         })}
       </ul>
 
-      {menu && liveMenuMember && menuActions.length > 0 && (
+      {menu && liveMenuMember && menuActions.length > 0 && createPortal(
         <>
           <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} />
           <div
@@ -277,7 +278,8 @@ export function MembersPanel({ code, members, online, currentUserId, speaking }:
               </button>
             )}
           </div>
-        </>
+        </>,
+        document.body,
       )}
 
       <ConfirmDialog

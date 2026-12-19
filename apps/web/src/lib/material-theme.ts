@@ -245,7 +245,7 @@ function rgbTriplet(hex: string): string {
 
 export function buildThemeTokens(
   sourceColor?: string | null,
-  mode: ThemeMode = "dark",
+  mode: ThemeMode = "light",
 ): ThemeTokens {
   const source = normalizeHex(sourceColor) ?? DEFAULT_THEME_COLOR;
   const src = rgbToOklch(hexToRgb(source));
@@ -347,7 +347,7 @@ export function buildThemeTokens(
     return { source, mode, palette, vars };
   }
 
-  // Dark mode (default): deep neutral surfaces with pastel accent highlights.
+  // Dark mode: deep neutral surfaces with pastel accent highlights.
   const night = neutral(0.075);
   const background = neutral(0.095);
   const surface = neutral(0.125);
@@ -414,16 +414,16 @@ export function buildThemeTokens(
   return { source, mode, palette, vars };
 }
 
-let activeMode: ThemeMode = "dark";
+let activeMode: ThemeMode = "light";
 let currentSource: string = DEFAULT_THEME_COLOR;
 
 export function storedThemeMode(): ThemeMode {
   try {
-    return typeof window !== "undefined" && window.localStorage.getItem(MODE_STORAGE_KEY) === "light"
-      ? "light"
-      : "dark";
+    return typeof window !== "undefined" && window.localStorage.getItem(MODE_STORAGE_KEY) === "dark"
+      ? "dark"
+      : "light";
   } catch {
-    return "dark";
+    return "light";
   }
 }
 

@@ -184,7 +184,11 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
     const res =
       target === "watch"
         ? await playFileInWatch(sendAction, stage.kind, file)
-        : await playFileInListen(sendAction, stage.kind, file);
+        : await playFileInListen(sendAction, stage.kind, file, {
+            folderId: currentId ?? "root",
+            folderName: currentFolder?.name ?? t("room.files.root"),
+            files: allChildren.filter(isListenFile),
+          });
     setPlayingKey(null);
     if (!res.ok) {
       setLocalError(res.error ?? t("activity.error.generic"));
@@ -197,6 +201,31 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
       "success",
     );
     return true;
+  }
+
+  async function handleFolderListenPlay(folder: RoomFile) {
+    if (playingKey) return;
+    const files = items.filter(
+      (item) =>
+        item.category === "listen" &&
+        item.kind === "item" &&
+        isListenFile(item) &&
+        (item.parentId ?? null) === folder.id,
+    );
+    if (files.length === 0) return;
+    setLocalError(null);
+    setPlayingKey(`folder:${folder.id}:listen`);
+    const res = await playFileInListen(sendAction, stage.kind, files[0], {
+      folderId: folder.id,
+      folderName: folder.name,
+      files,
+    });
+    setPlayingKey(null);
+    if (!res.ok) {
+      setLocalError(res.error ?? t("activity.error.generic"));
+      return;
+    }
+    toast(t("room.files.playingListen", { name: folder.name }), "success");
   }
 
   function startRename(file: RoomFile) {
@@ -534,6 +563,30 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
 
                   {canControl && (
                     <div className="flex shrink-0 items-center gap-0.5">
+                      {entry.kind === "folder" && category === "listen" && (
+                        <button
+                          type="button"
+                          disabled={
+                            Boolean(playingKey) ||
+                            !items.some(
+                              (item) =>
+                                item.category === "listen" &&
+                                isListenFile(item) &&
+                                (item.parentId ?? null) === entry.id,
+                            )
+                          }
+                          onClick={() => void handleFolderListenPlay(entry)}
+                          title={t("room.files.playInListen")}
+                          aria-label={t("room.files.playInListen")}
+                          className={cn(iconButtonClass, "text-primary hover:bg-primary/15 hover:text-primary")}
+                        >
+                          {playingKey === `folder:${entry.id}:listen` ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Headphones className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      )}
                       {entry.kind === "item" && isWatchFile(entry) && (
                         <button
                           type="button"

@@ -31,7 +31,7 @@ services:
       RELAY_MAX_BYTES: ${RELAY_MAX_BYTES:-1073741824}
       TURN_URLS: ${TURN_URLS:-turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp}
       TURN_TTL: ${TURN_TTL:-1h}
-      STUN_URLS: ${STUN_URLS:-}
+      STUN_URLS: ${STUN_URLS:-stun:localhost:3478}
       TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
       SUPERADMIN_USERNAME: ${SUPERADMIN_USERNAME:-}
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}

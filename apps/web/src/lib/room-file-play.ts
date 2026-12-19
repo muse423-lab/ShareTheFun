@@ -1,5 +1,5 @@
 import type { ActivityActionSender, ActionResult } from "@/activities";
-import { api, type RoomFile } from "@/lib/api";
+import type { RoomFile } from "@/lib/api";
 
 export type FileCategory = "watch" | "listen";
 
@@ -59,39 +59,27 @@ export async function playFileInWatch(
   });
 }
 
-/**
- * Switch the current "listen" playback to a library item: appends it to the
- * queue and starts it immediately (starting the listen activity if needed).
- */
-export async function playFileInListen(
-  sendAction: ActivityActionSender,
-  currentStageKind: string,
-  file: RoomFile,
-): Promise<ActionResult> {
-  if (currentStageKind !== "listen") {
-    const started = await sendAction("stage", "set", { kind: "listen" });
-    if (!started.ok) return started;
-  }
+export interface ListenTrackInput {
+  fileId: string;
+  title: string;
+  artist?: string;
+  cover?: string;
+  url: string;
+  duration: number;
+  direct: boolean;
+  source?: string;
+  bvid?: string;
+  cid?: number;
+  neteaseId?: number;
+}
+
+/** Build the server playlist-track payload from a room library audio item. */
+export function listenTrackFromFile(file: RoomFile): ListenTrackInput {
   let title = file.name;
   let artist = file.artist ?? "";
-  let cover = file.cover ?? "";
+  const cover = file.cover ?? "";
   if (file.source === "netease") {
     const base = file.name.replace(/^\d+\s+/, "");
-    if (!artist || !cover) {
-      if (file.neteaseId) {
-        try {
-          const resolved = await api.netease.resolve(String(file.neteaseId));
-          const song = resolved.songs?.[0];
-          if (song) {
-            title = song.name;
-            artist = song.artists || artist;
-            cover = song.cover || cover;
-          }
-        } catch {
-          // fall back to parsing the stored display name below
-        }
-      }
-    }
     if (title === file.name) {
       if (artist) {
         const suffix = ` - ${artist}`;
@@ -113,7 +101,8 @@ export async function playFileInListen(
       : file.source === "netease"
         ? { source: "netease", neteaseId: file.neteaseId ?? 0 }
         : {};
-  return sendAction("stage", "playNow", {
+  return {
+    fileId: file.id,
     title: title || file.name,
     artist,
     cover,
@@ -121,5 +110,42 @@ export async function playFileInListen(
     duration: file.duration || 0,
     direct: Boolean(file.direct),
     ...sourceMeta,
-  });
+  };
+}
+
+export interface ListenPlaylistContext {
+  /** "root" for the category root, otherwise the folder's id. */
+  folderId: string;
+  folderName: string;
+  /** Audio items directly inside the folder, in display order. */
+  files: RoomFile[];
+}
+
+/**
+ * Play a library audio item in "listen". When folder context is supplied the
+ * folder itself becomes the playlist (replacing any previous queue) and the
+ * clicked file starts playing inside it.
+ */
+export async function playFileInListen(
+  sendAction: ActivityActionSender,
+  currentStageKind: string,
+  file: RoomFile,
+  playlist?: ListenPlaylistContext,
+): Promise<ActionResult> {
+  if (currentStageKind !== "listen") {
+    const started = await sendAction("stage", "set", { kind: "listen" });
+    if (!started.ok) return started;
+  }
+  if (playlist && playlist.files.length > 0) {
+    const files = playlist.files.some((f) => f.id === file.id)
+      ? playlist.files
+      : [...playlist.files, file];
+    return sendAction("stage", "playFolder", {
+      folderId: playlist.folderId,
+      folderName: playlist.folderName,
+      startFileId: file.id,
+      tracks: files.map(listenTrackFromFile),
+    });
+  }
+  return sendAction("stage", "playNow", { ...listenTrackFromFile(file) });
 }

@@ -402,7 +402,7 @@ export default function HomePage() {
 
         <footer className="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-white/6 pt-5 text-[11px] text-muted-foreground/70">
           <span>{t("home.footer.status.w2")}</span>
-          <span>ShareTheFun · Apache-2.0</span>
+          <span>ShareTheFun · MIT</span>
         </footer>
       </main>
 

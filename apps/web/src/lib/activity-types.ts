@@ -23,6 +23,8 @@ export interface ListenTrack {
   url: string;
   duration?: number;
   addedBy?: string;
+  /** Room library file id when this playlist is backed by a file-management folder. */
+  fileId?: string;
   cover?: string;
   /** true = client connects to url directly instead of through the server proxy. */
   direct?: boolean;
@@ -40,6 +42,9 @@ export interface ListenState {
   currentIndex: number;
   playback: Playback;
   mode?: ListenPlayMode;
+  /** "root" or a file-management folder id backing this playlist. */
+  folderId?: string;
+  folderName?: string;
 }
 
 export interface WatchSource {

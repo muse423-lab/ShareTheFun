@@ -22,6 +22,13 @@ cp deploy/.env.example deploy/.env
 docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
 ```
 
+Windows（Docker Desktop，需 Compose v2）下使用 `deploy\deploy.bat`，行为与 `deploy.sh` 一致：
+
+```bat
+copy deploy\.env.example deploy\.env
+deploy\deploy.bat
+```
+
 Compose 只包含一个服务 `sharethefun`：
 
 | 项目 | 说明 |
@@ -57,7 +64,7 @@ sudo bash ./deploy/deploy.sh         # 自动识别发布包，使用 Dockerfile
 首次启动会自动生成并持久化 `TURN_SECRET`（保存在 `/data/secrets/turn_secret`），无需手工配置，也无需同步服务端与 coturn。生产环境建议：
 
 0. 若客户端通过局域网 IP / 域名访问，设置 `TURN_EXTERNAL_IP=<宿主机局域网或公网 IP>`，让 coturn 广播可达的中继地址。
-1. `deploy/.env`：`TURN_URLS=turn:<公网IP或域名>:3478?transport=udp,turn:<公网IP或域名>:3478?transport=tcp`；如需自建 STUN 可填 `STUN_URLS=stun:<公网IP或域名>:3478`。
+1. `deploy/.env`：`TURN_URLS=turn:<公网IP或域名>:3478?transport=udp,turn:<公网IP或域名>:3478?transport=tcp`；STUN 默认与 TURN 同样使用本地 coturn（`STUN_URLS=stun:localhost:3478`），部署到公网时改为 `STUN_URLS=stun:<公网IP或域名>:3478`。
 2. 若主机位于 NAT 之后（云主机私有网卡绑定公网 EIP 等），给 `TURN_EXTERNAL_IP` 填入 `公网IP/内网IP` 形式（例如 `1.2.3.4/172.17.0.2`），并确认安全组放行 `3478/tcp`、`3478/udp`、`34500-34520/udp`。
 
 仅局域网/本机体验时可以保留默认 `localhost` 配置（组网时浏览器会直接使用主机候选，不依赖 TURN）。
@@ -68,7 +75,7 @@ sudo bash ./deploy/deploy.sh         # 自动识别发布包，使用 Dockerfile
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `HTTP_PORT` | `80` | 宿主机 Web 端口，映射到容器内 `8080`（SPA + API + WebSocket） |
+| `HTTP_PORT` | `8080` | 宿主机 Web 端口，映射到容器内 `8080`（SPA + API + WebSocket） |
 | `JWT_SECRET` | 自动生成（不在 `.env` 中配置） | 签发登录 JWT 的 HMAC 密钥；首次启动自动生成并持久化到 `/data/secrets/jwt_secret` |
 | `BINDING_SECRET` | 自动生成（不在 `.env` 中配置） | 加密存储 B 站 / 网易云绑定凭据；首次启动自动生成并持久化到 `/data/secrets/binding_secret` |
 | `TURN_SECRET` / `TURN_URLS` / `TURN_TTL` / `STUN_URLS` / `TURN_EXTERNAL_IP` | TURN_SECRET 自动生成（不在 `.env` 中配置） | WebRTC ICE 与内置 coturn 配置；TURN_SECRET 自动持久化到 `/data/secrets/turn_secret` 并同时用于服务端与 coturn |
