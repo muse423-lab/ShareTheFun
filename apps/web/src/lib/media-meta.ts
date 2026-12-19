@@ -2,6 +2,8 @@
  * Read the duration (seconds, rounded) of an audio/video URL by loading only
  * its metadata in a detached element. Resolves 0 when unknown or on timeout.
  */
+import { proxiedMediaUrl } from "@/lib/media-source";
+
 export function readMediaDuration(url: string, kind: "audio" | "video"): Promise<number> {
   return new Promise((resolve) => {
     const el = document.createElement(kind);
@@ -27,6 +29,6 @@ export function readMediaDuration(url: string, kind: "audio" | "video"): Promise
       finish(Number.isFinite(d) && d > 0 ? Math.round(d) : 0);
     };
     el.onerror = () => finish(0);
-    el.src = url;
+    el.src = proxiedMediaUrl(url);
   });
 }

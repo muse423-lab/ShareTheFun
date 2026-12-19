@@ -194,7 +194,9 @@ type AdminUserStatusRequestStatus string
 
 // AuthResponse defines model for AuthResponse.
 type AuthResponse struct {
-	User User `json:"user"`
+	// Token JWT bearer token issued on register/login; send as `Authorization: Bearer <token>`
+	Token *string `json:"token,omitempty"`
+	User  User    `json:"user"`
 }
 
 // BilibiliDanmakuItem defines model for BilibiliDanmakuItem.

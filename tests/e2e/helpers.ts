@@ -31,13 +31,16 @@ export async function cleanupTestRooms(): Promise<void> {
     const remaining = new Set(rooms);
     for (const username of users) {
       if (remaining.size === 0) break;
-      await api.clearCookies();
       const login = await api.post("/api/v1/auth/login", {
         data: { identifier: username, password: PASSWORD },
       });
       if (!login.ok()) continue;
+      const { token } = (await login.json()) as { token?: string };
+      if (!token) continue;
       for (const code of [...remaining]) {
-        const res = await api.delete(`/api/v1/rooms/${code}`);
+        const res = await api.delete(`/api/v1/rooms/${code}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
         if (res.ok() || res.status() === 404) {
           remaining.delete(code);
         }

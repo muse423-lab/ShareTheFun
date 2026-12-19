@@ -16,8 +16,7 @@ type Config struct {
 	RedisAddr          string
 	RedisPassword      string
 	RedisDB            int
-	WebOrigin          string
-	CookieSecure       bool
+	JWTSecret          string
 	SessionTTL         time.Duration
 	BindingSecret      string
 	SuperadminUsername string
@@ -48,8 +47,7 @@ func Load() Config {
 		RedisAddr:          getenv("REDIS_ADDR", "localhost:6379"),
 		RedisPassword:      getenv("REDIS_PASSWORD", ""),
 		RedisDB:            getenvInt("REDIS_DB", 0),
-		WebOrigin:          getenv("WEB_ORIGIN", "http://localhost:5173"),
-		CookieSecure:       getenvBool("COOKIE_SECURE", false),
+		JWTSecret:          getenv("JWT_SECRET", "sharethefun-dev-jwt-secret"),
 		SessionTTL:         getenvDuration("SESSION_TTL", 7*24*time.Hour),
 		BindingSecret:      getenv("BINDING_SECRET", "sharethefun-dev-binding-secret"),
 		SuperadminUsername: getenv("SUPERADMIN_USERNAME", ""),

@@ -1,4 +1,5 @@
 import type { WsEnvelope } from "@/lib/realtime-types";
+import { getAuthToken } from "@/lib/auth-token";
 import { uuid } from "@/lib/utils";
 
 export type ConnectionStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed";
@@ -137,6 +138,10 @@ export class RealtimeClient {
 
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     const params = new URLSearchParams({ room: this.opts.roomCode });
+    const token = getAuthToken();
+    if (token) {
+      params.set("token", token);
+    }
     if (this.lastSeq !== null) {
       params.set("afterSeq", String(this.lastSeq));
     }

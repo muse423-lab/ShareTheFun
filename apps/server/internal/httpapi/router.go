@@ -77,7 +77,6 @@ func (s *Server) Router() *gin.Engine {
 	// in production, so ClientIP resolves to the loopback address there.
 	_ = r.SetTrustedProxies(nil)
 	r.Use(s.requestLogger())
-	r.Use(s.cors())
 
 	v1 := r.Group("/api/v1")
 	{

@@ -858,6 +858,8 @@ export interface components {
         };
         AuthResponse: {
             user: components["schemas"]["User"];
+            /** @description JWT bearer token issued on register/login; send as `Authorization: Bearer <token>` */
+            token?: string;
         };
         /** @enum {string} */
         RoomVisibility: "public" | "private";

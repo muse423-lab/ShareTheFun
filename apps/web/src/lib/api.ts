@@ -1,4 +1,5 @@
 import type { components } from "@sharethefun/shared";
+import { clearAuthToken, getAuthToken, setAuthToken } from "@/lib/auth-token";
 
 export type User = components["schemas"]["User"];
 export type RegisterRequest = components["schemas"]["RegisterRequest"];
@@ -83,13 +84,14 @@ function buildQuery(query?: RequestOptions["query"]): string {
 
 async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
   const { query, ...rest } = init;
+  const token = getAuthToken();
   let res: Response;
   try {
     res = await fetch(`/api/v1${path}${buildQuery(query)}`, {
-      credentials: "include",
       ...rest,
       headers: {
         Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(rest.body ? { "Content-Type": "application/json" } : {}),
         ...rest.headers,
       },
@@ -110,6 +112,9 @@ async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 401 && path !== "/auth/login" && path !== "/auth/register") {
+      clearAuthToken();
+    }
     const envelope = data as Partial<ErrorResponse> | null;
     throw new ApiError(
       envelope?.error?.message ?? "请求失败，请稍后再试",
@@ -123,21 +128,33 @@ async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
 
 export const api = {
   me: () => request<AuthResponse>("/auth/me"),
-  register: (body: RegisterRequest) =>
-    request<AuthResponse>("/auth/register", {
+  register: async (body: RegisterRequest) => {
+    const res = await request<AuthResponse>("/auth/register", {
       method: "POST",
       body: JSON.stringify({
         username: body.username,
         email: body.email?.trim() ? body.email.trim() : null,
         password: body.password,
       }),
-    }),
-  login: (body: LoginRequest) =>
-    request<AuthResponse>("/auth/login", {
+    });
+    if (res.token) setAuthToken(res.token);
+    return res;
+  },
+  login: async (body: LoginRequest) => {
+    const res = await request<AuthResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify(body),
-    }),
-  logout: () => request<void>("/auth/logout", { method: "POST" }),
+    });
+    if (res.token) setAuthToken(res.token);
+    return res;
+  },
+  logout: async () => {
+    try {
+      await request<void>("/auth/logout", { method: "POST" });
+    } finally {
+      clearAuthToken();
+    }
+  },
   updateProfile: (body: UpdateProfileRequest) =>
     request<AuthResponse>("/auth/me", { method: "PATCH", body: JSON.stringify(body) }),
   changePassword: (currentPassword: string, newPassword: string) =>
@@ -287,7 +304,8 @@ export const api = {
       new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", `/api/v1/rooms/${encodeURIComponent(code)}/relay`);
-        xhr.withCredentials = true;
+        const token = getAuthToken();
+        if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
         xhr.responseType = "json";
         xhr.upload.onprogress = (event) => {
           if (event.lengthComputable && onProgress) {

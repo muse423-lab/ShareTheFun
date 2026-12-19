@@ -1454,6 +1454,9 @@ components:
       properties:
         user:
           $ref: "#/components/schemas/User"
+        token:
+          type: string
+          description: JWT bearer token issued on register/login; send as `Authorization: Bearer <token>`
     RoomVisibility:
       type: string
       enum: [public, private]

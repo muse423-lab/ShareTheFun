@@ -12,7 +12,7 @@ ShareTheFun 提供两种使用方式：
 ```bash
 git clone <your-repo-url> ShareTheFun && cd ShareTheFun
 cp deploy/.env.example deploy/.env
-# 编辑 deploy/.env：修改 WEB_ORIGIN、TURN_EXTERNAL_IP 等（密钥留空会自动生成）
+# 编辑 deploy/.env：修改 TURN_EXTERNAL_IP 等（密钥留空会自动生成）
 ./deploy/deploy.sh
 ```
 
@@ -40,7 +40,7 @@ Compose 只包含一个服务 `sharethefun`：
 ```bash
 tar -xzf ShareTheFun-v0.0.1-linux-amd64.tar.gz
 cd ShareTheFun-v0.0.1-linux-amd64
-cp deploy/.env.example deploy/.env   # 修改 WEB_ORIGIN / HTTP_PORT / TURN_EXTERNAL_IP 等（密钥留空自动生成）
+cp deploy/.env.example deploy/.env   # 修改 HTTP_PORT / TURN_EXTERNAL_IP 等（密钥留空自动生成）
 sudo bash ./deploy/deploy.sh         # 自动识别发布包，使用 Dockerfile.release（内含预编译二进制与 web/）
 ```
 
@@ -48,14 +48,7 @@ sudo bash ./deploy/deploy.sh         # 自动识别发布包，使用 Dockerfile
 
 ## 启用 HTTPS 与域名
 
-镜像内不再包含 Caddy；如需 HTTPS，请将域名解析到主机并在前方放置你自己的反向代理（Nginx / Cloudflare / 云厂商负载均衡等）转发到宿主机 `HTTP_PORT`（默认 80），并转发 WebSocket Upgrade。此时 `deploy/.env` 设置：
-
-```dotenv
-WEB_ORIGIN=https://share.example.com
-COOKIE_SECURE=true
-```
-
-浏览器 WebSocket 同源校验以 `Origin` 的 Host 与请求 Host 匹配为准；反向代理需保持 Host 并转发 WebSocket Upgrade。若使用非标准端口，请同时调整 `HTTP_PORT` 映射以及 `WEB_ORIGIN`（包含端口）。
+镜像内不再包含 Caddy；如需 HTTPS，请将域名解析到主机并在前方放置你自己的反向代理（Nginx / Cloudflare / 云厂商负载均衡等）转发到宿主机 `HTTP_PORT`（默认 80），并转发 WebSocket Upgrade 即可，无需额外配置环境变量（登录使用 JWT，不依赖 Cookie）。反向代理需转发 WebSocket Upgrade，并保持 Host 头。若使用非标准端口，调整 `HTTP_PORT` 映射即可。
 
 ## TURN / NAT 配置
 
@@ -76,8 +69,7 @@ COOKIE_SECURE=true
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `HTTP_PORT` | `80` | 宿主机 Web 端口，映射到容器内 `8080`（SPA + API + WebSocket） |
-| `WEB_ORIGIN` | `http://localhost` | 允许的前端 Origin（跨源 CORS / WebSocket 校验 / Cookie） |
-| `COOKIE_SECURE` | `false` | HTTPS 必须设为 `true` |
+| `JWT_SECRET` | 自动生成（不在 `.env` 中配置） | 签发登录 JWT 的 HMAC 密钥；首次启动自动生成并持久化到 `/data/secrets/jwt_secret` |
 | `BINDING_SECRET` | 自动生成（不在 `.env` 中配置） | 加密存储 B 站 / 网易云绑定凭据；首次启动自动生成并持久化到 `/data/secrets/binding_secret` |
 | `TURN_SECRET` / `TURN_URLS` / `TURN_TTL` / `STUN_URLS` / `TURN_EXTERNAL_IP` | TURN_SECRET 自动生成（不在 `.env` 中配置） | WebRTC ICE 与内置 coturn 配置；TURN_SECRET 自动持久化到 `/data/secrets/turn_secret` 并同时用于服务端与 coturn |
 | `RELAY_DIR` / `RELAY_MAX_BYTES` | `/data/relay` / `1 GiB` | 房间本地文件持久存储目录与单文件上限（不过期，随房间删除清理） |
@@ -86,7 +78,7 @@ COOKIE_SECURE=true
 
 ## 数据、备份与升级
 
-- 持久数据均位于命名卷 `appdata`（容器内 `/data`）：`/data/secrets`（自动生成/持久化的 `binding_secret`、`turn_secret`，权限 600）、`/data/pgdata`（账号、房间、消息、表情、快照）、`/data/redis`（会话，丢失只会要求重新登录）、`/data/relay`（房间本地上传文件，持久保存无过期时间，仅随房间删除清理）。
+- 持久数据均位于命名卷 `appdata`（容器内 `/data`）：`/data/secrets`（自动生成/持久化的 `binding_secret`、`turn_secret`、`jwt_secret`，权限 600）、`/data/pgdata`（账号、房间、消息、表情、快照）、`/data/redis`（会话，丢失只会要求重新登录）、`/data/relay`（房间本地上传文件，持久保存无过期时间，仅随房间删除清理）。
 - 备份 PostgreSQL（容器内自带 `pg_dump`）：
 
   ```bash
@@ -106,8 +98,7 @@ curl -fsS http://127.0.0.1/api/v1/health
 
 常见问题：
 
-- **登录后刷新掉线**：HTTPS 下 `COOKIE_SECURE` 未设为 `true`，或 `WEB_ORIGIN` 与实际访问地址不一致。
-- **实时连接反复重连**：外部反向代理未转发 WebSocket Upgrade；确认浏览器 Origin 与 `WEB_ORIGIN`/域名一致。
+- **实时连接反复重连**：外部反向代理未转发 WebSocket Upgrade。
 - **外网语音/屏幕共享连不上**：检查 `TURN_EXTERNAL_IP` 与安全组 UDP 端口（`3478`、`34500-34520`）放行（`TURN_SECRET` 由容器自动生成并持久化，无需手动配置）。
 - **上传本地媒体返回 413**：调大 `RELAY_MAX_BYTES`（默认 1 GiB），并确认磁盘空间充足。
 - **资源建议**：2 vCPU / 4 GiB 可支撑小规模使用（媒体字节主要走 P2P 与流式代理，服务端不转码）。

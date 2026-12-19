@@ -66,7 +66,7 @@ jobs:
               "README.md / LICENSE" \
               "" \
               "Quick start (Linux, Docker + Compose):" \
-              "  cp deploy/.env.example deploy/.env   # edit WEB_ORIGIN / HTTP_PORT / TURN_EXTERNAL_IP / secrets" \
+              "  cp deploy/.env.example deploy/.env   # edit HTTP_PORT / TURN_EXTERNAL_IP / secrets" \
               "  sudo bash ./deploy/deploy.sh         # uses prebuilt binary & web assets" \
               > "$dir/RUN.txt"
             tar -C dist -czf "dist/${name}.tar.gz" "${name}"

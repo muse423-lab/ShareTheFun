@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 if [ ! -f deploy/.env ]; then
   cp deploy/.env.example deploy/.env
   echo "[deploy] Created deploy/.env from the example."
-  echo "[deploy] Edit secrets / WEB_ORIGIN / TURN_EXTERNAL_IP / HTTP_PORT in deploy/.env, then re-run."
+  echo "[deploy] Edit TURN_EXTERNAL_IP / HTTP_PORT in deploy/.env, then re-run."
   exit 1
 fi
 

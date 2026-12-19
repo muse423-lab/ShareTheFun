@@ -3,27 +3,25 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
-const (
-	sessionCookieName = "stf_session"
-	ctxUserKey        = "stf.user"
-)
+const ctxUserKey = "stf.user"
 
 type authedUser struct {
-	ID             uuid.UUID
-	Username       string
-	Email          *string
-	DisplayName    string
-	AvatarURL      *string
-	IsSuperadmin   bool
-	Status         string
-	CreatedAt      time.Time
-	TokenForCookie string
+	ID           uuid.UUID
+	Username     string
+	Email        *string
+	DisplayName  string
+	AvatarURL    *string
+	IsSuperadmin bool
+	Status       string
+	CreatedAt    time.Time
+	Token        string
 }
 
 func currentUser(c *gin.Context) (authedUser, bool) {
@@ -46,24 +44,6 @@ func (s *Server) requestLogger() gin.HandlerFunc {
 			"durationMs", time.Since(start).Milliseconds(),
 			"ip", c.ClientIP(),
 		)
-	}
-}
-
-func (s *Server) cors() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		origin := c.GetHeader("Origin")
-		if origin != "" && origin == s.cfg.WebOrigin {
-			c.Header("Access-Control-Allow-Origin", origin)
-			c.Header("Vary", "Origin")
-			c.Header("Access-Control-Allow-Credentials", "true")
-			c.Header("Access-Control-Allow-Headers", "Content-Type")
-			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		}
-		if c.Request.Method == http.MethodOptions {
-			c.AbortWithStatus(http.StatusNoContent)
-			return
-		}
-		c.Next()
 	}
 }
 
@@ -92,12 +72,28 @@ func (s *Server) rateLimit(name string, limit int64, window time.Duration) gin.H
 	}
 }
 
-// authRequired resolves the session cookie into a user and rejects anonymous
-// or banned accounts.
+// requestToken extracts a JWT from the Authorization bearer header, falling
+// back to the `token` query parameter on GET/HEAD requests (browser WebSocket
+// and media element requests cannot attach custom headers).
+func requestToken(c *gin.Context) string {
+	authz := strings.TrimSpace(c.GetHeader("Authorization"))
+	if len(authz) >= 7 && strings.EqualFold(authz[:7], "bearer ") {
+		if token := strings.TrimSpace(authz[7:]); token != "" {
+			return token
+		}
+	}
+	if c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead {
+		return strings.TrimSpace(c.Query("token"))
+	}
+	return ""
+}
+
+// authRequired resolves the JWT bearer token into a user and rejects
+// anonymous or banned accounts.
 func (s *Server) authRequired() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		token, err := c.Cookie(sessionCookieName)
-		if err != nil || token == "" {
+		token := requestToken(c)
+		if token == "" {
 			abortError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
 			return
 		}
@@ -109,7 +105,6 @@ func (s *Server) authRequired() gin.HandlerFunc {
 			return
 		}
 		if !found {
-			clearSessionCookie(c, s.cfg.CookieSecure)
 			abortError(c, http.StatusUnauthorized, "unauthenticated", "登录已过期，请重新登录")
 			return
 		}
@@ -130,41 +125,16 @@ func (s *Server) authRequired() gin.HandlerFunc {
 		}
 
 		c.Set(ctxUserKey, authedUser{
-			ID:             u.ID,
-			Username:       u.Username,
-			Email:          u.Email,
-			DisplayName:    u.DisplayName,
-			AvatarURL:      u.AvatarUrl,
-			IsSuperadmin:   u.IsSuperadmin,
-			Status:         u.Status,
-			CreatedAt:      u.CreatedAt,
-			TokenForCookie: token,
+			ID:           u.ID,
+			Username:     u.Username,
+			Email:        u.Email,
+			DisplayName:  u.DisplayName,
+			AvatarURL:    u.AvatarUrl,
+			IsSuperadmin: u.IsSuperadmin,
+			Status:       u.Status,
+			CreatedAt:    u.CreatedAt,
+			Token:        token,
 		})
 		c.Next()
 	}
-}
-
-func setSessionCookie(c *gin.Context, token string, ttl time.Duration, secure bool) {
-	maxAge := int(ttl.Seconds())
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    token,
-		Path:     "/",
-		MaxAge:   maxAge,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
-	})
-}
-
-func clearSessionCookie(c *gin.Context, secure bool) {
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
-	})
 }

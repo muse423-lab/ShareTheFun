@@ -71,7 +71,7 @@ func run() error {
 		return err
 	}
 
-	sessions := session.NewManager(rdb, cfg.SessionTTL)
+	sessions := session.NewManager(rdb, cfg.SessionTTL, cfg.JWTSecret)
 	hub := realtime.NewHub(log)
 	activitySvc := activity.NewService(hub, httpapi.NewSnapshotStore(queries), log)
 	relaySvc, err := relay.NewService(cfg.RelayDir, cfg.RelayMaxBytes)

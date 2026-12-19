@@ -50,7 +50,8 @@ resolve_secret() {
 
 BINDING_SECRET="$(resolve_secret binding_secret "${BINDING_SECRET:-}")"
 TURN_SECRET="$(resolve_secret turn_secret "${TURN_SECRET:-}")"
-export BINDING_SECRET TURN_SECRET
+JWT_SECRET="$(resolve_secret jwt_secret "${JWT_SECRET:-}")"
+export BINDING_SECRET TURN_SECRET JWT_SECRET
 
 if [ ! -s "$PGDATA/PG_VERSION" ]; then
   echo "[entrypoint] initializing PostgreSQL cluster in $PGDATA"

@@ -78,8 +78,6 @@ jobs:
       # Playwright's webServer starts the Go API (auto-migrates Postgres) and
       # the Vite dev server for the smoke suite.
       - run: npx playwright test
-        env:
-          WEB_ORIGIN: http://localhost:5173
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

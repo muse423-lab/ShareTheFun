@@ -68,6 +68,13 @@ func (s *Server) handleMediaProxy(c *gin.Context) {
 			return
 		}
 		rewritten := mediaproxy.RewritePlaylist(body, finalURL)
+		if token := requestToken(c); token != "" {
+			rewritten = []byte(strings.ReplaceAll(
+				string(rewritten),
+				mediaproxy.ProxyPath+"?url=",
+				mediaproxy.ProxyPath+"?token="+url.QueryEscape(token)+"&url=",
+			))
+		}
 		c.Header("Content-Type", "application/vnd.apple.mpegurl; charset=utf-8")
 		c.Header("Cache-Control", "no-store")
 		c.Header("X-Content-Type-Options", "nosniff")

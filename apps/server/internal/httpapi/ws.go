@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -112,14 +111,8 @@ func (s *Server) handleWS(c *gin.Context) {
 		return
 	}
 
-	originPatterns := s.wsOriginPatterns()
-	// Accept same-host origins too (e.g. accessing the web app via a LAN IP,
-	// 0.0.0.0 or a production reverse-proxy host without listing every name).
-	if host := c.Request.Host; host != "" && !strings.ContainsAny(host, "*?[\\") {
-		originPatterns = append(originPatterns, host)
-	}
 	conn, err := websocket.Accept(c.Writer, c.Request, &websocket.AcceptOptions{
-		OriginPatterns: originPatterns,
+		InsecureSkipVerify: true,
 	})
 	if err != nil {
 		s.log.Warn("ws accept failed", "error", err)
@@ -188,21 +181,6 @@ func (s *Server) handleWS(c *gin.Context) {
 	s.activity.SendPrivateFor(ctx, r.ID, user.ID.String())
 
 	s.readLoopWithPump(ctx, conn, client, r, user, s.makeIntentHandler(r, user))
-}
-
-func (s *Server) wsOriginPatterns() []string {
-	patterns := make([]string, 0, 2)
-	if u, err := url.Parse(s.cfg.WebOrigin); err == nil && u.Host != "" {
-		patterns = append(patterns, u.Host)
-	}
-	if !s.cfg.IsProduction() {
-		// Development supports localhost, 127.0.0.1, 0.0.0.0 and LAN/network
-		// access from phones/other devices on the same network.
-		patterns = append(patterns, "localhost:*", "127.0.0.1:*", "0.0.0.0:*", "*:*")
-	} else {
-		patterns = append(patterns, "0.0.0.0:*")
-	}
-	return patterns
 }
 
 type intentHandler func(ctx context.Context, client *realtime.Client, env realtime.Envelope)

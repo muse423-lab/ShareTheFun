@@ -7,7 +7,7 @@ name: sharethefun
 #   - 3478/tcp + 3478/udp                 coturn STUN/TURN signalling
 #   - 34500-34520/udp                     coturn relay media range (contiguous)
 #
-#   cp deploy/.env.example deploy/.env    # then review secrets / WEB_ORIGIN
+#   cp deploy/.env.example deploy/.env    # then review TURN_EXTERNAL_IP / HTTP_PORT
 #   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
 #
 # Data (PostgreSQL cluster, Redis AOF and uploaded room relay files) lives in
@@ -26,8 +26,6 @@ services:
       WEB_DIR: /srv/web
       DATABASE_URL: postgres://sharethefun@127.0.0.1:5432/sharethefun?sslmode=disable
       REDIS_ADDR: 127.0.0.1:6379
-      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       RELAY_DIR: /data/relay
       RELAY_MAX_BYTES: ${RELAY_MAX_BYTES:-1073741824}

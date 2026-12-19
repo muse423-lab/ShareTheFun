@@ -133,13 +133,11 @@ func (s *Server) handleLogin(c *gin.Context) {
 }
 
 func (s *Server) handleLogout(c *gin.Context) {
-	token, _ := c.Cookie(sessionCookieName)
-	if token != "" {
+	if token := requestToken(c); token != "" {
 		if err := s.sessions.Revoke(c.Request.Context(), token); err != nil {
 			s.log.Warn("revoke session", "error", err)
 		}
 	}
-	clearSessionCookie(c, s.cfg.CookieSecure)
 	c.Status(http.StatusNoContent)
 }
 
@@ -167,8 +165,7 @@ func (s *Server) issueSession(c *gin.Context, u db.User, status int) {
 		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
 		return
 	}
-	setSessionCookie(c, token, s.sessions.TTL(), s.cfg.CookieSecure)
-	c.JSON(status, api.AuthResponse{User: toAPIUser(u)})
+	c.JSON(status, api.AuthResponse{User: toAPIUser(u), Token: &token})
 }
 
 func toAPIUser(u db.User) api.User {

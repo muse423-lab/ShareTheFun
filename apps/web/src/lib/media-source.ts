@@ -1,4 +1,14 @@
+import { getAuthToken } from "@/lib/auth-token";
+
 export type MediaFormat = "native" | "hls" | "flv";
+
+/** Append the JWT as a query param so media elements can authenticate. */
+export function withAuthToken(url: string): string {
+  const token = getAuthToken();
+  if (!token) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}token=${encodeURIComponent(token)}`;
+}
 
 /**
  * Pick the playback engine for a media URL.
@@ -32,8 +42,8 @@ export function isRelayUrl(rawUrl: string): boolean {
  * served directly.
  */
 export function proxiedMediaUrl(rawUrl: string): string {
-  if (isRelayUrl(rawUrl)) return rawUrl;
-  return `/api/v1/proxy/media?url=${encodeURIComponent(rawUrl)}`;
+  if (isRelayUrl(rawUrl)) return withAuthToken(rawUrl);
+  return withAuthToken(`/api/v1/proxy/media?url=${encodeURIComponent(rawUrl)}`);
 }
 
 /**
