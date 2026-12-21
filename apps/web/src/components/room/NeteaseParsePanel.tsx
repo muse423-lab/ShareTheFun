@@ -207,8 +207,9 @@ export function NeteaseParsePanel({
                       )}
                     </span>
                   </span>
-                  {!song.playable && (
+                  {song.vip && (
                     <span
+                      data-stf-netease-vip
                       title={t("netease.parse.vipHint")}
                       className="shrink-0 rounded border border-honey/40 bg-honey/15 px-1 py-px text-[9px] font-bold text-honey"
                     >

@@ -554,27 +554,6 @@
     0 0 26px rgba(176, 196, 255, 0.35);
 }
 
-.lyric-karaoke {
-  display: inline-grid;
-  max-width: 100%;
-  vertical-align: top;
-}
-
-.lyric-karaoke > * {
-  grid-area: 1 / 1;
-  white-space: pre-wrap;
-}
-
-.lyric-karaoke-base {
-  color: rgba(255, 255, 255, 0.35);
-}
-
-.lyric-karaoke-fill {
-  color: #ffffff;
-  pointer-events: none;
-  will-change: clip-path;
-}
-
 /* Cool anime night ambient background for the auth brand panel. */
 .cinema-aurora {
   background:
@@ -662,14 +641,6 @@ html[data-mode="light"] .lyric-line[data-active="true"] {
   text-shadow:
     0 0 10px rgba(0, 0, 0, 0.16),
     0 0 22px rgba(0, 0, 0, 0.1);
-}
-
-html[data-mode="light"] .lyric-karaoke-base {
-  color: rgba(0, 0, 0, 0.32);
-}
-
-html[data-mode="light"] .lyric-karaoke-fill {
-  color: #000000;
 }
 
 /* Dynamic theme accents for the listen (一起听) stage. */
@@ -792,6 +763,23 @@ html[data-mode="light"] .force-dark {
   --stf-glow-1: var(--stf-dark-glow-1);
   --stf-glow-2: var(--stf-dark-glow-2);
   --stf-glow-3: var(--stf-dark-glow-3);
+}
+
+/* Binding badges keep readable contrast on the light dialog surface. */
+html[data-mode="light"] [data-stf-binding="bilibili"] .binding-badge {
+  border-color: color-mix(in oklab, #fb7299 55%, transparent);
+  background-color: color-mix(in oklab, #fb7299 16%, transparent);
+  color: #b32656;
+}
+
+html[data-mode="light"] [data-stf-binding="netease"] .binding-badge {
+  border-color: color-mix(in oklab, #e54848 55%, transparent);
+  background-color: color-mix(in oklab, #e54848 14%, transparent);
+  color: #b32626;
+}
+
+html[data-mode="light"] .binding-expired-text {
+  color: #b32626;
 }
 
 /* ------------------------------------------------------------------ */

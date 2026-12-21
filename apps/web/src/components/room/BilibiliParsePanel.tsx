@@ -17,6 +17,8 @@ export interface BilibiliCandidate {
   title: string;
   duration: number;
   page: number;
+  /** True for a VIP (大会员 / 付费) bangumi episode. */
+  vip?: boolean;
   /** True for a Bilibili live room candidate. */
   isLive?: boolean;
   liveRoomId?: number;
@@ -66,6 +68,29 @@ export function bilibiliCandidatesFromResolve(info: BilibiliResolveResponse): {
       page: p.page || 1,
     }));
 
+  if (info.kind === "bangumi") {
+    // 番剧: every episode has its own bvid, so expose all of them in the main
+    // list (the primary episode from pages is already included in season).
+    const episodes: BilibiliCandidate[] = [];
+    const seenEpisodes = new Set<string>();
+    for (const ep of info.season?.episodes ?? []) {
+      if (!ep.bvid || !ep.cid) continue;
+      const key = bilibiliCandidateKey(ep.bvid, ep.cid);
+      if (seenEpisodes.has(key)) continue;
+      seenEpisodes.add(key);
+      episodes.push({
+        key,
+        bvid: ep.bvid,
+        cid: ep.cid,
+        title: ep.title || info.title,
+        duration: ep.duration ?? 0,
+        page: ep.page || 1,
+        vip: ep.vip,
+      });
+    }
+    return { current: episodes.length > 0 ? episodes : current, season: [] };
+  }
+
   const seen = new Set(current.map((c) => c.key));
   const season: BilibiliCandidate[] = [];
   for (const ep of info.season?.episodes ?? []) {
@@ -80,6 +105,7 @@ export function bilibiliCandidatesFromResolve(info: BilibiliResolveResponse): {
       title: ep.title || ep.bvid,
       duration: ep.duration ?? 0,
       page: ep.page || 1,
+      vip: ep.vip,
     });
   }
   return { current, season };
@@ -163,6 +189,15 @@ function CandidateList({
                   <span className="min-w-0 flex-1 truncate text-xs text-foreground" title={c.title}>
                     {c.title}
                   </span>
+                  {c.vip && (
+                    <span
+                      data-stf-bili-vip
+                      title={t("bilibili.parse.vipHint")}
+                      className="shrink-0 rounded border border-honey/40 bg-honey/15 px-1 py-px text-[9px] font-bold text-honey"
+                    >
+                      {t("bilibili.parse.vip")}
+                    </span>
+                  )}
                   {c.duration > 0 && (
                     <span className="tabular shrink-0 font-mono text-[10px] text-muted-foreground">
                       {formatClock(c.duration)}
@@ -278,7 +313,9 @@ export function BilibiliParsePanel({
             {info.title}
           </p>
           <p className="mt-1 truncate text-[11px] text-muted-foreground">
-            {t("bilibili.parse.owner", { name: info.owner || "—" })}
+            {info.kind === "bangumi"
+              ? t("bilibili.parse.bangumiOwner", { name: info.owner || "—" })
+              : t("bilibili.parse.owner", { name: info.owner || "—" })}
             {info.kind === "live" && info.live ? (
               <>
                 {" · "}
@@ -293,7 +330,13 @@ export function BilibiliParsePanel({
             ) : (
               <>
                 {info.duration > 0 ? ` · ${formatClock(info.duration)}` : ""}
-                {info.season ? ` · ${t("bilibili.parse.seasonBadge")}` : ""}
+                {info.season
+                  ? ` · ${t(
+                      info.kind === "bangumi"
+                        ? "bilibili.parse.bangumiBadge"
+                        : "bilibili.parse.seasonBadge",
+                    )}`
+                  : ""}
               </>
             )}
           </p>
@@ -330,11 +373,15 @@ export function BilibiliParsePanel({
       {current.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <p className="text-[11px] font-semibold text-muted-foreground">
-            {current.length > 1
-              ? t("bilibili.parse.pages", { count: current.length })
-              : info.kind === "live"
-                ? t("bilibili.parse.live")
-                : t("bilibili.parse.current")}
+            {info.kind === "bangumi"
+              ? current.length > 1
+                ? t("bilibili.parse.episodesList", { count: current.length })
+                : t("bilibili.parse.currentEpisode")
+              : current.length > 1
+                ? t("bilibili.parse.pages", { count: current.length })
+                : info.kind === "live"
+                  ? t("bilibili.parse.live")
+                  : t("bilibili.parse.current")}
           </p>
           <CandidateList
             candidates={current}

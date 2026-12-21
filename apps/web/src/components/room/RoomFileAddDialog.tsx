@@ -52,6 +52,8 @@ function looksLikeBilibili(raw: string): boolean {
   if (/^(https?:\/\/)?(www\.|m\.)?bilibili\.com\//i.test(trimmed)) return true;
   if (/^(https?:\/\/)?(b23\.tv|bili2233\.cn)\//i.test(trimmed)) return true;
   if (/^BV[0-9A-Za-z]{10}$/.test(trimmed)) return true;
+  if (/^(?:ep|ss)\d{1,12}$/i.test(trimmed)) return true;
+  if (/(?:^|[^0-9a-z])(?:ep|ss)\d{1,12}(?:[^0-9a-z]|$)/i.test(trimmed)) return true;
   return /^https?:\/\//i.test(trimmed) && /BV[0-9A-Za-z]{10}/.test(trimmed);
 }
 
@@ -196,7 +198,10 @@ export function RoomFileAddDialog({
       setBiliInfo(info);
       const { current } = bilibiliCandidatesFromResolve(info);
       const hint = pageHint(input);
-      const def = current.find((c) => c.page === hint) ?? current[0];
+      const def =
+        current.find((c) => c.page === hint) ??
+        current.find((c) => c.bvid === info.bvid) ??
+        current[0];
       setBiliSelections(def ? { [def.key]: { selected: true } } : {});
     } catch (err) {
       if (reqId !== biliReqRef.current) return;

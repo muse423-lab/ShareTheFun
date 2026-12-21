@@ -29,31 +29,31 @@ func (e AdminUserStatusRequestStatus) Valid() bool {
 
 // Defines values for BindingQrStatusResponseStatus.
 const (
-	Captcha   BindingQrStatusResponseStatus = "captcha"
-	Confirmed BindingQrStatusResponseStatus = "confirmed"
-	Error     BindingQrStatusResponseStatus = "error"
-	Expired   BindingQrStatusResponseStatus = "expired"
-	Scanned   BindingQrStatusResponseStatus = "scanned"
-	Verify    BindingQrStatusResponseStatus = "verify"
-	Waiting   BindingQrStatusResponseStatus = "waiting"
+	BindingQrStatusResponseStatusCaptcha   BindingQrStatusResponseStatus = "captcha"
+	BindingQrStatusResponseStatusConfirmed BindingQrStatusResponseStatus = "confirmed"
+	BindingQrStatusResponseStatusError     BindingQrStatusResponseStatus = "error"
+	BindingQrStatusResponseStatusExpired   BindingQrStatusResponseStatus = "expired"
+	BindingQrStatusResponseStatusScanned   BindingQrStatusResponseStatus = "scanned"
+	BindingQrStatusResponseStatusVerify    BindingQrStatusResponseStatus = "verify"
+	BindingQrStatusResponseStatusWaiting   BindingQrStatusResponseStatus = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the BindingQrStatusResponseStatus enum.
 func (e BindingQrStatusResponseStatus) Valid() bool {
 	switch e {
-	case Captcha:
+	case BindingQrStatusResponseStatusCaptcha:
 		return true
-	case Confirmed:
+	case BindingQrStatusResponseStatusConfirmed:
 		return true
-	case Error:
+	case BindingQrStatusResponseStatusError:
 		return true
-	case Expired:
+	case BindingQrStatusResponseStatusExpired:
 		return true
-	case Scanned:
+	case BindingQrStatusResponseStatusScanned:
 		return true
-	case Verify:
+	case BindingQrStatusResponseStatusVerify:
 		return true
-	case Waiting:
+	case BindingQrStatusResponseStatusWaiting:
 		return true
 	default:
 		return false
@@ -99,6 +99,27 @@ func (e PlatformBindingPlatform) Valid() bool {
 	case Bilibili:
 		return true
 	case Netease:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PlatformBindingStatus.
+const (
+	PlatformBindingStatusExpired PlatformBindingStatus = "expired"
+	PlatformBindingStatusUnknown PlatformBindingStatus = "unknown"
+	PlatformBindingStatusValid   PlatformBindingStatus = "valid"
+)
+
+// Valid indicates whether the value is a known member of the PlatformBindingStatus enum.
+func (e PlatformBindingStatus) Valid() bool {
+	switch e {
+	case PlatformBindingStatusExpired:
+		return true
+	case PlatformBindingStatusUnknown:
+		return true
+	case PlatformBindingStatusValid:
 		return true
 	default:
 		return false
@@ -225,6 +246,9 @@ type BilibiliEpisode struct {
 	Duration float32 `json:"duration"`
 	Page     int     `json:"page"`
 	Title    string  `json:"title"`
+
+	// Vip Whether the episode requires a Bilibili VIP (大会员) membership
+	Vip bool `json:"vip"`
 }
 
 // BilibiliLiveInfo defines model for BilibiliLiveInfo.
@@ -273,7 +297,7 @@ type BilibiliResolveResponse struct {
 	Cover    string  `json:"cover"`
 	Duration float32 `json:"duration"`
 
-	// Kind video or live
+	// Kind video, live or bangumi
 	//
 	// Example: video
 	Kind   string            `json:"kind"`
@@ -458,6 +482,9 @@ type NeteaseSong struct {
 
 	// Playable Whether the song can be resolved without a login cookie
 	Playable bool `json:"playable"`
+
+	// Vip Whether the song requires a NetEase VIP membership or paid album
+	Vip bool `json:"vip"`
 }
 
 // PlatformBinding defines model for PlatformBinding.
@@ -466,10 +493,16 @@ type PlatformBinding struct {
 	BoundAt     time.Time               `json:"boundAt"`
 	DisplayName string                  `json:"displayName"`
 	Platform    PlatformBindingPlatform `json:"platform"`
+
+	// Status Whether the stored platform credential still authenticates against the upstream service
+	Status PlatformBindingStatus `json:"status"`
 }
 
 // PlatformBindingPlatform defines model for PlatformBinding.Platform.
 type PlatformBindingPlatform string
+
+// PlatformBindingStatus Whether the stored platform credential still authenticates against the upstream service
+type PlatformBindingStatus string
 
 // PlatformBindingListResponse defines model for PlatformBindingListResponse.
 type PlatformBindingListResponse struct {
@@ -775,7 +808,7 @@ type ResolveBilibiliPlayParams struct {
 
 // ResolveBilibiliParams defines parameters for ResolveBilibili.
 type ResolveBilibiliParams struct {
-	// Input BV id, bilibili video URL or b23.tv short link
+	// Input BV id, bangumi ep/ss id, bilibili video/bangumi URL or b23.tv short link
 	Input string `form:"input" json:"input"`
 }
 

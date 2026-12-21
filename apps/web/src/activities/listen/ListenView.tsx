@@ -685,17 +685,6 @@ export function ListenView({
                     >
                       {displayLyrics.map((line, idx) => {
                         const active = idx === activeLyricIndex;
-                        const nextLine = displayLyrics[idx + 1];
-                        const lineEnd =
-                          nextLine?.time ??
-                          (dur > line.time ? dur : line.time + 5);
-                        const lineSpan = Math.max(0.001, lineEnd - line.time);
-                        const karaokePct = active
-                          ? Math.max(
-                              0,
-                              Math.min(100, ((effectivePosition - line.time) / lineSpan) * 100),
-                            )
-                          : 0;
                         return (
                           <button
                             key={`${line.time}-${idx}`}
@@ -709,18 +698,8 @@ export function ListenView({
                             title={canControl ? t("activity.listen.seekLine") : undefined}
                             className="lyric-line group flex w-fit max-w-full cursor-pointer flex-col items-start justify-center rounded-xl px-3 py-1 text-left disabled:cursor-default"
                           >
-                            <span className="lyric-karaoke max-w-full">
-                              <span className="lyric-karaoke-base max-w-full" aria-hidden="true">
-                                {line.text}
-                              </span>
-                              <span
-                                className="lyric-karaoke-fill max-w-full"
-                                aria-hidden="true"
-                                style={{ clipPath: `inset(0 ${100 - karaokePct}% 0 0)` }}
-                              >
-                                {line.text}
-                              </span>
-                              <span className="sr-only">{line.text}</span>
+                            <span className="max-w-full whitespace-pre-wrap">
+                              {line.text}
                             </span>
                           </button>
                         );

@@ -816,6 +816,11 @@ export interface components {
             avatarUrl?: string | null;
             /** Format: date-time */
             boundAt: string;
+            /**
+             * @description Whether the stored platform credential still authenticates against the upstream service
+             * @enum {string}
+             */
+            status: "valid" | "expired" | "unknown";
         };
         PlatformBindingListResponse: {
             items: components["schemas"]["PlatformBinding"][];
@@ -1105,6 +1110,8 @@ export interface components {
             duration: number;
             /** @description NetEase fee flag (0 free, 1 VIP, 4 paid album, 8 free) */
             fee: number;
+            /** @description Whether the song requires a NetEase VIP membership or paid album */
+            vip: boolean;
             /** @description Whether the song can be resolved without a login cookie */
             playable: boolean;
         };
@@ -1156,6 +1163,8 @@ export interface components {
             title: string;
             duration: number;
             page: number;
+            /** @description Whether the episode requires a Bilibili VIP (大会员) membership */
+            vip: boolean;
         };
         BilibiliSeason: {
             /** Format: int64 */
@@ -1182,7 +1191,7 @@ export interface components {
         };
         BilibiliResolveResponse: {
             /**
-             * @description video or live
+             * @description video, live or bangumi
              * @example video
              */
             kind: string;
@@ -2519,7 +2528,7 @@ export interface operations {
     resolveBilibili: {
         parameters: {
             query: {
-                /** @description BV id, bilibili video URL or b23.tv short link */
+                /** @description BV id, bangumi ep/ss id, bilibili video/bangumi URL or b23.tv short link */
                 input: string;
             };
             header?: never;

@@ -45,6 +45,8 @@ var (
 	liveInputRe = regexp.MustCompile(`(?i)live\.bilibili\.com/(?:blanc/|h5/)?(\d+)`)
 
 	bvidRe = regexp.MustCompile(`BV[0-9A-Za-z]{10}`)
+
+	bangumiInputRe = regexp.MustCompile(`(?i)(?:^|[^0-9a-z])(ep|ss)(\d{1,12})(?:[^0-9a-z]|$)`)
 )
 
 // Page is one page (分P) of a Bilibili video.
@@ -62,6 +64,7 @@ type Episode struct {
 	Title    string
 	Duration float64
 	Page     int
+	Vip      bool
 }
 
 // Season is a Bilibili collection the video belongs to.
@@ -81,6 +84,9 @@ type VideoInfo struct {
 	Duration float64
 	Pages    []Page
 	Season   *Season
+	// Bangumi marks a 番剧 (ep/ss) result: Pages holds the primary episode and
+	// Season lists every episode in the season.
+	Bangumi bool
 }
 
 // PlayInfo is a freshly resolved, playable progressive stream URL.
@@ -110,6 +116,27 @@ func ExtractBvid(input string) (string, bool) {
 		return "", false
 	}
 	return m, true
+}
+
+// ExtractBangumi extracts a Bilibili bangumi episode ("ep") or season ("ss")
+// id from a bare id (ep321808 / ss47750) or a bangumi URL.
+func ExtractBangumi(input string) (kind string, id int64, ok bool) {
+	trimmed := strings.TrimSpace(input)
+	if trimmed == "" {
+		return "", 0, false
+	}
+	if decoded, err := url.PathUnescape(trimmed); err == nil {
+		trimmed = decoded
+	}
+	m := bangumiInputRe.FindStringSubmatch(trimmed)
+	if len(m) < 3 {
+		return "", 0, false
+	}
+	n, err := strconv.ParseInt(m[2], 10, 64)
+	if err != nil || n <= 0 {
+		return "", 0, false
+	}
+	return strings.ToLower(m[1]), n, true
 }
 
 // ExtractPage returns the ?p= page hint from a Bilibili URL, or 1.
@@ -271,18 +298,24 @@ type viewResponse struct {
 // Resolve fetches video metadata, pages and its collection (if any) for a BV
 // id or Bilibili URL (b23.tv short links are expanded first).
 func (c *Client) Resolve(ctx context.Context, input string) (*VideoInfo, error) {
+	if kind, id, ok := ExtractBangumi(input); ok {
+		return c.resolveBangumi(ctx, kind, id)
+	}
 	bvid, ok := ExtractBvid(input)
 	if !ok {
 		// Maybe a short link (b23.tv) without a visible BV id.
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(input)), "http") {
 			finalURL, err := c.resolveShortLink(ctx, input)
 			if err == nil {
+				if kind, id, ok := ExtractBangumi(finalURL); ok {
+					return c.resolveBangumi(ctx, kind, id)
+				}
 				bvid, ok = ExtractBvid(finalURL)
 			}
 		}
 	}
 	if !ok || !ValidBvid(bvid) {
-		return nil, fmt.Errorf("%w: 无法识别 BV 号或视频链接", ErrInvalidInput)
+		return nil, fmt.Errorf("%w: 无法识别 BV 号、番剧 ep/ss 号或视频链接", ErrInvalidInput)
 	}
 
 	var resp viewResponse
@@ -350,18 +383,159 @@ func (c *Client) Resolve(ctx context.Context, input string) (*VideoInfo, error) 
 	return info, nil
 }
 
-type playResponse struct {
+type bangumiResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
-	Data    struct {
-		Quality    int     `json:"quality"`
-		TimeLength float64 `json:"timelength"`
-		Durl       []struct {
-			URL    string `json:"url"`
-			Size   int64  `json:"size"`
-			Length int64  `json:"length"`
-		} `json:"durl"`
-	} `json:"data"`
+	Result  struct {
+		SeasonID int64  `json:"season_id"`
+		Title    string `json:"title"`
+		Cover    string `json:"cover"`
+		UpInfo   struct {
+			Name string `json:"uname"`
+		} `json:"up_info"`
+		Episodes []struct {
+			ID        int64   `json:"id"`
+			EpID      int64   `json:"ep_id"`
+			Bvid      string  `json:"bvid"`
+			Cid       int64   `json:"cid"`
+			Title     string  `json:"title"`
+			LongTitle string  `json:"long_title"`
+			ShowTitle string  `json:"show_title"`
+			Duration  float64 `json:"duration"`
+			Badge     string  `json:"badge"`
+			BadgeInfo struct {
+				Text string `json:"text"`
+			} `json:"badge_info"`
+		} `json:"episodes"`
+	} `json:"result"`
+}
+
+func bangumiEpisodeVip(badge, badgeText string) bool {
+	for _, s := range []string{badge, badgeText} {
+		if strings.Contains(s, "会员") || strings.Contains(s, "付费") {
+			return true
+		}
+	}
+	return false
+}
+
+func bangumiEpisodeTitle(title, longTitle, showTitle string) string {
+	if s := strings.TrimSpace(showTitle); s != "" {
+		return s
+	}
+	parts := make([]string, 0, 2)
+	if s := strings.TrimSpace(title); s != "" {
+		parts = append(parts, s)
+	}
+	if s := strings.TrimSpace(longTitle); s != "" {
+		parts = append(parts, s)
+	}
+	return strings.Join(parts, " ")
+}
+
+// resolveBangumi fetches a Bilibili 番剧 season by episode (ep) or season (ss)
+// id. The requested episode (or the first episode for ss) becomes the primary
+// page while every episode is exposed through Season.
+func (c *Client) resolveBangumi(ctx context.Context, kind string, id int64) (*VideoInfo, error) {
+	query := "ep_id=" + strconv.FormatInt(id, 10)
+	if kind == "ss" {
+		query = "season_id=" + strconv.FormatInt(id, 10)
+	}
+	var resp bangumiResponse
+	if err := c.apiGet(ctx, "/pgc/view/web/season?"+query, &resp, "https://www.bilibili.com/bangumi/"); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("%w: B 站番剧接口返回错误（%d %s）", ErrUpstream, resp.Code, strings.TrimSpace(resp.Message))
+	}
+	r := resp.Result
+	episodes := make([]Episode, 0, len(r.Episodes))
+	primaryIdx := -1
+	for _, ep := range r.Episodes {
+		bvid := strings.TrimSpace(ep.Bvid)
+		if !ValidBvid(bvid) || ep.Cid <= 0 {
+			continue
+		}
+		epID := ep.EpID
+		if epID == 0 {
+			epID = ep.ID
+		}
+		if primaryIdx < 0 && (kind == "ss" || epID == id) {
+			primaryIdx = len(episodes)
+		}
+		episodes = append(episodes, Episode{
+			Bvid:     bvid,
+			Cid:      ep.Cid,
+			Title:    bangumiEpisodeTitle(ep.Title, ep.LongTitle, ep.ShowTitle),
+			Duration: ep.Duration / 1000,
+			Page:     1,
+			Vip:      bangumiEpisodeVip(ep.Badge, ep.BadgeInfo.Text),
+		})
+	}
+	if len(episodes) == 0 {
+		return nil, fmt.Errorf("%w: 未找到可播放的番剧剧集", ErrUpstream)
+	}
+	if primaryIdx < 0 {
+		if kind == "ep" {
+			return nil, fmt.Errorf("%w: 未找到指定番剧剧集 ep%d", ErrUpstream, id)
+		}
+		primaryIdx = 0
+	}
+	primary := episodes[primaryIdx]
+	seasonTitle := strings.TrimSpace(r.Title)
+	if seasonTitle == "" {
+		seasonTitle = primary.Title
+	}
+	return &VideoInfo{
+		Bvid:     primary.Bvid,
+		Title:    seasonTitle,
+		Owner:    strings.TrimSpace(r.UpInfo.Name),
+		Cover:    r.Cover,
+		Duration: primary.Duration,
+		Pages: []Page{{
+			Cid:      primary.Cid,
+			Page:     1,
+			Title:    primary.Title,
+			Duration: primary.Duration,
+		}},
+		Season: &Season{
+			ID:       r.SeasonID,
+			Title:    seasonTitle,
+			Total:    len(episodes),
+			Episodes: episodes,
+		},
+		Bangumi: true,
+	}, nil
+}
+
+type playData struct {
+	Quality    int     `json:"quality"`
+	TimeLength float64 `json:"timelength"`
+	Durl       []struct {
+		URL    string `json:"url"`
+		Size   int64  `json:"size"`
+		Length int64  `json:"length"`
+	} `json:"durl"`
+}
+
+type playResponse struct {
+	Code    int       `json:"code"`
+	Message string    `json:"message"`
+	Data    playData  `json:"data"`
+	Result  *playData `json:"result"`
+}
+
+func usablePlayData(resp *playResponse) *playData {
+	if resp == nil || resp.Code != 0 {
+		return nil
+	}
+	if resp.Result != nil && len(resp.Result.Durl) > 0 && strings.TrimSpace(resp.Result.Durl[0].URL) != "" {
+		return resp.Result
+	}
+	if len(resp.Data.Durl) > 0 && strings.TrimSpace(resp.Data.Durl[0].URL) != "" {
+		return &resp.Data
+	}
+	return nil
 }
 
 // CookieHeader serializes a cookie map into an HTTP Cookie header value.
@@ -564,6 +738,40 @@ func (c *Client) FetchNav(ctx context.Context, cookie string) (*NavProfile, erro
 	}, nil
 }
 
+// CheckLogin reports whether the cookie header still belongs to a logged-in
+// Bilibili account. It returns false with a nil error when the upstream
+// explicitly rejects the credential, and a non-nil error when the check could
+// not be completed.
+func (c *Client) CheckLogin(ctx context.Context, cookie string) (bool, error) {
+	body, _, status, err := c.rawGet(ctx, c.apiBase+"/x/web-interface/nav", map[string]string{
+		"Referer": refererBase,
+		"Cookie":  cookie,
+	})
+	if err != nil {
+		return false, err
+	}
+	if status < 200 || status >= 300 {
+		return false, fmt.Errorf("%w: http %d", ErrUpstream, status)
+	}
+	var resp struct {
+		Code int `json:"code"`
+		Data struct {
+			IsLogin bool  `json:"isLogin"`
+			Mid     int64 `json:"mid"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return false, fmt.Errorf("%w: %v", ErrUpstream, err)
+	}
+	if resp.Code == 0 && resp.Data.IsLogin && resp.Data.Mid != 0 {
+		return true, nil
+	}
+	if resp.Code == 0 || resp.Code == -101 {
+		return false, nil
+	}
+	return false, fmt.Errorf("%w: code %d", ErrUpstream, resp.Code)
+}
+
 // Play resolves a fresh progressive (audio+video) stream URL for bvid/cid.
 // Results are cached briefly to avoid hammering Bilibili with concurrent
 // clients resolving the same page.
@@ -589,7 +797,7 @@ func (c *Client) PlayWithCookie(ctx context.Context, bvid string, cid int64, coo
 	}
 	c.cacheMu.Unlock()
 
-	tryQuality := func(qn int) (*playResponse, error) {
+	tryPlay := func(path string, qn int) (*playResponse, error) {
 		q := url.Values{}
 		q.Set("bvid", bvid)
 		q.Set("cid", strconv.FormatInt(cid, 10))
@@ -598,36 +806,55 @@ func (c *Client) PlayWithCookie(ctx context.Context, bvid string, cid int64, coo
 		q.Set("platform", "html5")
 		var resp playResponse
 		ref := refererBase + "video/" + bvid + "/"
-		if err := c.apiGetWithCookie(ctx, "/x/player/playurl?"+q.Encode(), &resp, ref, cookie); err != nil {
+		if err := c.apiGetWithCookie(ctx, path+"?"+q.Encode(), &resp, ref, cookie); err != nil {
 			return nil, err
 		}
 		return &resp, nil
+	}
+	// fetch tries the regular UGC playurl endpoint first and falls back to the
+	// PGC (番剧) endpoint, which returns its payload under "result".
+	fetch := func(qn int) (*playResponse, *playData, error) {
+		resp, err := tryPlay("/x/player/playurl", qn)
+		if err != nil {
+			return nil, nil, err
+		}
+		if data := usablePlayData(resp); data != nil {
+			return resp, data, nil
+		}
+		pgc, err := tryPlay("/pgc/player/web/playurl", qn)
+		if err != nil {
+			return resp, nil, nil
+		}
+		if data := usablePlayData(pgc); data != nil {
+			return pgc, data, nil
+		}
+		return pgc, nil, nil
 	}
 
 	qn := DefaultQuality
 	if cookie != "" {
 		qn = 80
 	}
-	resp, err := tryQuality(qn)
+	resp, data, err := fetch(qn)
 	if err != nil {
 		return nil, err
 	}
-	if (resp.Code != 0 || len(resp.Data.Durl) == 0 || strings.TrimSpace(resp.Data.Durl[0].URL) == "") && qn != DefaultQuality {
-		resp, err = tryQuality(DefaultQuality)
+	if data == nil && qn != DefaultQuality {
+		resp, data, err = fetch(DefaultQuality)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if resp.Code != 0 {
-		return nil, fmt.Errorf("%w: B 站接口返回错误（%d %s）", ErrUpstream, resp.Code, strings.TrimSpace(resp.Message))
-	}
-	if len(resp.Data.Durl) == 0 || strings.TrimSpace(resp.Data.Durl[0].URL) == "" {
+	if data == nil {
+		if resp != nil && resp.Code != 0 {
+			return nil, fmt.Errorf("%w: B 站接口返回错误（%d %s）", ErrUpstream, resp.Code, strings.TrimSpace(resp.Message))
+		}
 		return nil, fmt.Errorf("%w: 未获取到可播放的视频流", ErrUpstream)
 	}
 	info := PlayInfo{
-		URL:      resp.Data.Durl[0].URL,
-		Quality:  resp.Data.Quality,
-		Duration: resp.Data.TimeLength / 1000,
+		URL:      data.Durl[0].URL,
+		Quality:  data.Quality,
+		Duration: data.TimeLength / 1000,
 	}
 	c.cacheMu.Lock()
 	// Opportunistically drop expired entries to bound memory.

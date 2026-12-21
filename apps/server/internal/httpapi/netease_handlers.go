@@ -75,6 +75,7 @@ func (s *Server) handleNeteaseResolve(c *gin.Context) {
 			Cover:    song.Cover,
 			Duration: float32(song.Duration),
 			Fee:      song.Fee,
+			Vip:      song.Vip,
 			Playable: playable,
 		})
 	}

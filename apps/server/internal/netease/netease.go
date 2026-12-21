@@ -52,6 +52,7 @@ type Song struct {
 	Cover    string
 	Duration float64 // seconds
 	Fee      int
+	Vip      bool
 	Playable bool
 }
 
@@ -221,6 +222,7 @@ func (c *Client) fetchSongDetails(ctx context.Context, ids []int64) ([]Song, err
 				}
 			}
 			cover := strings.Replace(s.Al.PicURL, "http://", "https://", 1)
+			vip := s.Fee == 1 || s.Fee == 4
 			byID[s.ID] = Song{
 				ID:       s.ID,
 				Name:     strings.TrimSpace(s.Name),
@@ -229,7 +231,8 @@ func (c *Client) fetchSongDetails(ctx context.Context, ids []int64) ([]Song, err
 				Cover:    cover,
 				Duration: s.Dt / 1000,
 				Fee:      s.Fee,
-				Playable: s.Fee != 1 && s.Fee != 4,
+				Vip:      vip,
+				Playable: !vip,
 			}
 		}
 		for _, id := range ids[start:end] {
@@ -402,6 +405,32 @@ func (c *Client) resolveOuterURL(ctx context.Context, id int64) (string, error) 
 		return req.URL.String(), nil
 	}
 	return "", ErrUnplayable
+}
+
+// CheckLogin reports whether the cookie header still belongs to a logged-in
+// NetEase account. It returns false with a nil error when the upstream
+// explicitly rejects the credential, and a non-nil error when the check could
+// not be completed.
+func (c *Client) CheckLogin(ctx context.Context, cookie string) (bool, error) {
+	var resp struct {
+		Code    int `json:"code"`
+		Account *struct {
+			ID int64 `json:"id"`
+		} `json:"account"`
+		Profile *struct {
+			UserID int64 `json:"userId"`
+		} `json:"profile"`
+	}
+	if err := c.apiGetWithCookie(ctx, "/api/nuser/account/get", &resp, cookie); err != nil {
+		return false, err
+	}
+	if resp.Code != 200 {
+		return false, nil
+	}
+	if resp.Profile != nil && resp.Profile.UserID != 0 {
+		return true, nil
+	}
+	return resp.Account != nil && resp.Account.ID != 0, nil
 }
 
 // Play resolves a fresh stream URL for a song id (320kbps preferred, 128kbps

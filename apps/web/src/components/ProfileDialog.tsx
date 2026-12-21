@@ -900,7 +900,7 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
                             <span className="truncate">
                               {binding?.displayName || label}
                             </span>
-                            <span className={cn("inline-flex h-4 items-center rounded border px-1 text-[9px] font-bold", badgeClass)}>
+                            <span className={cn("binding-badge inline-flex h-4 items-center rounded border px-1 text-[9px] font-bold", badgeClass)}>
                               {badge}
                             </span>
                             <span
@@ -913,9 +913,41 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
                             >
                               {t(binding ? "profile.bindings.bound" : "profile.bindings.unbound")}
                             </span>
+                            {binding && (
+                              <span
+                                data-stf-binding-status={binding.status}
+                                className={cn(
+                                  "rounded px-1.5 py-px text-[10px] font-semibold",
+                                  binding.status === "valid"
+                                    ? "border border-mint/30 bg-mint/10 text-mint"
+                                    : binding.status === "expired"
+                                      ? "binding-expired-text border border-destructive/40 bg-destructive/10 text-[#ffc3d2]"
+                                      : "border border-white/10 bg-white/[0.04] text-muted-foreground",
+                                )}
+                              >
+                                {t(
+                                  binding.status === "valid"
+                                    ? "profile.bindings.valid"
+                                    : binding.status === "expired"
+                                      ? "profile.bindings.expired"
+                                      : "profile.bindings.unknown",
+                                )}
+                              </span>
+                            )}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">
-                            {binding ? label : t(descKey)}
+                          <p
+                            className={cn(
+                              "mt-0.5 text-[11px]",
+                              binding?.status === "expired"
+                                ? "binding-expired-text text-[#ffc3d2]"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            {binding
+                              ? binding.status === "expired"
+                                ? t("profile.bindings.expiredHint")
+                                : label
+                              : t(descKey)}
                           </p>
                         </div>
                         {binding ? (

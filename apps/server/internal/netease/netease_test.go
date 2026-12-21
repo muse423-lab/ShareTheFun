@@ -74,7 +74,7 @@ func TestResolveSongAndPlaylist(t *testing.T) {
 		t.Fatalf("song resolve: %+v", song)
 	}
 	s := song.Songs[0]
-	if s.Artists != "KIAH" || s.Duration != 253.66 || !s.Playable || s.Cover != "https://img/a.jpg" {
+	if s.Artists != "KIAH" || s.Duration != 253.66 || !s.Playable || s.Vip || s.Cover != "https://img/a.jpg" {
 		t.Fatalf("song fields: %+v", s)
 	}
 
@@ -85,11 +85,11 @@ func TestResolveSongAndPlaylist(t *testing.T) {
 	if pl.Kind != "playlist" || pl.Name != "测试歌单" || pl.Total != 2 || len(pl.Songs) != 2 {
 		t.Fatalf("playlist resolve: %+v", pl)
 	}
-	if pl.Songs[0].Artists != "A1 / A2" || !pl.Songs[0].Playable {
+	if pl.Songs[0].Artists != "A1 / A2" || !pl.Songs[0].Playable || pl.Songs[0].Vip {
 		t.Fatalf("playlist song 0: %+v", pl.Songs[0])
 	}
-	if pl.Songs[1].Playable {
-		t.Fatalf("VIP song must be unplayable: %+v", pl.Songs[1])
+	if pl.Songs[1].Playable || !pl.Songs[1].Vip {
+		t.Fatalf("VIP song must be vip and unplayable: %+v", pl.Songs[1])
 	}
 
 	// Bare playlist id falls back to playlist resolution when no song matches.

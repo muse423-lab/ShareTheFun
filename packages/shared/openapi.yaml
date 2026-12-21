@@ -1112,7 +1112,7 @@ paths:
           required: true
           schema:
             type: string
-          description: BV id, bilibili video URL or b23.tv short link
+          description: BV id, bangumi ep/ss id, bilibili video/bangumi URL or b23.tv short link
       responses:
         "200":
           description: Parsed video metadata
@@ -1356,7 +1356,7 @@ components:
           maxLength: 72
     PlatformBinding:
       type: object
-      required: [platform, displayName, boundAt]
+      required: [platform, displayName, boundAt, status]
       properties:
         platform:
           type: string
@@ -1369,6 +1369,10 @@ components:
         boundAt:
           type: string
           format: date-time
+        status:
+          type: string
+          enum: [valid, expired, unknown]
+          description: Whether the stored platform credential still authenticates against the upstream service
     PlatformBindingListResponse:
       type: object
       required: [items]
@@ -1456,7 +1460,7 @@ components:
           $ref: "#/components/schemas/User"
         token:
           type: string
-          description: JWT bearer token issued on register/login; send as `Authorization: Bearer <token>`
+          description: "JWT bearer token issued on register/login; send as `Authorization: Bearer <token>`"
     RoomVisibility:
       type: string
       enum: [public, private]
@@ -1895,7 +1899,7 @@ components:
           type: string
     NeteaseSong:
       type: object
-      required: [id, name, artists, album, cover, duration, fee, playable]
+      required: [id, name, artists, album, cover, duration, fee, vip, playable]
       properties:
         id:
           type: integer
@@ -1914,6 +1918,9 @@ components:
         fee:
           type: integer
           description: NetEase fee flag (0 free, 1 VIP, 4 paid album, 8 free)
+        vip:
+          type: boolean
+          description: Whether the song requires a NetEase VIP membership or paid album
         playable:
           type: boolean
           description: Whether the song can be resolved without a login cookie
@@ -1993,7 +2000,7 @@ components:
           description: Duration in seconds
     BilibiliEpisode:
       type: object
-      required: [bvid, cid, title, duration, page]
+      required: [bvid, cid, title, duration, page, vip]
       properties:
         bvid:
           type: string
@@ -2006,6 +2013,9 @@ components:
           type: number
         page:
           type: integer
+        vip:
+          type: boolean
+          description: Whether the episode requires a Bilibili VIP (大会员) membership
     BilibiliSeason:
       type: object
       required: [id, title, total, episodes]
@@ -2056,7 +2066,7 @@ components:
       properties:
         kind:
           type: string
-          description: video or live
+          description: video, live or bangumi
           example: video
         live:
           $ref: "#/components/schemas/BilibiliLiveInfo"

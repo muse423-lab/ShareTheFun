@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -58,13 +59,43 @@ func joinCookieMap(cookies map[string]string) string {
 	return strings.Join(parts, "; ")
 }
 
-func toAPIPlatformBinding(b db.UserBinding) api.PlatformBinding {
+func toAPIPlatformBinding(b db.UserBinding, status api.PlatformBindingStatus) api.PlatformBinding {
 	return api.PlatformBinding{
 		Platform:    api.PlatformBindingPlatform(b.Platform),
 		DisplayName: b.DisplayName,
 		AvatarUrl:   b.AvatarUrl,
 		BoundAt:     b.UpdatedAt.UTC(),
+		Status:      status,
 	}
+}
+
+// checkBindingStatus asks the upstream platform whether a stored credential
+// still authenticates. Network/upstream failures yield "unknown" so a
+// transient outage is not reported as an expired login.
+func (s *Server) checkBindingStatus(ctx context.Context, platform, credential string) api.PlatformBindingStatus {
+	raw, err := s.bindingBox.Open(credential)
+	if err != nil {
+		s.log.Warn("decrypt binding credential", "platform", platform, "error", err)
+		return api.PlatformBindingStatusExpired
+	}
+	cookie := string(raw)
+	var ok bool
+	switch platform {
+	case "bilibili":
+		ok, err = s.bilibili.CheckLogin(ctx, cookie)
+	case "netease":
+		ok, err = s.netease.CheckLogin(ctx, cookie)
+	default:
+		return api.PlatformBindingStatusUnknown
+	}
+	if err != nil {
+		s.log.Warn("check binding status", "platform", platform, "error", err)
+		return api.PlatformBindingStatusUnknown
+	}
+	if ok {
+		return api.PlatformBindingStatusValid
+	}
+	return api.PlatformBindingStatusExpired
 }
 
 func validBindingPlatform(platform string) bool {
@@ -122,9 +153,21 @@ func (s *Server) handleListBindings(c *gin.Context) {
 		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
 		return
 	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
+	defer cancel()
+	statuses := make([]api.PlatformBindingStatus, len(rows))
+	var wg sync.WaitGroup
+	for i, row := range rows {
+		wg.Add(1)
+		go func(i int, platform, credential string) {
+			defer wg.Done()
+			statuses[i] = s.checkBindingStatus(ctx, platform, credential)
+		}(i, row.Platform, row.Credential)
+	}
+	wg.Wait()
 	items := make([]api.PlatformBinding, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, toAPIPlatformBinding(row))
+	for i, row := range rows {
+		items = append(items, toAPIPlatformBinding(row, statuses[i]))
 	}
 	c.JSON(http.StatusOK, api.PlatformBindingListResponse{Items: items})
 }
@@ -385,7 +428,7 @@ func (s *Server) handlePollBindingQR(c *gin.Context) {
 	s.bindingMu.Lock()
 	delete(s.bindingSessions, sessionID)
 	s.bindingMu.Unlock()
-	binding := toAPIPlatformBinding(updated)
+	binding := toAPIPlatformBinding(updated, api.PlatformBindingStatusValid)
 	c.JSON(http.StatusOK, api.BindingQrStatusResponse{
 		Status:  bindingStatusConfirmed,
 		Binding: &binding,

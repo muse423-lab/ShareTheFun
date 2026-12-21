@@ -30,7 +30,7 @@ func (s *Server) writeBilibiliError(c *gin.Context, err error, fallback string) 
 func (s *Server) handleBilibiliResolve(c *gin.Context) {
 	input := strings.TrimSpace(c.Query("input"))
 	if input == "" {
-		abortError(c, http.StatusBadRequest, "invalid_input", "请输入 BV 号、视频链接或直播间链接")
+		abortError(c, http.StatusBadRequest, "invalid_input", "请输入 BV 号、ep/ss 号、视频链接或直播间链接")
 		return
 	}
 	if _, ok := bilibili.ParseLiveRoom(input); ok {
@@ -59,11 +59,15 @@ func (s *Server) handleBilibiliResolve(c *gin.Context) {
 	}
 	info, err := s.bilibili.Resolve(c.Request.Context(), input)
 	if err != nil {
-		s.writeBilibiliError(c, err, "解析视频失败，请检查 BV 号或稍后重试")
+		s.writeBilibiliError(c, err, "解析视频失败，请检查 BV 号、ep/ss 号或稍后重试")
 		return
 	}
+	kind := "video"
+	if info.Bangumi {
+		kind = "bangumi"
+	}
 	resp := api.BilibiliResolveResponse{
-		Kind:     "video",
+		Kind:     kind,
 		Bvid:     info.Bvid,
 		Title:    info.Title,
 		Owner:    info.Owner,
@@ -91,6 +95,7 @@ func (s *Server) handleBilibiliResolve(c *gin.Context) {
 				Title:    ep.Title,
 				Duration: float32(ep.Duration),
 				Page:     ep.Page,
+				Vip:      ep.Vip,
 			})
 		}
 		resp.Season = season
