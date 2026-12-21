@@ -23,10 +23,12 @@ import (
 )
 
 const (
-	maxChatRunes     = 2000
-	wsWriteTimeout   = 10 * time.Second
-	wsPingInterval   = 30 * time.Second
-	wsReadLimitBytes = 32 * 1024
+	maxChatRunes   = 2000
+	wsWriteTimeout = 10 * time.Second
+	wsPingInterval = 30 * time.Second
+	// Room actions can carry a whole folder playlist (up to 200 tracks), so
+	// allow larger inbound frames than ordinary chat/signalling messages.
+	wsReadLimitBytes = 512 * 1024
 )
 
 type wsSnapshotPayload struct {
