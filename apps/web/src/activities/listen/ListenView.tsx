@@ -61,6 +61,7 @@ function trackSignature(track: {
   bvid?: string;
   cid?: number;
   neteaseId?: number;
+  qqMid?: string;
 }): string {
   return [
     track.fileId ?? "",
@@ -264,8 +265,10 @@ export function ListenView({
     current?.source === "netease" && current.neteaseId && current.neteaseId > 0
       ? current.neteaseId
       : 0;
+  const qqMid = current?.source === "qq" ? (current.qqMid ?? "") : "";
   const lyricUrl = lyricFile?.url ?? "";
-  const lyricKey = lyricFile?.id ?? (neteaseId ? `netease:${neteaseId}` : "");
+  const lyricKey =
+    lyricFile?.id ?? (neteaseId ? `netease:${neteaseId}` : qqMid ? `qq:${qqMid}` : "");
   const trackId = current?.id ?? "";
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
   const [lyricsStatus, setLyricsStatus] = useState<"idle" | "loading" | "ready" | "empty">(
@@ -279,13 +282,15 @@ export function ListenView({
       setLyricsStatus("idle");
       return;
     }
-    if (neteaseId > 0) {
+    if (neteaseId > 0 || qqMid) {
       setLyricsStatus("loading");
-      api.netease
-        .lyric(neteaseId)
+      (neteaseId > 0
+        ? api.netease.lyric(neteaseId)
+        : api.qqmusic.lyric(qqMid)
+      )
         .then((res) => {
           if (cancelled) return;
-          const parsed = parseLrc(res.lyric ?? "");
+          const parsed = parseLrc("lyric" in res ? (res.lyric ?? "") : "");
           setLyrics(parsed);
           setLyricsStatus(parsed.length > 0 ? "ready" : "empty");
         })
@@ -319,7 +324,7 @@ export function ListenView({
     return () => {
       cancelled = true;
     };
-  }, [trackId, lyricUrl, lyricKey, neteaseId]);
+  }, [trackId, lyricUrl, lyricKey, neteaseId, qqMid]);
 
   const [scrubPos, setScrubPos] = useState<number | null>(null);
   const effectivePosition = scrubPos ?? pos;
@@ -419,6 +424,7 @@ export function ListenView({
     bvid: current?.bvid,
     cid: current?.cid,
     neteaseId: current?.neteaseId,
+    qqMid: current?.qqMid,
     roomCode,
   });
 

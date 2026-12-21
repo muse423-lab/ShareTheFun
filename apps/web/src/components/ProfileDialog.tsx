@@ -61,7 +61,7 @@ interface ProfileDialogProps {
 }
 
 type ProfileTab = "basic" | "password" | "bindings";
-type BindingPlatform = "bilibili" | "netease";
+type BindingPlatform = "bilibili" | "netease" | "qq";
 
 interface QrSession {
   platform: BindingPlatform;
@@ -185,9 +185,18 @@ function YidunCaptcha({
 
 const PLATFORMS: {
   id: BindingPlatform;
-  labelKey: "profile.bindings.bilibili" | "profile.bindings.netease";
-  descKey: "profile.bindings.bilibiliDesc" | "profile.bindings.neteaseDesc";
-  appKey: "profile.bindings.appBilibili" | "profile.bindings.appNetease";
+  labelKey:
+    | "profile.bindings.bilibili"
+    | "profile.bindings.netease"
+    | "profile.bindings.qq";
+  descKey:
+    | "profile.bindings.bilibiliDesc"
+    | "profile.bindings.neteaseDesc"
+    | "profile.bindings.qqDesc";
+  appKey:
+    | "profile.bindings.appBilibili"
+    | "profile.bindings.appNetease"
+    | "profile.bindings.appQQ";
   badge: string;
   badgeClass: string;
 }[] = [
@@ -206,6 +215,14 @@ const PLATFORMS: {
     appKey: "profile.bindings.appNetease",
     badge: "云",
     badgeClass: "border-[#ff5d5d]/45 bg-[#ff5d5d]/15 text-[#ffb8b8]",
+  },
+  {
+    id: "qq",
+    labelKey: "profile.bindings.qq",
+    descKey: "profile.bindings.qqDesc",
+    appKey: "profile.bindings.appQQ",
+    badge: "Q",
+    badgeClass: "border-sky/45 bg-sky/15 text-sky",
   },
 ];
 

@@ -350,14 +350,44 @@ export function WatchActivityView({
               maxBufferLength: isLive ? 20 : 30,
             });
             hls = instance;
+            let networkRetries = 0;
+            let mediaRetries = 0;
+            const fatal = (message: string) => {
+              try {
+                instance.stopLoad();
+              } catch {
+                // ignore
+              }
+              fail(message);
+            };
             instance.on(Hls.Events.ERROR, (_event, data) => {
               if (!data.fatal) return;
               if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-                instance.startLoad();
+                const responseCode = data.response?.code;
+                const networkDetails = data.networkDetails as { status?: number } | null | undefined;
+                const isCors =
+                  responseCode === 0 ||
+                  networkDetails?.status === 0 ||
+                  /cors|cross-origin/i.test(data.error?.message ?? "");
+                if (isCors) {
+                  fatal(direct ? t("media.error.cors") : t("media.error.load"));
+                  return;
+                }
+                if (networkRetries < 2) {
+                  networkRetries += 1;
+                  instance.startLoad();
+                  return;
+                }
+                fatal(t("media.error.network"));
               } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-                instance.recoverMediaError();
+                if (mediaRetries < 1) {
+                  mediaRetries += 1;
+                  instance.recoverMediaError();
+                  return;
+                }
+                fatal(t("media.error.load"));
               } else {
-                fail(t("media.error.load"));
+                fatal(t("media.error.load"));
               }
             });
             instance.loadSource(url);

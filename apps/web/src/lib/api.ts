@@ -41,6 +41,12 @@ export type NeteaseSong = components["schemas"]["NeteaseSong"];
 export type NeteaseResolveResponse = components["schemas"]["NeteaseResolveResponse"];
 export type NeteasePlayResponse = components["schemas"]["NeteasePlayResponse"];
 export type NeteaseLyricResponse = components["schemas"]["NeteaseLyricResponse"];
+export type QqSong = components["schemas"]["QqSong"];
+export type QqResolveResponse = components["schemas"]["QqResolveResponse"];
+export type QqPlayResponse = components["schemas"]["QqPlayResponse"];
+export type QqLyricResponse = components["schemas"]["QqLyricResponse"];
+export type IptvChannel = components["schemas"]["IptvChannel"];
+export type IptvChannelListResponse = components["schemas"]["IptvChannelListResponse"];
 export type AdminUser = components["schemas"]["AdminUser"];
 export type AdminUserListResponse = components["schemas"]["AdminUserListResponse"];
 export type AdminRoom = components["schemas"]["AdminRoom"];
@@ -164,18 +170,18 @@ export const api = {
     }),
   bindings: {
     list: () => request<PlatformBindingListResponse>("/auth/me/bindings"),
-    startQr: (platform: "bilibili" | "netease") =>
+    startQr: (platform: "bilibili" | "netease" | "qq") =>
       request<BindingQrStartResponse>(`/auth/me/bindings/${platform}/qr`, { method: "POST" }),
-    pollQr: (platform: "bilibili" | "netease", sessionId: string) =>
+    pollQr: (platform: "bilibili" | "netease" | "qq", sessionId: string) =>
       request<BindingQrStatusResponse>(
         `/auth/me/bindings/${platform}/qr/${encodeURIComponent(sessionId)}`,
       ),
-    submitCaptcha: (platform: "bilibili" | "netease", sessionId: string, captcha: string) =>
+    submitCaptcha: (platform: "bilibili" | "netease" | "qq", sessionId: string, captcha: string) =>
       request<void>(
         `/auth/me/bindings/${platform}/qr/${encodeURIComponent(sessionId)}/captcha`,
         { method: "POST", body: JSON.stringify({ captcha }) },
       ),
-    remove: (platform: "bilibili" | "netease") =>
+    remove: (platform: "bilibili" | "netease" | "qq") =>
       request<void>(`/auth/me/bindings/${platform}`, { method: "DELETE" }),
   },
 
@@ -230,6 +236,23 @@ export const api = {
       }),
     lyric: (id: number) =>
       request<NeteaseLyricResponse>("/netease/lyric", { query: { id } }),
+  },
+
+  iptv: {
+    channels: (
+      opts: { url?: string; q?: string; group?: string; limit?: number; offset?: number } = {},
+    ) => request<IptvChannelListResponse>("/iptv/channels", { query: opts }),
+  },
+
+  qqmusic: {
+    resolve: (input: string) =>
+      request<QqResolveResponse>("/qqmusic/resolve", { query: { input } }),
+    play: (mid: string, room?: string) =>
+      request<QqPlayResponse>("/qqmusic/play", {
+        query: { mid, ...(room ? { room } : {}) },
+      }),
+    lyric: (mid: string) =>
+      request<QqLyricResponse>("/qqmusic/lyric", { query: { mid } }),
   },
 
   rooms: {

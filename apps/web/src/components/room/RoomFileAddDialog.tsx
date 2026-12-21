@@ -3,6 +3,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
   AlertCircle,
   Check,
+  Disc3,
+  Globe,
   Link2,
   Loader2,
   Music2,
@@ -21,7 +23,9 @@ import {
   api,
   ApiError,
   type BilibiliResolveResponse,
+  type IptvChannel,
   type NeteaseResolveResponse,
+  type QqResolveResponse,
 } from "@/lib/api";
 import { readMediaDuration } from "@/lib/media-meta";
 import { categoryLabelKey, type FileCategory } from "@/lib/room-file-play";
@@ -38,9 +42,13 @@ import {
   neteaseSelectionKey,
   type NeteaseSelection,
 } from "./NeteaseParsePanel";
+import { QQMusicParsePanel } from "./QQMusicParsePanel";
 
-type AddMode = "link" | "upload" | "folder" | "bilibili" | "netease";
+type AddMode = "link" | "upload" | "folder" | "bilibili" | "netease" | "iptv" | "qqmusic";
 type LinkMediaType = "vod" | "live" | "audio";
+
+const IPTV_DEFAULT_URL = "https://iptv-org.github.io/iptv/index.m3u";
+const IPTV_PAGE_SIZE = 100;
 
 function stripExt(fileName: string): string {
   return fileName.replace(/\.[a-z0-9]{1,8}$/i, "") || fileName;
@@ -63,6 +71,13 @@ function looksLikeNetease(raw: string): boolean {
   if (/^\d{3,}$/.test(trimmed)) return true;
   if (/music\.163\.com/i.test(trimmed)) return true;
   return /(?:^|[?#&/])(?:song|playlist)\?(?:[^#]*?&)?id=\d+/i.test(trimmed);
+}
+
+function looksLikeQQMusic(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (/y\.qq\.com|qqmusic\.qq\.com/i.test(trimmed)) return true;
+  return /^[0-9A-Za-z]{8,24}$/.test(trimmed) && /[A-Za-z]/.test(trimmed);
 }
 
 function pageHint(raw: string): number {
@@ -128,6 +143,29 @@ export function RoomFileAddDialog({
   const [neteaseBatchMode, setNeteaseBatchMode] = useState<LinkPlaybackMode>("proxy");
   const neteaseReqRef = useRef(0);
 
+  const [qqInput, setQqInput] = useState("");
+  const [qqInfo, setQqInfo] = useState<QqResolveResponse | null>(null);
+  const [qqLoading, setQqLoading] = useState(false);
+  const [qqError, setQqError] = useState<string | null>(null);
+  const [qqBatchMode, setQqBatchMode] = useState<LinkPlaybackMode>("proxy");
+  const qqReqRef = useRef(0);
+
+  const [iptvSource, setIptvSource] = useState(IPTV_DEFAULT_URL);
+  const [iptvLoadedUrl, setIptvLoadedUrl] = useState(IPTV_DEFAULT_URL);
+  const [iptvQuery, setIptvQuery] = useState("");
+  const [iptvQueryDebounced, setIptvQueryDebounced] = useState("");
+  const [iptvGroup, setIptvGroup] = useState("");
+  const [iptvItems, setIptvItems] = useState<IptvChannel[]>([]);
+  const [iptvGroups, setIptvGroups] = useState<string[]>([]);
+  const [iptvTotal, setIptvTotal] = useState(0);
+  const [iptvLoading, setIptvLoading] = useState(false);
+  const [iptvLoadingMore, setIptvLoadingMore] = useState(false);
+  const [iptvError, setIptvError] = useState<string | null>(null);
+  const [iptvSelected, setIptvSelected] = useState<Record<string, IptvChannel>>({});
+  const [iptvBatchMode, setIptvBatchMode] = useState<LinkPlaybackMode>("proxy");
+  const [iptvReload, setIptvReload] = useState(0);
+  const iptvReqRef = useRef(0);
+
   const [duration, setDuration] = useState("");
   const [watchFiles, setWatchFiles] = useState<File[]>([]);
   const [audioFiles, setAudioFiles] = useState<File[]>([]);
@@ -158,6 +196,27 @@ export function RoomFileAddDialog({
       setNeteaseError(null);
       setNeteaseSelections({});
       setNeteaseBatchMode("proxy");
+      qqReqRef.current++;
+      setQqInput("");
+      setQqInfo(null);
+      setQqLoading(false);
+      setQqError(null);
+      setQqBatchMode("proxy");
+      iptvReqRef.current++;
+      setIptvSource(IPTV_DEFAULT_URL);
+      setIptvLoadedUrl(IPTV_DEFAULT_URL);
+      setIptvQuery("");
+      setIptvQueryDebounced("");
+      setIptvGroup("");
+      setIptvItems([]);
+      setIptvGroups([]);
+      setIptvTotal(0);
+      setIptvLoading(false);
+      setIptvLoadingMore(false);
+      setIptvError(null);
+      setIptvSelected({});
+      setIptvBatchMode("proxy");
+      setIptvReload(0);
       setDuration("");
       setWatchFiles([]);
       setAudioFiles([]);
@@ -170,13 +229,15 @@ export function RoomFileAddDialog({
   }, [open, category, initialMode]);
 
   // ---- Media-link detection (hint only; parsing lives in dedicated tabs) ----
-  const detectedLinkTarget: "bilibili" | "netease" | null =
+  const detectedLinkTarget: "bilibili" | "netease" | "qqmusic" | null =
     mode === "link"
       ? category === "watch" && looksLikeBilibili(url)
         ? "bilibili"
         : category === "listen" && looksLikeNetease(url)
           ? "netease"
-          : null
+          : category === "listen" && looksLikeQQMusic(url)
+            ? "qqmusic"
+            : null
       : null;
 
   // ---- Bilibili parse ----
@@ -220,6 +281,146 @@ export function RoomFileAddDialog({
     setBiliSelections({});
   }
 
+  // ---- IPTV playlist ----
+  useEffect(() => {
+    const timer = window.setTimeout(() => setIptvQueryDebounced(iptvQuery.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [iptvQuery]);
+
+  useEffect(() => {
+    if (!open || category !== "watch" || mode !== "iptv" || !iptvLoadedUrl) return;
+    const reqId = ++iptvReqRef.current;
+    setIptvLoading(true);
+    setIptvError(null);
+    api.iptv
+      .channels({
+        url: iptvLoadedUrl,
+        q: iptvQueryDebounced || undefined,
+        group: iptvGroup || undefined,
+        limit: IPTV_PAGE_SIZE,
+        offset: 0,
+      })
+      .then((res) => {
+        if (reqId !== iptvReqRef.current) return;
+        setIptvItems(res.items ?? []);
+        setIptvGroups(res.groups ?? []);
+        setIptvTotal(res.total ?? 0);
+      })
+      .catch((err) => {
+        if (reqId !== iptvReqRef.current) return;
+        setIptvItems([]);
+        setIptvTotal(0);
+        setIptvError(err instanceof ApiError ? err.message : t("common.error"));
+      })
+      .finally(() => {
+        if (reqId === iptvReqRef.current) setIptvLoading(false);
+      });
+  }, [open, category, mode, iptvLoadedUrl, iptvQueryDebounced, iptvGroup, iptvReload]);
+
+  function loadIptvSource() {
+    const next = iptvSource.trim() || IPTV_DEFAULT_URL;
+    setIptvSource(next);
+    setIptvLoadedUrl(next);
+    setIptvReload((n) => n + 1);
+  }
+
+  function loadMoreIptv() {
+    if (iptvLoading || iptvLoadingMore || iptvItems.length >= iptvTotal) return;
+    const reqId = iptvReqRef.current;
+    setIptvLoadingMore(true);
+    api.iptv
+      .channels({
+        url: iptvLoadedUrl,
+        q: iptvQueryDebounced || undefined,
+        group: iptvGroup || undefined,
+        limit: IPTV_PAGE_SIZE,
+        offset: iptvItems.length,
+      })
+      .then((res) => {
+        if (reqId !== iptvReqRef.current) return;
+        setIptvItems((prev) => [...prev, ...(res.items ?? [])]);
+        setIptvTotal(res.total ?? 0);
+      })
+      .catch((err) => {
+        if (reqId !== iptvReqRef.current) return;
+        setIptvError(err instanceof ApiError ? err.message : t("common.error"));
+      })
+      .finally(() => setIptvLoadingMore(false));
+  }
+
+  const selectedIptv = useMemo(
+    () => Object.values(iptvSelected),
+    [iptvSelected],
+  );
+
+  function toggleIptv(channel: IptvChannel) {
+    setIptvSelected((prev) => {
+      const next = { ...prev };
+      if (next[channel.url]) delete next[channel.url];
+      else next[channel.url] = channel;
+      return next;
+    });
+  }
+
+  async function handleIptvAdd() {
+    if (selectedIptv.length === 0) {
+      setError(t("iptv.noneSelected"));
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      for (const channel of selectedIptv) {
+        await api.rooms.createItem(code, {
+          name: channel.name.slice(0, 80),
+          url: channel.url,
+          mediaType: "live",
+          duration: 0,
+          direct: iptvBatchMode === "direct",
+          parentId,
+        });
+      }
+      onCreated();
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  // ---- QQ Music parse ----
+  async function parseQQMusic(raw?: string) {
+    const input = (raw ?? qqInput).trim();
+    const reqId = ++qqReqRef.current;
+    setQqInfo(null);
+    setQqError(null);
+    if (!input) {
+      setQqLoading(false);
+      setQqError(t("room.files.parse.empty"));
+      return;
+    }
+    setQqLoading(true);
+    try {
+      const info = await api.qqmusic.resolve(input);
+      if (reqId !== qqReqRef.current) return;
+      setQqInfo(info);
+    } catch (err) {
+      if (reqId !== qqReqRef.current) return;
+      setQqError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      if (reqId === qqReqRef.current) setQqLoading(false);
+    }
+  }
+
+  function handleQqInputChange(value: string) {
+    setQqInput(value);
+    qqReqRef.current++;
+    setQqLoading(false);
+    setQqError(null);
+    setQqInfo(null);
+  }
+
   // ---- NetEase parse ----
   async function parseNetease(raw?: string) {
     const input = (raw ?? neteaseInput).trim();
@@ -257,13 +458,17 @@ export function RoomFileAddDialog({
     setNeteaseSelections({});
   }
 
-  function goToParse(target: "bilibili" | "netease") {
+  function goToParse(target: "bilibili" | "netease" | "qqmusic") {
     const value = url.trim();
     setError(null);
     if (target === "bilibili") {
       setMode("bilibili");
       setBiliInput(value);
       void parseBilibili(value);
+    } else if (target === "qqmusic") {
+      setMode("qqmusic");
+      setQqInput(value);
+      void parseQQMusic(value);
     } else {
       setMode("netease");
       setNeteaseInput(value);
@@ -368,6 +573,38 @@ export function RoomFileAddDialog({
           cid: c.cid,
         });
       }
+      onCreated();
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  // ---- QQ Music add ----
+  async function handleQQMusicAdd() {
+    const song = qqInfo?.songs?.[0];
+    if (!song) {
+      setError(t("qqmusic.parse.noneSelected"));
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const baseTitle = song.artists ? `${song.name} - ${song.artists}` : song.name;
+      await api.rooms.createItem(code, {
+        name: baseTitle.slice(0, 80),
+        url: `https://y.qq.com/n/ryqq_v2/songDetail/${song.mid}`,
+        mediaType: "audio",
+        duration: song.duration > 0 ? song.duration : 0,
+        direct: qqBatchMode === "direct",
+        parentId,
+        source: "qq",
+        qqMid: song.mid,
+        artist: song.artists || null,
+        cover: song.cover || null,
+      });
       onCreated();
       onOpenChange(false);
     } catch (err) {
@@ -517,6 +754,14 @@ export function RoomFileAddDialog({
     }
     if (mode === "netease") {
       await handleNeteaseAdd();
+      return;
+    }
+    if (mode === "iptv") {
+      await handleIptvAdd();
+      return;
+    }
+    if (mode === "qqmusic") {
+      await handleQQMusicAdd();
       return;
     }
 
@@ -697,11 +942,13 @@ export function RoomFileAddDialog({
           ["link", "room.files.add.mode.link", Link2],
           ["upload", "room.files.add.mode.uploadVideo", Upload],
           ["bilibili", "room.files.add.mode.bilibili", Tv],
+          ["iptv", "room.files.add.mode.iptv", Globe],
         ]
       : [
           ["link", "room.files.add.mode.link", Link2],
           ["upload", "room.files.add.mode.uploadAudio", Upload],
           ["netease", "room.files.add.mode.netease", Music2],
+          ["qqmusic", "room.files.add.mode.qqmusic", Disc3],
         ];
 
   let submitLabel = t("room.files.add.submit.link");
@@ -716,6 +963,12 @@ export function RoomFileAddDialog({
   } else if (mode === "netease") {
     submitLabel = t("netease.parse.addSelected", { count: selectedNetease.length });
     submitDisabled = busy || !neteaseInfo || selectedNetease.length === 0;
+  } else if (mode === "iptv") {
+    submitLabel = t("iptv.addSelected", { count: selectedIptv.length });
+    submitDisabled = busy || iptvLoading || selectedIptv.length === 0;
+  } else if (mode === "qqmusic") {
+    submitLabel = t("qqmusic.parse.add");
+    submitDisabled = busy || qqLoading || !qqInfo || qqInfo.songs.length === 0;
   } else if (mode === "link" && detectedLinkTarget) {
     submitDisabled = true;
   }
@@ -727,8 +980,15 @@ export function RoomFileAddDialog({
       : audioFiles.length > 1 || lyricFiles.length > 1);
 
   const showSelectedCount =
-    (mode === "bilibili" && biliInfo) || (mode === "netease" && neteaseInfo);
-  const selectedCount = mode === "bilibili" ? selectedBili.length : selectedNetease.length;
+    (mode === "bilibili" && biliInfo) ||
+    (mode === "netease" && neteaseInfo) ||
+    mode === "iptv";
+  const selectedCount =
+    mode === "bilibili"
+      ? selectedBili.length
+      : mode === "iptv"
+        ? selectedIptv.length
+        : selectedNetease.length;
 
   const typeOptions: [LinkMediaType, MessageKey][] =
     category === "watch"
@@ -804,7 +1064,7 @@ export function RoomFileAddDialog({
                 </div>
               )}
 
-              {mode !== "bilibili" && mode !== "netease" && !multiUpload && (
+              {mode !== "bilibili" && mode !== "netease" && mode !== "iptv" && mode !== "qqmusic" && !multiUpload && (
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="file-add-name">
                     {mode === "folder"
@@ -849,7 +1109,9 @@ export function RoomFileAddDialog({
                         {t(
                           detectedLinkTarget === "bilibili"
                             ? "room.files.link.hint.bilibili"
-                            : "room.files.link.hint.netease",
+                            : detectedLinkTarget === "qqmusic"
+                              ? "room.files.link.hint.qqmusic"
+                              : "room.files.link.hint.netease",
                         )}
                       </p>
                       <Button
@@ -1134,6 +1396,220 @@ export function RoomFileAddDialog({
                     onToggleAll={toggleBiliAll}
                     onToggleMode={toggleBiliMode}
                     onRetry={() => void parseBilibili()}
+                  />
+                </div>
+              )}
+
+              {mode === "iptv" && (
+                <div className="flex flex-col gap-3" data-stf-iptv-panel>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="iptv-playlist-url">{t("iptv.sourceLabel")}</Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="iptv-playlist-url"
+                        value={iptvSource}
+                        onChange={(e) => setIptvSource(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            loadIptvSource();
+                          }
+                        }}
+                        placeholder={IPTV_DEFAULT_URL}
+                        inputMode="url"
+                        maxLength={2048}
+                        className="flex-1 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="shrink-0"
+                        disabled={busy || iptvLoading}
+                        onClick={loadIptvSource}
+                      >
+                        {iptvLoading ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Globe className="h-4 w-4" />
+                        )}
+                        {t("iptv.load")}
+                      </Button>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      {t("iptv.hint")}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      value={iptvQuery}
+                      onChange={(e) => setIptvQuery(e.target.value)}
+                      placeholder={t("iptv.search")}
+                      className="h-8 min-w-[160px] flex-1 text-xs"
+                    />
+                    <select
+                      value={iptvGroup}
+                      onChange={(e) => setIptvGroup(e.target.value)}
+                      aria-label={t("iptv.groupLabel")}
+                      className="h-8 max-w-[180px] cursor-pointer rounded-lg border border-white/10 bg-white/[0.03] px-2 text-xs text-foreground outline-none focus:border-primary/50"
+                    >
+                      <option value="">{t("iptv.allGroups")}</option>
+                      {iptvGroups.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {t("iptv.batchMode")}
+                    </span>
+                    {(
+                      [
+                        ["proxy", "room.files.linkMode.proxy"],
+                        ["direct", "room.files.linkMode.direct"],
+                      ] as const
+                    ).map(([value, key]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={iptvBatchMode === value}
+                        onClick={() => setIptvBatchMode(value)}
+                        className={cn(
+                          "h-7 cursor-pointer rounded-lg border px-2.5 text-[11px] font-semibold transition-colors",
+                          iptvBatchMode === value
+                            ? "border-primary/60 bg-primary/20 text-primary"
+                            : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
+                        )}
+                      >
+                        {t(key)}
+                      </button>
+                    ))}
+                  </div>
+
+                  {iptvLoading ? (
+                    <div className="flex items-center justify-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-4 py-6 text-xs text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                      {t("iptv.loading")}
+                    </div>
+                  ) : iptvError ? (
+                    <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-5 text-center">
+                      <p className="text-xs font-medium text-[#ffc3d2]">{iptvError}</p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={loadIptvSource}
+                      >
+                        {t("iptv.retry")}
+                      </Button>
+                    </div>
+                  ) : iptvItems.length === 0 ? (
+                    <p className="rounded-xl border border-white/8 bg-white/[0.02] px-4 py-5 text-center text-xs text-muted-foreground">
+                      {t("iptv.empty")}
+                    </p>
+                  ) : (
+                    <>
+                      <div
+                        className="max-h-56 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]"
+                        data-stf-iptv-list
+                      >
+                        {iptvItems.map((channel, idx) => (
+                          <label
+                            key={`${channel.url}-${idx}`}
+                            data-stf-iptv-row="true"
+                            className="flex cursor-pointer items-center gap-2 border-b border-white/5 px-2.5 py-1.5 last:border-b-0"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={Boolean(iptvSelected[channel.url])}
+                              onChange={() => toggleIptv(channel)}
+                              className="h-3.5 w-3.5 shrink-0 accent-primary"
+                            />
+                            <span
+                              className="min-w-0 flex-1 truncate text-xs text-foreground"
+                              title={channel.name}
+                            >
+                              {channel.name}
+                            </span>
+                            {channel.group && (
+                              <span className="shrink-0 rounded bg-white/[0.06] px-1 py-px text-[9px] text-muted-foreground">
+                                {channel.group}
+                              </span>
+                            )}
+                          </label>
+                        ))}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                        <span className="tabular">
+                          {t("iptv.count", { shown: iptvItems.length, total: iptvTotal })}
+                        </span>
+                        {iptvItems.length < iptvTotal && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7"
+                            disabled={iptvLoadingMore}
+                            onClick={loadMoreIptv}
+                          >
+                            {iptvLoadingMore && (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            )}
+                            {t("iptv.loadMore")}
+                          </Button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {mode === "qqmusic" && (
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="file-add-qq">{t("qqmusic.parse.inputLabel")}</Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="file-add-qq"
+                        value={qqInput}
+                        onChange={(e) => handleQqInputChange(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void parseQQMusic();
+                          }
+                        }}
+                        placeholder={t("qqmusic.parse.placeholder")}
+                        inputMode="url"
+                        maxLength={2048}
+                        className="flex-1"
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="shrink-0"
+                        disabled={busy || qqLoading}
+                        onClick={() => void parseQQMusic()}
+                      >
+                        {qqLoading ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Search className="h-4 w-4" />
+                        )}
+                        {t("qqmusic.parse.button")}
+                      </Button>
+                    </div>
+                  </div>
+                  <QQMusicParsePanel
+                    info={qqInfo}
+                    loading={qqLoading}
+                    error={qqError}
+                    batchMode={qqBatchMode}
+                    onBatchModeChange={setQqBatchMode}
+                    onRetry={() => void parseQQMusic()}
                   />
                 </div>
               )}

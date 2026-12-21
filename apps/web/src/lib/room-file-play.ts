@@ -71,6 +71,7 @@ export interface ListenTrackInput {
   bvid?: string;
   cid?: number;
   neteaseId?: number;
+  qqMid?: string;
 }
 
 /** Build the server playlist-track payload from a room library audio item. */
@@ -100,7 +101,9 @@ export function listenTrackFromFile(file: RoomFile): ListenTrackInput {
       ? { source: "bilibili", bvid: file.bvid ?? "", cid: file.cid ?? 0 }
       : file.source === "netease"
         ? { source: "netease", neteaseId: file.neteaseId ?? 0 }
-        : {};
+        : file.source === "qq"
+          ? { source: "qq", qqMid: file.qqMid ?? "" }
+          : {};
   return {
     fileId: file.id,
     title: title || file.name,

@@ -77,6 +77,7 @@ type RoomFile struct {
 	Artist     *string    `json:"artist"`
 	Cover      *string    `json:"cover"`
 	LiveRoomID *int64     `json:"live_room_id"`
+	QqMid      *string    `json:"qq_mid"`
 }
 
 type RoomMember struct {

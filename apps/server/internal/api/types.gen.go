@@ -91,6 +91,7 @@ func (e MessageKind) Valid() bool {
 const (
 	Bilibili PlatformBindingPlatform = "bilibili"
 	Netease  PlatformBindingPlatform = "netease"
+	Qq       PlatformBindingPlatform = "qq"
 )
 
 // Valid indicates whether the value is a known member of the PlatformBindingPlatform enum.
@@ -99,6 +100,8 @@ func (e PlatformBindingPlatform) Valid() bool {
 	case Bilibili:
 		return true
 	case Netease:
+		return true
+	case Qq:
 		return true
 	default:
 		return false
@@ -401,6 +404,28 @@ type IceServer struct {
 	Username   *string  `json:"username,omitempty"`
 }
 
+// IptvChannel defines model for IptvChannel.
+type IptvChannel struct {
+	// Group Primary group-title category (empty when absent)
+	Group string `json:"group"`
+
+	// Name Example: CCTV-1
+	Name string `json:"name"`
+
+	// Url Playable HTTP(S) stream URL
+	Url string `json:"url"`
+}
+
+// IptvChannelListResponse defines model for IptvChannelListResponse.
+type IptvChannelListResponse struct {
+	// Groups All group categories in the playlist
+	Groups []string      `json:"groups"`
+	Items  []IptvChannel `json:"items"`
+
+	// Total Total matching channels after search/group filters
+	Total int `json:"total"`
+}
+
 // JoinRoomRequest defines model for JoinRoomRequest.
 type JoinRoomRequest struct {
 	Password *string `json:"password"`
@@ -509,6 +534,48 @@ type PlatformBindingListResponse struct {
 	Items []PlatformBinding `json:"items"`
 }
 
+// QqLyricResponse defines model for QqLyricResponse.
+type QqLyricResponse struct {
+	Lyric string `json:"lyric"`
+}
+
+// QqPlayResponse defines model for QqPlayResponse.
+type QqPlayResponse struct {
+	Bitrate int    `json:"bitrate"`
+	Url     string `json:"url"`
+}
+
+// QqResolveResponse defines model for QqResolveResponse.
+type QqResolveResponse struct {
+	Cover   string `json:"cover"`
+	Creator string `json:"creator"`
+
+	// Kind Always song
+	//
+	// Example: song
+	Kind  string   `json:"kind"`
+	Name  string   `json:"name"`
+	Songs []QqSong `json:"songs"`
+	Total int      `json:"total"`
+}
+
+// QqSong defines model for QqSong.
+type QqSong struct {
+	Album   string `json:"album"`
+	Artists string `json:"artists"`
+	Cover   string `json:"cover"`
+
+	// Duration Duration in seconds
+	Duration float32 `json:"duration"`
+
+	// Mid QQ Music song mid
+	Mid  string `json:"mid"`
+	Name string `json:"name"`
+
+	// Vip Whether the song is marked as a VIP/paid track by QQ Music
+	Vip bool `json:"vip"`
+}
+
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
 	Email    *openapi_types.Email `json:"email"`
@@ -607,9 +674,12 @@ type RoomFile struct {
 
 	// ParentId Parent folder id; null for library root entries
 	ParentId *string `json:"parentId"`
-	RoomId   string  `json:"roomId"`
 
-	// Source url (default external link / upload), bilibili (resolved on demand from bvid/cid) or netease (resolved on demand from neteaseId)
+	// QqMid QQ Music song mid when source is qq
+	QqMid  *string `json:"qqMid"`
+	RoomId string  `json:"roomId"`
+
+	// Source url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId) or qq (resolved on demand from qqMid)
 	//
 	// Example: url
 	Source string `json:"source"`
@@ -669,7 +739,10 @@ type RoomItemCreateRequest struct {
 	NeteaseId *int64  `json:"neteaseId"`
 	ParentId  *string `json:"parentId"`
 
-	// Source url (default), bilibili or netease
+	// QqMid QQ Music song mid (required when source is qq)
+	QqMid *string `json:"qqMid"`
+
+	// Source url (default), bilibili, netease or qq
 	//
 	// Example: url
 	Source *string `json:"source,omitempty"`
@@ -812,6 +885,20 @@ type ResolveBilibiliParams struct {
 	Input string `form:"input" json:"input"`
 }
 
+// ListIptvChannelsParams defines parameters for ListIptvChannels.
+type ListIptvChannelsParams struct {
+	// Url M3U playlist URL (defaults to the iptv-org index playlist)
+	Url *string `form:"url,omitempty" json:"url,omitempty"`
+
+	// Q Case-insensitive search over channel name and group
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Group Exact group filter
+	Group  *string `form:"group,omitempty" json:"group,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int    `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // GetNeteaseLyricParams defines parameters for GetNeteaseLyric.
 type GetNeteaseLyricParams struct {
 	Id int64 `form:"id" json:"id"`
@@ -837,6 +924,22 @@ type ResolveNeteaseParams struct {
 // ProxyMediaParams defines parameters for ProxyMedia.
 type ProxyMediaParams struct {
 	Url string `form:"url" json:"url"`
+}
+
+// GetQqMusicLyricParams defines parameters for GetQqMusicLyric.
+type GetQqMusicLyricParams struct {
+	Mid string `form:"mid" json:"mid"`
+}
+
+// ResolveQqMusicPlayParams defines parameters for ResolveQqMusicPlay.
+type ResolveQqMusicPlayParams struct {
+	Mid string `form:"mid" json:"mid"`
+}
+
+// ResolveQqMusicParams defines parameters for ResolveQqMusic.
+type ResolveQqMusicParams struct {
+	// Input QQ Music song link (y.qq.com songDetail URL) or bare song mid
+	Input string `form:"input" json:"input"`
 }
 
 // ListPublicRoomsParams defines parameters for ListPublicRooms.

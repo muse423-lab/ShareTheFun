@@ -28,11 +28,13 @@ type Track struct {
 	// Direct means clients connect to URL themselves instead of via the proxy.
 	Direct bool `json:"direct,omitempty"`
 	// Source is "" for a normal media URL, "bilibili" when BVid/Cid are
-	// resolved at playback time, or "netease" when NeteaseID is resolved.
+	// resolved at playback time, "netease" when NeteaseID is resolved, or "qq"
+	// when QqMid is resolved.
 	Source    string `json:"source,omitempty"`
 	BVid      string `json:"bvid,omitempty"`
 	Cid       int64  `json:"cid,omitempty"`
 	NeteaseID int64  `json:"neteaseId,omitempty"`
+	QqMid     string `json:"qqMid,omitempty"`
 	Cover     string `json:"cover,omitempty"`
 }
 
@@ -62,6 +64,7 @@ type trackInput struct {
 	BVid      string  `json:"bvid"`
 	Cid       int64   `json:"cid"`
 	NeteaseID int64   `json:"neteaseId"`
+	QqMid     string  `json:"qqMid"`
 	Cover     string  `json:"cover"`
 }
 
@@ -82,7 +85,7 @@ func buildTrack(p trackInput, actorName string) (Track, error) {
 	if err != nil {
 		return Track{}, err
 	}
-	source, bvid, cid, neteaseID, err := normalizeTrackSource(p.Source, p.BVid, p.Cid, p.NeteaseID)
+	source, bvid, qqMid, cid, neteaseID, err := normalizeTrackSource(p.Source, p.BVid, p.QqMid, p.Cid, p.NeteaseID)
 	if err != nil {
 		return Track{}, err
 	}
@@ -106,6 +109,7 @@ func buildTrack(p trackInput, actorName string) (Track, error) {
 		BVid:      bvid,
 		Cid:       cid,
 		NeteaseID: neteaseID,
+		QqMid:     qqMid,
 		Cover:     cover,
 	}, nil
 }
@@ -275,6 +279,7 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			BVid      string  `json:"bvid"`
 			Cid       int64   `json:"cid"`
 			NeteaseID int64   `json:"neteaseId"`
+			QqMid     string  `json:"qqMid"`
 			Cover     string  `json:"cover"`
 		}
 		if err := decodePayload(act.Payload, &p); err != nil {
@@ -296,7 +301,7 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		source, bvid, cid, neteaseID, err := normalizeTrackSource(p.Source, p.BVid, p.Cid, p.NeteaseID)
+		source, bvid, qqMid, cid, neteaseID, err := normalizeTrackSource(p.Source, p.BVid, p.QqMid, p.Cid, p.NeteaseID)
 		if err != nil {
 			return nil, err
 		}
@@ -318,6 +323,7 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			BVid:      bvid,
 			Cid:       cid,
 			NeteaseID: neteaseID,
+			QqMid:     qqMid,
 			Cover:     cover,
 		}
 		wasEmpty := len(st.Queue) == 0
@@ -341,6 +347,7 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			BVid      string  `json:"bvid"`
 			Cid       int64   `json:"cid"`
 			NeteaseID int64   `json:"neteaseId"`
+			QqMid     string  `json:"qqMid"`
 			Cover     string  `json:"cover"`
 		}
 		if err := decodePayload(act.Payload, &p); err != nil {
@@ -362,7 +369,7 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		source, bvid, cid, neteaseID, err := normalizeTrackSource(p.Source, p.BVid, p.Cid, p.NeteaseID)
+		source, bvid, qqMid, cid, neteaseID, err := normalizeTrackSource(p.Source, p.BVid, p.QqMid, p.Cid, p.NeteaseID)
 		if err != nil {
 			return nil, err
 		}
@@ -374,7 +381,8 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		for i, existing := range st.Queue {
 			sameBili := source == "bilibili" && existing.Source == "bilibili" && existing.BVid == bvid && existing.Cid == cid
 			sameNetease := source == "netease" && existing.Source == "netease" && existing.NeteaseID == neteaseID
-			if existing.URL == urlVal || sameBili || sameNetease {
+			sameQQ := source == "qq" && existing.Source == "qq" && existing.QqMid == qqMid
+			if existing.URL == urlVal || sameBili || sameNetease || sameQQ {
 				st.CurrentIndex = i
 				st.Playback = playingAt(0, act.Now)
 				return st, nil
@@ -395,6 +403,7 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			BVid:      bvid,
 			Cid:       cid,
 			NeteaseID: neteaseID,
+			QqMid:     qqMid,
 			Cover:     cover,
 		}
 		st.Queue = append(st.Queue, track)

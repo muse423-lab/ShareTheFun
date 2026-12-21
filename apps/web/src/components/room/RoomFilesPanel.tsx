@@ -551,6 +551,11 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                               {t("room.files.source.bilibili")}
                             </span>
                           )}
+                          {entry.source === "qq" && (
+                            <span className="ml-1.5 rounded border border-sky/30 bg-sky/10 px-1 py-px text-[9px] font-semibold text-sky">
+                              {t("room.files.source.qq")}
+                            </span>
+                          )}
                           {entry.direct && entry.mediaType !== "lyric" && (
                             <span className="ml-1.5 rounded border border-primary/30 bg-primary/10 px-1 py-px text-[9px] font-semibold text-primary">
                               {t("room.files.linkMode.direct")}

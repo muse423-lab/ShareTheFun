@@ -28,11 +28,12 @@ export interface ListenTrack {
   cover?: string;
   /** true = client connects to url directly instead of through the server proxy. */
   direct?: boolean;
-  /** "" / absent for ordinary URLs, "bilibili" or "netease" when resolved at play time. */
+  /** "" / absent for ordinary URLs, "bilibili", "netease" or "qq" when resolved at play time. */
   source?: string;
   bvid?: string;
   cid?: number;
   neteaseId?: number;
+  qqMid?: string;
 }
 
 export type ListenPlayMode = "list" | "one" | "shuffle";

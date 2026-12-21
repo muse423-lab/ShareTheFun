@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -12,9 +14,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"sharethefun/server/internal/activity"
 	"sharethefun/server/internal/api"
 	"sharethefun/server/internal/bilibili"
 	"sharethefun/server/internal/db"
+	"sharethefun/server/internal/qqmusic"
 )
 
 const (
@@ -32,6 +36,7 @@ const (
 	librarySourceURL      = "url"
 	librarySourceBilibili = "bilibili"
 	librarySourceNetease  = "netease"
+	librarySourceQQ       = "qq"
 	relayURLPrefix        = "/api/v1/relay/"
 )
 
@@ -117,6 +122,7 @@ func toAPIRoomFile(f db.RoomFile) api.RoomFile {
 		Bvid:       f.Bvid,
 		Cid:        f.Cid,
 		NeteaseId:  f.NeteaseID,
+		QqMid:      f.QqMid,
 		LiveRoomId: f.LiveRoomID,
 		Artist:     f.Artist,
 		Cover:      f.Cover,
@@ -279,14 +285,15 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 	if req.Source != nil && strings.TrimSpace(*req.Source) != "" {
 		source = strings.TrimSpace(*req.Source)
 	}
-	if source != librarySourceURL && source != librarySourceBilibili && source != librarySourceNetease {
-		abortError(c, http.StatusBadRequest, "invalid_source", "媒体来源只能是 url、bilibili 或 netease")
+	if source != librarySourceURL && source != librarySourceBilibili && source != librarySourceNetease && source != librarySourceQQ {
+		abortError(c, http.StatusBadRequest, "invalid_source", "媒体来源只能是 url、bilibili、netease 或 qq")
 		return
 	}
 	var bilibiliBvid *string
 	var bilibiliCid *int64
 	var bilibiliLiveID *int64
 	var neteaseID *int64
+	var qqMid *string
 	if source == librarySourceBilibili {
 		if mediaType == libraryMediaLive {
 			if req.LiveRoomId == nil || *req.LiveRoomId <= 0 {
@@ -329,6 +336,30 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 			abortError(c, http.StatusBadRequest, "invalid_media_type", "B 站内容只能作为视频点播或直播添加")
 			return
 		}
+	}
+	if source == librarySourceQQ {
+		if mediaType != libraryMediaAudio {
+			abortError(c, http.StatusBadRequest, "invalid_media_type", "QQ 音乐歌曲只能作为音频添加")
+			return
+		}
+		mid := ""
+		if req.QqMid != nil {
+			mid = strings.TrimSpace(*req.QqMid)
+		}
+		if !qqmusic.ValidMid(mid) {
+			abortError(c, http.StatusBadRequest, "invalid_qqmusic", "QQ 音乐歌曲信息不正确")
+			return
+		}
+		qqMid = &mid
+		rawURL := strings.TrimSpace(req.Url)
+		if rawURL == "" {
+			rawURL = qqmusic.SongURL(mid)
+		}
+		if strings.HasPrefix(rawURL, relayURLPrefix) {
+			abortError(c, http.StatusBadRequest, "invalid_url", "QQ 音乐链接格式不正确")
+			return
+		}
+		req.Url = rawURL
 	}
 	if source == librarySourceNetease {
 		if mediaType != libraryMediaAudio {
@@ -413,6 +444,7 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		Bvid:       bilibiliBvid,
 		Cid:        bilibiliCid,
 		NeteaseID:  neteaseID,
+		QqMid:      qqMid,
 		LiveRoomID: bilibiliLiveID,
 		Artist:     artistPtr,
 		Cover:      coverPtr,
@@ -479,7 +511,25 @@ func (s *Server) handleDeleteRoomFile(c *gin.Context) {
 		abortError(c, http.StatusNotFound, "file_not_found", "文件不存在")
 		return
 	}
-	deleted, err := s.queries.DeleteRoomFile(c.Request.Context(), db.DeleteRoomFileParams{
+	ctx := c.Request.Context()
+	rows, listErr := s.queries.ListRoomFiles(ctx, r.ID)
+	deletedIDs := collectDeletedFileIDs(rows, fileID)
+	deletedWatchURLs := map[string]bool{}
+	remainingWatchURLs := map[string]bool{}
+	if listErr == nil {
+		for _, f := range rows {
+			if f.Category != libraryCategoryWatch || f.Kind != libraryKindItem || f.Url == nil || *f.Url == "" {
+				continue
+			}
+			if deletedIDs[f.ID.String()] {
+				deletedWatchURLs[*f.Url] = true
+			} else {
+				remainingWatchURLs[*f.Url] = true
+			}
+		}
+	}
+
+	deleted, err := s.queries.DeleteRoomFile(ctx, db.DeleteRoomFileParams{
 		ID: fileID, RoomID: r.ID,
 	})
 	if err != nil {
@@ -491,5 +541,53 @@ func (s *Server) handleDeleteRoomFile(c *gin.Context) {
 		abortError(c, http.StatusNotFound, "file_not_found", "文件不存在")
 		return
 	}
+	if listErr != nil {
+		s.log.Warn("list room files before delete", "error", listErr)
+	}
+	if len(deletedWatchURLs) > 0 {
+		actor := activity.Actor{ID: user.ID.String(), DisplayName: user.DisplayName}
+		s.stopWatchIfSourceDeleted(ctx, r.ID, actor, deletedWatchURLs, remainingWatchURLs)
+	}
 	c.Status(http.StatusNoContent)
+}
+
+// collectDeletedFileIDs returns the target id plus every descendant folder/file
+// that the room_files ON DELETE CASCADE will remove together with it.
+func collectDeletedFileIDs(rows []db.RoomFile, target uuid.UUID) map[string]bool {
+	deleted := map[string]bool{target.String(): true}
+	for {
+		changed := false
+		for _, f := range rows {
+			if f.ParentID == nil || deleted[f.ID.String()] {
+				continue
+			}
+			if deleted[f.ParentID.String()] {
+				deleted[f.ID.String()] = true
+				changed = true
+			}
+		}
+		if !changed {
+			return deleted
+		}
+	}
+}
+
+// stopWatchIfSourceDeleted ends the watch stage activity when the video that
+// is currently playing was removed from the room library.
+func (s *Server) stopWatchIfSourceDeleted(ctx context.Context, roomID uuid.UUID, actor activity.Actor, deletedWatchURLs, remainingWatchURLs map[string]bool) {
+	stageEnv, _ := s.activity.Snapshot(ctx, roomID)
+	if stageEnv.Kind != activity.KindWatch {
+		return
+	}
+	var state activity.WatchState
+	if err := json.Unmarshal(stageEnv.State, &state); err != nil {
+		return
+	}
+	sourceURL := state.Source.URL
+	if sourceURL == "" || !deletedWatchURLs[sourceURL] || remainingWatchURLs[sourceURL] {
+		return
+	}
+	if _, err := s.activity.Apply(ctx, roomID, actor, activity.ChannelStage, "set", json.RawMessage(`{"kind":""}`), true); err != nil {
+		s.log.Warn("stop watch after file delete", "roomId", roomID, "error", err)
+	}
 }

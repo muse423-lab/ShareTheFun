@@ -11,7 +11,7 @@ VALUES (
 RETURNING *;
 
 -- name: CreateRoomItem :one
-INSERT INTO room_files (room_id, parent_id, kind, name, category, media_type, url, duration, direct, source, bvid, cid, netease_id, live_room_id, artist, cover, created_by)
+INSERT INTO room_files (room_id, parent_id, kind, name, category, media_type, url, duration, direct, source, bvid, cid, netease_id, qq_mid, live_room_id, artist, cover, created_by)
 VALUES (
     sqlc.arg(room_id),
     sqlc.narg(parent_id),
@@ -26,6 +26,7 @@ VALUES (
     sqlc.narg(bvid),
     sqlc.narg(cid),
     sqlc.narg(netease_id),
+    sqlc.narg(qq_mid),
     sqlc.narg(live_room_id),
     sqlc.narg(artist),
     sqlc.narg(cover),

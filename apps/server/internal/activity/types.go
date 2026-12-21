@@ -68,26 +68,37 @@ func validBVChars(s string) bool {
 }
 
 // normalizeTrackSource validates optional media source metadata for listen
-// tracks (supports url, bilibili and netease).
-func normalizeTrackSource(source, bvid string, cid, neteaseID int64) (string, string, int64, int64, error) {
+// tracks (supports url, bilibili, netease and qq).
+func normalizeTrackSource(source, bvid, qqMid string, cid, neteaseID int64) (string, string, string, int64, int64, error) {
 	source = strings.TrimSpace(source)
 	bvid = strings.TrimSpace(bvid)
+	qqMid = strings.TrimSpace(qqMid)
 	switch source {
 	case "", "url":
-		return "", "", 0, 0, nil
+		return "", "", "", 0, 0, nil
 	case "bilibili":
 		src, bv, bcid, err := normalizeMediaSource(source, bvid, cid)
 		if err != nil {
-			return "", "", 0, 0, err
+			return "", "", "", 0, 0, err
 		}
-		return src, bv, bcid, 0, nil
+		return src, bv, "", bcid, 0, nil
 	case "netease":
 		if neteaseID <= 0 {
-			return "", "", 0, 0, userErr("invalid_netease", "网易云歌曲信息不正确")
+			return "", "", "", 0, 0, userErr("invalid_netease", "网易云歌曲信息不正确")
 		}
-		return "netease", "", 0, neteaseID, nil
+		return "netease", "", "", 0, neteaseID, nil
+	case "qq":
+		if len(qqMid) < 8 || len(qqMid) > 24 {
+			return "", "", "", 0, 0, userErr("invalid_qqmusic", "QQ 音乐歌曲信息不正确")
+		}
+		for _, r := range qqMid {
+			if !((r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z')) {
+				return "", "", "", 0, 0, userErr("invalid_qqmusic", "QQ 音乐歌曲信息不正确")
+			}
+		}
+		return "qq", "", qqMid, 0, 0, nil
 	default:
-		return "", "", 0, 0, userErr("invalid_source", "不支持的媒体来源")
+		return "", "", "", 0, 0, userErr("invalid_source", "不支持的媒体来源")
 	}
 }
 

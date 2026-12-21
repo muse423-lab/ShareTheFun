@@ -17,6 +17,7 @@ import (
 	"sharethefun/server/internal/api"
 	"sharethefun/server/internal/db"
 	"sharethefun/server/internal/netease"
+	"sharethefun/server/internal/qqmusic"
 	"sharethefun/server/internal/room"
 )
 
@@ -85,6 +86,8 @@ func (s *Server) checkBindingStatus(ctx context.Context, platform, credential st
 		ok, err = s.bilibili.CheckLogin(ctx, cookie)
 	case "netease":
 		ok, err = s.netease.CheckLogin(ctx, cookie)
+	case "qq":
+		ok, err = s.qqmusic.CheckLogin(ctx, cookie)
 	default:
 		return api.PlatformBindingStatusUnknown
 	}
@@ -99,7 +102,7 @@ func (s *Server) checkBindingStatus(ctx context.Context, platform, credential st
 }
 
 func validBindingPlatform(platform string) bool {
-	return platform == "bilibili" || platform == "netease"
+	return platform == "bilibili" || platform == "netease" || platform == "qq"
 }
 
 // bindingCookie returns the decrypted cookie header for a user's platform
@@ -207,6 +210,14 @@ func (s *Server) handleStartBindingQR(c *gin.Context) {
 			return
 		}
 		qrKey, qrURL, qrCookie, qrChainID = session.Key, session.URL, session.Cookie, session.ChainID
+	case "qq":
+		session, err := s.qqmusic.QRGenerate(ctx)
+		if err != nil {
+			s.log.Warn("qq music qr generate", "error", err)
+			abortError(c, http.StatusBadGateway, "binding_upstream", "获取 QQ 音乐登录二维码失败，请稍后重试")
+			return
+		}
+		qrKey, qrURL, qrCookie, qrChainID = session.Token, session.URL, session.Context, session.UUID
 	}
 
 	sessionID := uuid.NewString()
@@ -334,6 +345,24 @@ func (s *Server) handlePollBindingQR(c *gin.Context) {
 		case "error":
 			s.log.Warn("netease qr poll unexpected", "code", res.Code, "message", res.Message, "raw", truncateForLog(res.Raw, 800))
 		}
+	case "qq":
+		session := &qqmusic.QRSession{Token: qrKey, Context: qrCookie, UUID: qrChainID}
+		res, err := s.qqmusic.QRPoll(ctx, session)
+		s.bindingMu.Lock()
+		if pending, ok := s.bindingSessions[sessionID]; ok {
+			pending.qrCookie = session.Context
+		}
+		s.bindingMu.Unlock()
+		if err != nil {
+			s.log.Warn("qq music qr poll", "error", err)
+			c.JSON(http.StatusOK, api.BindingQrStatusResponse{
+				Status:  bindingStatusError,
+				Message: ptrString("查询扫码状态失败，请稍后重试"),
+			})
+			return
+		}
+		status = res.Status
+		cookies, uid, name, avatar = res.Cookies, res.UID, res.Name, res.Avatar
 	}
 
 	switch status {

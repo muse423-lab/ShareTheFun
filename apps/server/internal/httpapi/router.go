@@ -19,6 +19,7 @@ import (
 	"sharethefun/server/internal/db"
 	"sharethefun/server/internal/mediaproxy"
 	"sharethefun/server/internal/netease"
+	"sharethefun/server/internal/qqmusic"
 	"sharethefun/server/internal/realtime"
 	"sharethefun/server/internal/relay"
 	"sharethefun/server/internal/session"
@@ -38,6 +39,10 @@ type Server struct {
 	proxy    *mediaproxy.Proxy
 	bilibili *bilibili.Client
 	netease  *netease.Client
+	qqmusic  *qqmusic.Client
+
+	iptvMu    sync.Mutex
+	iptvCache map[string]iptvCacheEntry
 
 	bindingBox      *bindingbox.Box
 	bindingMu       sync.Mutex
@@ -60,6 +65,9 @@ func NewServer(
 		hub: hub, activity: activitySvc, relay: relaySvc, proxy: mediaproxy.New(),
 		bilibili: bilibili.NewClient(),
 		netease:  netease.NewClient(),
+		qqmusic:  qqmusic.NewClient(),
+
+		iptvCache: make(map[string]iptvCacheEntry),
 
 		bindingBox:      bindingbox.New(cfg.BindingSecret),
 		bindingSessions: make(map[string]*pendingBinding),
@@ -110,6 +118,10 @@ func (s *Server) Router() *gin.Engine {
 			authed.GET("/netease/resolve", s.handleNeteaseResolve)
 			authed.GET("/netease/play", s.handleNeteasePlay)
 			authed.GET("/netease/lyric", s.handleNeteaseLyric)
+			authed.GET("/qqmusic/resolve", s.handleQQMusicResolve)
+			authed.GET("/qqmusic/play", s.handleQQMusicPlay)
+			authed.GET("/qqmusic/lyric", s.handleQQMusicLyric)
+			authed.GET("/iptv/channels", s.handleIptvChannels)
 			authed.GET("/rtc/ice", s.handleRTCIce)
 			authed.GET("/relay/:file", s.handleRelayGet)
 			authed.HEAD("/relay/:file", s.handleRelayGet)

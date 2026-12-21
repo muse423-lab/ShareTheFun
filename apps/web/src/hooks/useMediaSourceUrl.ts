@@ -12,6 +12,7 @@ export interface MediaSourceDescriptor {
   cid?: number;
   liveRoomId?: number;
   neteaseId?: number;
+  qqMid?: string;
   /** Room code used to share the room owner's NetEase binding (VIP tracks). */
   roomCode?: string;
 }
@@ -40,6 +41,7 @@ export function useMediaSourceUrl({
   cid,
   liveRoomId,
   neteaseId,
+  qqMid,
   roomCode,
 }: MediaSourceDescriptor): ResolvedMediaSource {
   const isBilibiliLive =
@@ -51,6 +53,7 @@ export function useMediaSourceUrl({
     typeof cid === "number" &&
     cid > 0;
   const isNetease = source === "netease" && typeof neteaseId === "number" && neteaseId > 0;
+  const isQQMusic = source === "qq" && Boolean(qqMid);
   const [cdnUrl, setCdnUrl] = useState("");
   const [formatHint, setFormatHint] = useState<MediaFormat | null>(null);
   const [loading, setLoading] = useState(false);
@@ -58,7 +61,7 @@ export function useMediaSourceUrl({
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
-    if (!isBilibili && !isNetease && !isBilibiliLive) return;
+    if (!isBilibili && !isNetease && !isBilibiliLive && !isQQMusic) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -69,7 +72,9 @@ export function useMediaSourceUrl({
         ? await api.bilibili.livePlay(liveRoomId!, direct)
         : isBilibili && bvid && cid
           ? await api.bilibili.play(bvid, cid, roomCode)
-          : await api.netease.play(neteaseId!, roomCode);
+          : isQQMusic
+            ? await api.qqmusic.play(qqMid!, roomCode)
+            : await api.netease.play(neteaseId!, roomCode);
       return res;
     };
     load()
@@ -89,11 +94,11 @@ export function useMediaSourceUrl({
     return () => {
       cancelled = true;
     };
-  }, [isBilibili, isNetease, isBilibiliLive, bvid, cid, liveRoomId, neteaseId, direct, nonce, roomCode]);
+  }, [isBilibili, isNetease, isBilibiliLive, isQQMusic, bvid, cid, liveRoomId, neteaseId, qqMid, direct, nonce, roomCode]);
 
   const refresh = useCallback(() => setNonce((n) => n + 1), []);
 
-  if (!isBilibili && !isNetease && !isBilibiliLive) {
+  if (!isBilibili && !isNetease && !isBilibiliLive && !isQQMusic) {
     return {
       mediaUrl: url ? playbackMediaUrl(url, direct) : "",
       loading: false,

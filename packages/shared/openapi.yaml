@@ -170,7 +170,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [bilibili, netease]
+          enum: [bilibili, netease, qq]
     delete:
       operationId: deleteBinding
       tags: [auth]
@@ -189,7 +189,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [bilibili, netease]
+          enum: [bilibili, netease, qq]
     post:
       operationId: startBindingQr
       tags: [auth]
@@ -218,7 +218,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [bilibili, netease]
+          enum: [bilibili, netease, qq]
       - name: sessionId
         in: path
         required: true
@@ -246,7 +246,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [bilibili, netease]
+          enum: [bilibili, netease, qq]
       - name: sessionId
         in: path
         required: true
@@ -1171,6 +1171,149 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /api/v1/iptv/channels:
+    get:
+      operationId: listIptvChannels
+      tags: [media]
+      summary: Parse an IPTV M3U playlist and list its channels with search and paging
+      parameters:
+        - name: url
+          in: query
+          required: false
+          schema:
+            type: string
+          description: M3U playlist URL (defaults to the iptv-org index playlist)
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Case-insensitive search over channel name and group
+        - name: group
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Exact group filter
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: A page of IPTV channels plus the total count and available groups
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IptvChannelListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Failed to fetch or parse the IPTV playlist
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/qqmusic/resolve:
+    get:
+      operationId: resolveQqMusic
+      tags: [media]
+      summary: Resolve a QQ Music song link or mid into song metadata
+      parameters:
+        - name: input
+          in: query
+          required: true
+          schema:
+            type: string
+          description: QQ Music song link (y.qq.com songDetail URL) or bare song mid
+      responses:
+        "200":
+          description: Resolved QQ Music song metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QqResolveResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Upstream QQ Music request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/qqmusic/play:
+    get:
+      operationId: resolveQqMusicPlay
+      tags: [media]
+      summary: Resolve a fresh QQ Music stream URL for a song mid
+      parameters:
+        - name: mid
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Fresh playable stream URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QqPlayResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Song unavailable or upstream QQ Music request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/qqmusic/lyric:
+    get:
+      operationId: getQqMusicLyric
+      tags: [media]
+      summary: Fetch the original LRC lyric text of a QQ Music song
+      parameters:
+        - name: mid
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: LRC lyric text (may be empty)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QqLyricResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Upstream QQ Music request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   parameters:
     Limit:
@@ -1360,7 +1503,7 @@ components:
       properties:
         platform:
           type: string
-          enum: [bilibili, netease]
+          enum: [bilibili, netease, qq]
         displayName:
           type: string
         avatarUrl:
@@ -1765,7 +1908,7 @@ components:
           description: true = client connects to the media URL directly; false = streamed through the server proxy
         source:
           type: string
-          description: "url (default external link / upload), bilibili (resolved on demand from bvid/cid) or netease (resolved on demand from neteaseId)"
+          description: "url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId) or qq (resolved on demand from qqMid)"
           example: url
         bvid:
           type: string
@@ -1781,6 +1924,10 @@ components:
           format: int64
           nullable: true
           description: NetEase song id when source is netease
+        qqMid:
+          type: string
+          nullable: true
+          description: QQ Music song mid when source is qq
         liveRoomId:
           type: integer
           format: int64
@@ -1846,7 +1993,7 @@ components:
           description: Playback mode for media links; true = direct client connection, false/omitted = server proxy
         source:
           type: string
-          description: "url (default), bilibili or netease"
+          description: "url (default), bilibili, netease or qq"
           example: url
         bvid:
           type: string
@@ -1862,6 +2009,10 @@ components:
           format: int64
           nullable: true
           description: NetEase song id (required when source is netease)
+        qqMid:
+          type: string
+          nullable: true
+          description: QQ Music song mid (required when source is qq)
         liveRoomId:
           type: integer
           format: int64
@@ -2097,6 +2248,90 @@ components:
         duration:
           type: number
           description: Duration in seconds
+    IptvChannel:
+      type: object
+      required: [name, url, group]
+      properties:
+        name:
+          type: string
+          example: CCTV-1
+        url:
+          type: string
+          description: Playable HTTP(S) stream URL
+        group:
+          type: string
+          description: Primary group-title category (empty when absent)
+    IptvChannelListResponse:
+      type: object
+      required: [items, total, groups]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/IptvChannel"
+        total:
+          type: integer
+          description: Total matching channels after search/group filters
+        groups:
+          type: array
+          description: All group categories in the playlist
+          items:
+            type: string
+    QqSong:
+      type: object
+      required: [mid, name, artists, album, cover, duration, vip]
+      properties:
+        mid:
+          type: string
+          description: QQ Music song mid
+        name:
+          type: string
+        artists:
+          type: string
+        album:
+          type: string
+        cover:
+          type: string
+        duration:
+          type: number
+          description: Duration in seconds
+        vip:
+          type: boolean
+          description: Whether the song is marked as a VIP/paid track by QQ Music
+    QqResolveResponse:
+      type: object
+      required: [kind, name, creator, cover, total, songs]
+      properties:
+        kind:
+          type: string
+          description: Always song
+          example: song
+        name:
+          type: string
+        creator:
+          type: string
+        cover:
+          type: string
+        total:
+          type: integer
+        songs:
+          type: array
+          items:
+            $ref: "#/components/schemas/QqSong"
+    QqPlayResponse:
+      type: object
+      required: [url, bitrate]
+      properties:
+        url:
+          type: string
+        bitrate:
+          type: integer
+    QqLyricResponse:
+      type: object
+      required: [lyric]
+      properties:
+        lyric:
+          type: string
     ErrorBody:
       type: object
       required: [code, message]

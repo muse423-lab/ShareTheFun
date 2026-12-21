@@ -129,7 +129,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                platform: "bilibili" | "netease";
+                platform: "bilibili" | "netease" | "qq";
             };
             cookie?: never;
         };
@@ -148,7 +148,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                platform: "bilibili" | "netease";
+                platform: "bilibili" | "netease" | "qq";
             };
             cookie?: never;
         };
@@ -167,7 +167,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                platform: "bilibili" | "netease";
+                platform: "bilibili" | "netease" | "qq";
                 sessionId: string;
             };
             cookie?: never;
@@ -187,7 +187,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                platform: "bilibili" | "netease";
+                platform: "bilibili" | "netease" | "qq";
                 sessionId: string;
             };
             cookie?: never;
@@ -749,6 +749,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iptv/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Parse an IPTV M3U playlist and list its channels with search and paging */
+        get: operations["listIptvChannels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qqmusic/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve a QQ Music song link or mid into song metadata */
+        get: operations["resolveQqMusic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qqmusic/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve a fresh QQ Music stream URL for a song mid */
+        get: operations["resolveQqMusicPlay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qqmusic/lyric": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch the original LRC lyric text of a QQ Music song */
+        get: operations["getQqMusicLyric"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -811,7 +879,7 @@ export interface components {
         };
         PlatformBinding: {
             /** @enum {string} */
-            platform: "bilibili" | "netease";
+            platform: "bilibili" | "netease" | "qq";
             displayName: string;
             avatarUrl?: string | null;
             /** Format: date-time */
@@ -1006,7 +1074,7 @@ export interface components {
             /** @description true = client connects to the media URL directly; false = streamed through the server proxy */
             direct: boolean;
             /**
-             * @description url (default external link / upload), bilibili (resolved on demand from bvid/cid) or netease (resolved on demand from neteaseId)
+             * @description url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId) or qq (resolved on demand from qqMid)
              * @example url
              */
             source: string;
@@ -1022,6 +1090,8 @@ export interface components {
              * @description NetEase song id when source is netease
              */
             neteaseId?: number | null;
+            /** @description QQ Music song mid when source is qq */
+            qqMid?: string | null;
             /**
              * Format: int64
              * @description Bilibili live room id when source is bilibili and mediaType is live
@@ -1060,7 +1130,7 @@ export interface components {
             /** @description Playback mode for media links; true = direct client connection, false/omitted = server proxy */
             direct?: boolean;
             /**
-             * @description url (default), bilibili or netease
+             * @description url (default), bilibili, netease or qq
              * @example url
              */
             source?: string;
@@ -1076,6 +1146,8 @@ export interface components {
              * @description NetEase song id (required when source is netease)
              */
             neteaseId?: number | null;
+            /** @description QQ Music song mid (required when source is qq) */
+            qqMid?: string | null;
             /**
              * Format: int64
              * @description Bilibili live room id (required when source is bilibili and mediaType is live)
@@ -1209,6 +1281,52 @@ export interface components {
             quality: number;
             /** @description Duration in seconds */
             duration: number;
+        };
+        IptvChannel: {
+            /** @example CCTV-1 */
+            name: string;
+            /** @description Playable HTTP(S) stream URL */
+            url: string;
+            /** @description Primary group-title category (empty when absent) */
+            group: string;
+        };
+        IptvChannelListResponse: {
+            items: components["schemas"]["IptvChannel"][];
+            /** @description Total matching channels after search/group filters */
+            total: number;
+            /** @description All group categories in the playlist */
+            groups: string[];
+        };
+        QqSong: {
+            /** @description QQ Music song mid */
+            mid: string;
+            name: string;
+            artists: string;
+            album: string;
+            cover: string;
+            /** @description Duration in seconds */
+            duration: number;
+            /** @description Whether the song is marked as a VIP/paid track by QQ Music */
+            vip: boolean;
+        };
+        QqResolveResponse: {
+            /**
+             * @description Always song
+             * @example song
+             */
+            kind: string;
+            name: string;
+            creator: string;
+            cover: string;
+            total: number;
+            songs: components["schemas"]["QqSong"][];
+        };
+        QqPlayResponse: {
+            url: string;
+            bitrate: number;
+        };
+        QqLyricResponse: {
+            lyric: string;
         };
         ErrorBody: {
             /** @example invalid_credentials */
@@ -1487,7 +1605,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                platform: "bilibili" | "netease";
+                platform: "bilibili" | "netease" | "qq";
             };
             cookie?: never;
         };
@@ -1509,7 +1627,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                platform: "bilibili" | "netease";
+                platform: "bilibili" | "netease" | "qq";
             };
             cookie?: never;
         };
@@ -1542,7 +1660,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                platform: "bilibili" | "netease";
+                platform: "bilibili" | "netease" | "qq";
                 sessionId: string;
             };
             cookie?: never;
@@ -1567,7 +1685,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                platform: "bilibili" | "netease";
+                platform: "bilibili" | "netease" | "qq";
                 sessionId: string;
             };
             cookie?: never;
@@ -2585,6 +2703,146 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             /** @description Upstream Bilibili request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listIptvChannels: {
+        parameters: {
+            query?: {
+                /** @description M3U playlist URL (defaults to the iptv-org index playlist) */
+                url?: string;
+                /** @description Case-insensitive search over channel name and group */
+                q?: string;
+                /** @description Exact group filter */
+                group?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of IPTV channels plus the total count and available groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IptvChannelListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Failed to fetch or parse the IPTV playlist */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resolveQqMusic: {
+        parameters: {
+            query: {
+                /** @description QQ Music song link (y.qq.com songDetail URL) or bare song mid */
+                input: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resolved QQ Music song metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QqResolveResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream QQ Music request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resolveQqMusicPlay: {
+        parameters: {
+            query: {
+                mid: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fresh playable stream URL */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QqPlayResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Song unavailable or upstream QQ Music request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getQqMusicLyric: {
+        parameters: {
+            query: {
+                mid: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description LRC lyric text (may be empty) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QqLyricResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream QQ Music request failed */
             502: {
                 headers: {
                     [name: string]: unknown;
