@@ -9,13 +9,23 @@ import (
 	"testing"
 )
 
+type cgiCall struct {
+	Module string         `json:"module"`
+	Method string         `json:"method"`
+	Param  map[string]any `json:"param"`
+}
+
 type cgiRequest struct {
 	Comm map[string]any `json:"comm"`
-	Req0 struct {
-		Module string         `json:"module"`
-		Method string         `json:"method"`
-		Param  map[string]any `json:"param"`
-	} `json:"req_0"`
+	Req  cgiCall        `json:"req"`
+	Req0 cgiCall        `json:"req_0"`
+}
+
+func (r cgiRequest) call() cgiCall {
+	if r.Req.Module != "" {
+		return r.Req
+	}
+	return r.Req0
 }
 
 func TestQRLoginFlowAndCheckLogin(t *testing.T) {
@@ -49,6 +59,7 @@ func TestQRLoginFlowAndCheckLogin(t *testing.T) {
 				http.Error(w, "context not updated", http.StatusBadRequest)
 				return
 			}
+			http.SetCookie(w, &http.Cookie{Name: "qr_ticket", Value: "TICKET", Path: "/"})
 			_, _ = w.Write([]byte(`{"code":0,"data":{"status":"QR_CONFIRMED","redirectUri":"https://y.qq.com/portal/wx_redirect.html?login_type=1&code=thecode&state=state"},"__context__":"ctx3"}`))
 			return
 		}
@@ -58,16 +69,25 @@ func TestQRLoginFlowAndCheckLogin(t *testing.T) {
 				http.Error(w, "bad json", http.StatusBadRequest)
 				return
 			}
-			switch req.Req0.Module {
+			call := req.call()
+			switch call.Module {
 			case "QQConnectLogin.LoginServer":
-				if req.Req0.Param["code"] != "thecode" {
+				if !strings.Contains(r.Header.Get("Cookie"), "qr_ticket=TICKET") {
+					_, _ = w.Write([]byte(`{"code":0,"req":{"code":104400}}`))
+					return
+				}
+				if req.Comm["platform"] != "yqq" || req.Comm["cv"] != float64(0) {
+					_, _ = w.Write([]byte(`{"code":0,"req":{"code":1000}}`))
+					return
+				}
+				if call.Param["code"] != "thecode" {
 					_, _ = w.Write([]byte(`{"code":0,"req_0":{"code":104400}}`))
 					return
 				}
 				http.SetCookie(w, &http.Cookie{Name: "qm_keyst", Value: "MUSICKEY", Path: "/"})
 				http.SetCookie(w, &http.Cookie{Name: "qqmusic_key", Value: "MUSICKEY", Path: "/"})
 				http.SetCookie(w, &http.Cookie{Name: "uin", Value: "o123456", Path: "/"})
-				_, _ = w.Write([]byte(`{"code":0,"req_0":{"code":0,"data":{"musickey":"MUSICKEY","musicid":"123456"}}}`))
+				_, _ = w.Write([]byte(`{"code":0,"req":{"code":0,"data":{"musickey":"MUSICKEY","musicid":"123456"}}}`))
 			case "music.UserInfo.userInfoServer":
 				if !strings.Contains(r.Header.Get("Cookie"), "qm_keyst=MUSICKEY") {
 					_, _ = w.Write([]byte(`{"code":0,"req_0":{"code":1000,"data":{"code":1000}}}`))

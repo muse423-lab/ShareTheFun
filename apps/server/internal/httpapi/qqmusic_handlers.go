@@ -37,12 +37,12 @@ func (s *Server) writeQQMusicError(c *gin.Context, err error, fallback string) {
 func (s *Server) handleQQMusicResolve(c *gin.Context) {
 	input := strings.TrimSpace(c.Query("input"))
 	if input == "" {
-		abortError(c, http.StatusBadRequest, "invalid_input", "请输入 QQ 音乐歌曲链接或歌曲 mid")
+		abortError(c, http.StatusBadRequest, "invalid_input", "请输入 QQ 音乐歌曲/歌单链接或歌曲 mid")
 		return
 	}
 	res, err := s.qqmusic.Resolve(c.Request.Context(), input)
 	if err != nil {
-		s.writeQQMusicError(c, err, "解析 QQ 音乐歌曲失败，请稍后重试")
+		s.writeQQMusicError(c, err, "解析 QQ 音乐歌曲/歌单失败，请稍后重试")
 		return
 	}
 	resp := api.QqResolveResponse{

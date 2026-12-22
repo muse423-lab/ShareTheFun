@@ -983,3 +983,23 @@ html[data-low-end="true"] .reveal::after {
     transform: none;
   }
 }
+
+/* Shared page frame so primary pages align to the same content width. */
+.page-container {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 1600px;
+  padding-inline: 1rem;
+}
+
+@media (min-width: 640px) {
+  .page-container {
+    padding-inline: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .page-container {
+    padding-inline: 2rem;
+  }
+}

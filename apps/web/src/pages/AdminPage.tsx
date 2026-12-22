@@ -136,7 +136,7 @@ export default function AdminPage() {
   return (
     <div className="min-h-screen bg-night">
       <header className="sticky top-0 z-30 border-b border-white/8 bg-night/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="page-container flex h-16 items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <BrandLogo />
             <span className="hidden items-center gap-1.5 rounded-full border border-honey/30 bg-honey/10 px-2.5 py-1 text-[11px] font-semibold text-honey sm:inline-flex">
@@ -153,7 +153,7 @@ export default function AdminPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1400px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+      <main className="page-container pb-16 pt-8">
         <section className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-[28px]">

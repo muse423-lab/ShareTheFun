@@ -8,6 +8,7 @@ import AuthPage from "@/pages/AuthPage";
 import HomePage from "@/pages/HomePage";
 import RoomPage from "@/pages/RoomPage";
 import AdminPage from "@/pages/AdminPage";
+import ProfilePage from "@/pages/ProfilePage";
 import { useAuthStore } from "@/stores/auth";
 
 function useSession() {
@@ -89,6 +90,14 @@ export default function App() {
         element={
           <RequireAuth>
             <RoomPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <RequireAuth>
+            <ProfilePage />
           </RequireAuth>
         }
       />

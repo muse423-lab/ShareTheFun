@@ -34,6 +34,9 @@ type QRSession struct {
 	URL     string
 	Context string
 	UUID    string
+	// Cookies accumulates Set-Cookie values from the QQ Connect QR endpoints,
+	// which must be presented when exchanging the OAuth code for music keys.
+	Cookies map[string]string
 }
 
 // QRPollResult is the result of polling a QQ Music QR login. On confirmed it
@@ -53,6 +56,14 @@ func randomHex(n int) string {
 		return fmt.Sprintf("%x", time.Now().UnixNano())
 	}
 	return hex.EncodeToString(b)
+}
+
+func randomUUID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
 func stableGUID(seed string) string {
@@ -174,7 +185,7 @@ func (c *Client) qqConnectHeaders(uuid string) map[string]string {
 
 // QRGenerate creates a QQ Connect QR login session for QQ Music.
 func (c *Client) QRGenerate(ctx context.Context) (*QRSession, error) {
-	uuid := randomHex(16)
+	uuid := randomUUID()
 	payload := map[string]any{
 		"appid":         qqConnectAppID,
 		"redirect_uri":  qqConnectRedirect,
@@ -182,7 +193,7 @@ func (c *Client) QRGenerate(ctx context.Context) (*QRSession, error) {
 		"response_type": "code",
 		"state":         qqConnectState,
 	}
-	body, _, _, err := c.postJSON(ctx, c.graphBase+"/connect/api/v1/qrcode/create", payload, c.qqConnectHeaders(uuid))
+	body, resCookies, _, err := c.postJSON(ctx, c.graphBase+"/connect/api/v1/qrcode/create", payload, c.qqConnectHeaders(uuid))
 	if err != nil {
 		return nil, err
 	}
@@ -206,6 +217,7 @@ func (c *Client) QRGenerate(ctx context.Context) (*QRSession, error) {
 		URL:     resp.Data.QrURL,
 		Context: resp.Context,
 		UUID:    uuid,
+		Cookies: responseCookiesToMap(resCookies),
 	}, nil
 }
 
@@ -219,9 +231,15 @@ func (c *Client) QRPoll(ctx context.Context, session *QRSession) (*QRPollResult,
 		"qr_token":    session.Token,
 		"__context__": session.Context,
 	}
-	body, _, _, err := c.postJSON(ctx, c.graphBase+"/connect/api/v1/qrcode/poll", payload, c.qqConnectHeaders(session.UUID))
+	body, resCookies, _, err := c.postJSON(ctx, c.graphBase+"/connect/api/v1/qrcode/poll", payload, c.qqConnectHeaders(session.UUID))
 	if err != nil {
 		return nil, err
+	}
+	if session.Cookies == nil {
+		session.Cookies = map[string]string{}
+	}
+	for name, value := range responseCookiesToMap(resCookies) {
+		session.Cookies[name] = value
 	}
 	var resp struct {
 		Code    int    `json:"code"`
@@ -249,78 +267,176 @@ func (c *Client) QRPoll(ctx context.Context, session *QRSession) (*QRPollResult,
 	case "QR_EXPIRED", "QR_CANCELED":
 		return &QRPollResult{Status: "expired"}, nil
 	case "QR_CONFIRMED":
-		return c.completeQQLogin(ctx, resp.Data.RedirectURI, session.UUID)
+		return c.completeQQLogin(ctx, resp.Data.RedirectURI, session.UUID, session.Cookies)
 	default:
 		return &QRPollResult{Status: "error", Message: "未知的扫码状态"}, nil
 	}
 }
 
 func extractOAuthCode(redirectURI string) string {
-	if m := authCodeRe.FindStringSubmatch(redirectURI); len(m) > 1 {
-		if decoded, err := url.QueryUnescape(m[1]); err == nil {
-			return decoded
+	check := func(raw string) string {
+		if m := authCodeRe.FindStringSubmatch(raw); len(m) > 1 {
+			if decoded, err := url.QueryUnescape(m[1]); err == nil {
+				return decoded
+			}
+			return m[1]
 		}
-		return m[1]
+		if u, err := url.Parse(raw); err == nil {
+			return u.Query().Get("code")
+		}
+		return ""
 	}
-	if u, err := url.Parse(redirectURI); err == nil {
-		return u.Query().Get("code")
+	if code := check(redirectURI); code != "" {
+		return code
+	}
+	if decoded, err := url.QueryUnescape(redirectURI); err == nil && decoded != redirectURI {
+		return check(decoded)
 	}
 	return ""
 }
 
-func (c *Client) completeQQLogin(ctx context.Context, redirectURI, uuid string) (*QRPollResult, error) {
+// followOAuthRedirect follows the OAuth redirect chain manually, collecting
+// cookies and returning the final URL (and the code found along the way).
+func (c *Client) followOAuthRedirect(ctx context.Context, startURL string, cookies map[string]string) (string, string) {
+	current := startURL
+	code := extractOAuthCode(current)
+	for hop := 0; hop < 5 && current != ""; hop++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, current, nil)
+		if err != nil {
+			break
+		}
+		req.Header.Set("User-Agent", userAgent)
+		if header := cookieMapString(cookies); header != "" {
+			req.Header.Set("Cookie", header)
+		}
+		client := &http.Client{
+			Timeout: 10 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			break
+		}
+		for name, value := range responseCookiesToMap(res.Cookies()) {
+			cookies[name] = value
+		}
+		loc := res.Header.Get("Location")
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
+		_ = res.Body.Close()
+		if loc != "" && res.StatusCode >= 300 && res.StatusCode < 400 {
+			if next, err := req.URL.Parse(loc); err == nil {
+				current = next.String()
+				if found := extractOAuthCode(current); found != "" {
+					code = found
+				}
+				continue
+			}
+		}
+		break
+	}
+	return current, code
+}
+
+func (c *Client) completeQQLogin(ctx context.Context, redirectURI, uuid string, sessionCookies map[string]string) (*QRPollResult, error) {
+	cookies := map[string]string{}
+	for name, value := range sessionCookies {
+		cookies[name] = value
+	}
 	code := extractOAuthCode(redirectURI)
+	if code == "" {
+		_, code = c.followOAuthRedirect(ctx, redirectURI, cookies)
+	}
 	if code == "" {
 		return &QRPollResult{Status: "error", Message: "未获取到 QQ 授权码"}, nil
 	}
-	comm := map[string]any{
-		"ct":                24,
-		"cv":                4747474,
-		"platform":          "yqq.json",
-		"chid":              "0",
-		"uin":               "0",
-		"g_tk":              5381,
-		"g_tk_new_20200303": 5381,
-		"format":            "json",
-		"inCharset":         "utf-8",
-		"outCharset":        "utf-8",
-		"notice":            0,
-		"need_new_code":     1,
+	// Match the official y.qq.com/portal/wx_redirect.html request shape:
+	// comm uses platform=yqq/cv=0 and the module is placed under "req".
+	gTk := 5381
+	for _, key := range []string{"qqmusic_key", "p_skey", "skey", "p_lskey", "lskey"} {
+		if v := strings.TrimSpace(cookies[key]); v != "" {
+			gTk = getGTK(v)
+			break
+		}
 	}
 	payload := map[string]any{
-		"comm": comm,
-		"req_0": map[string]any{
+		"comm": map[string]any{
+			"g_tk":     gTk,
+			"platform": "yqq",
+			"ct":       24,
+			"cv":       0,
+		},
+		"req": map[string]any{
 			"module": "QQConnectLogin.LoginServer",
 			"method": "QQLogin",
 			"param":  map[string]any{"code": code},
 		},
 	}
-	body, resCookies, _, err := c.postJSON(ctx, c.musicuBase+"/cgi-bin/musicu.fcg", payload, map[string]string{
-		"Content-Type": "application/json;charset=utf-8",
+	headers := map[string]string{
+		"Content-Type": "application/x-www-form-urlencoded",
+		"Accept":       "*/*",
 		"Origin":       "https://y.qq.com",
 		"Referer":      "https://y.qq.com/",
-	})
+	}
+	if cookieHeader := cookieMapString(cookies); cookieHeader != "" {
+		headers["Cookie"] = cookieHeader
+	}
+	body, resCookies, _, err := c.postJSON(ctx, c.musicuBase+"/cgi-bin/musicu.fcg", payload, headers)
 	if err != nil {
 		return nil, err
 	}
-	cookies := responseCookiesToMap(resCookies)
+	for name, value := range responseCookiesToMap(resCookies) {
+		cookies[name] = value
+	}
 	var resp struct {
+		Code int `json:"code"`
+		Req  struct {
+			Code    int            `json:"code"`
+			Message string         `json:"message"`
+			Data    map[string]any `json:"data"`
+		} `json:"req"`
 		Req0 struct {
-			Code int            `json:"code"`
-			Data map[string]any `json:"data"`
+			Code    int            `json:"code"`
+			Message string         `json:"message"`
+			Data    map[string]any `json:"data"`
 		} `json:"req_0"`
 	}
 	if err := json.Unmarshal(body, &resp); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
-	data := resp.Req0.Data
+	reqCode, reqMessage, data := resp.Req.Code, resp.Req.Message, resp.Req.Data
+	if data == nil && resp.Req0.Code != 0 {
+		reqCode, reqMessage, data = resp.Req0.Code, resp.Req0.Message, resp.Req0.Data
+	}
+	if data == nil {
+		data = resp.Req0.Data
+	}
+	if data == nil {
+		data = map[string]any{}
+	}
 	mergeLoginCookies(cookies, data)
 	if cookieMusicKey(cookies) == "" {
-		code := resp.Req0.Code
-		if code == 0 {
-			code = intFromAny(data["code"])
+		upstreamCode := reqCode
+		if upstreamCode == 0 {
+			upstreamCode = intFromAny(data["code"])
 		}
-		return &QRPollResult{Status: "error", Message: fmt.Sprintf("QQ 音乐登录失败（%d）", code)}, nil
+		if upstreamCode == 0 {
+			upstreamCode = resp.Code
+		}
+		message := qqLoginErrorMessage(upstreamCode)
+		if strings.TrimSpace(reqMessage) != "" {
+			message = strings.TrimSpace(reqMessage)
+		}
+		if detail := firstNonEmpty(
+			stringValue(data["errmsg"]),
+			stringValue(data["errMsg"]),
+			stringValue(data["message"]),
+			stringValue(data["msg"]),
+		); detail != "" {
+			message = detail
+		}
+		return &QRPollResult{Status: "error", Message: message}, nil
 	}
 	uid := cookieUin(cookies)
 	if uid == "" {
@@ -351,6 +467,31 @@ func (c *Client) completeQQLogin(ctx context.Context, redirectURI, uuid string) 
 		Name:    name,
 		Avatar:  avatar,
 	}, nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// qqLoginErrorMessage maps known QQ Music login error codes to readable text.
+func qqLoginErrorMessage(code int) string {
+	switch code {
+	case 104400, 104401, 1000:
+		return "QQ 音乐登录授权已失效或已被使用，请刷新二维码重试"
+	case 104604:
+		return "QQ 音乐登录请求过于频繁，请稍后再试"
+	case 20279:
+		return "该 QQ 账号登录设备数量已达上限"
+	case 20277, 20278, 20450:
+		return "该 QQ 账号当前被限制登录 QQ 音乐"
+	default:
+		return fmt.Sprintf("QQ 音乐登录失败（%d）", code)
+	}
 }
 
 // mergeLoginCookies merges credentials returned in a CGI login payload into

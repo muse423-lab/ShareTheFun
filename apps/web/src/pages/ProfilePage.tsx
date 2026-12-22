@@ -1,24 +1,24 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import * as Dialog from "@radix-ui/react-dialog";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import {
   AlertCircle,
+  ArrowLeft,
   Check,
-  KeyRound,
   Link2,
   Loader2,
   RefreshCw,
   Trash2,
   Upload,
   UserCog,
-  X,
 } from "lucide-react";
 
 import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useToast } from "@/components/ui/toast";
 import { t } from "@/i18n";
 import { api, ApiError } from "@/lib/api";
@@ -55,12 +55,7 @@ async function imageFileToAvatarDataUrl(file: File): Promise<string> {
   }
 }
 
-interface ProfileDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}
-
-type ProfileTab = "basic" | "password" | "bindings";
+type ProfileTab = "basic" | "bindings";
 type BindingPlatform = "bilibili" | "netease" | "qq";
 
 interface QrSession {
@@ -226,18 +221,20 @@ const PLATFORMS: {
   },
 ];
 
-/**
- * Personal settings dialog. Three-part layout (fixed header / scrollable body
- * / fixed footer), single-column fields, width 576px (max-w-xl) and
- * max-height 80vh; on mobile it becomes a bottom sheet.
- */
-export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
+/** Personal settings page (/settings): basic profile (with password) and account bindings. */
+export default function ProfilePage() {
+  const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  const [tab, setTab] = useState<ProfileTab>("basic");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const tab: ProfileTab = tabParam === "bindings" ? "bindings" : "basic";
+  function setTab(next: ProfileTab) {
+    setSearchParams({ tab: next }, { replace: true });
+  }
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
@@ -257,17 +254,21 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
   const [unbinding, setUnbinding] = useState<BindingPlatform | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const qrPanelRef = useRef<HTMLDivElement | null>(null);
+
+  function closePage() {
+    navigate("/");
+  }
 
   const bindingsQuery = useQuery({
     queryKey: ["bindings"],
     queryFn: () => api.bindings.list(),
-    enabled: open && tab === "bindings",
+    enabled: tab === "bindings",
   });
   const bindings = bindingsQuery.data?.items ?? [];
 
   useEffect(() => {
-    if (open && user) {
-      setTab("basic");
+    if (user) {
       setDisplayName(user.displayName || user.username);
       setEmail(user.email ?? "");
       setAvatarUrl(user.avatarUrl ?? "");
@@ -282,11 +283,17 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
       setBindError(null);
       setUnbinding(null);
     }
-  }, [open, user]);
+  }, [user]);
 
   useEffect(() => {
-    if (!open || tab !== "bindings") setQrSession(null);
-  }, [open, tab]);
+    if (tab !== "bindings") setQrSession(null);
+  }, [tab]);
+
+  useEffect(() => {
+    if (qrSession) {
+      qrPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [qrSession?.platform, qrSession?.sessionId]);
 
   useEffect(() => {
     if (!qrSession) return;
@@ -378,7 +385,14 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
             res.status === "waiting" ? "waiting" : "scanned";
           setQrSession((prev) => (prev ? { ...prev, status: nextStatus } : prev));
         }
-      } catch {
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError) {
+          if (timer !== null) window.clearInterval(timer);
+          setQrSession((prev) =>
+            prev ? { ...prev, status: "error", message: err.message } : prev,
+          );
+        }
         // transient network error: keep polling until session expires or cancel
       }
     };
@@ -465,9 +479,10 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
     }
   }
 
-  async function handleProfileSubmit() {
-    if (profilePending || uploading) return;
+  async function handleBasicSubmit() {
+    if (profilePending || uploading || passwordPending) return;
     setProfileError(null);
+    setPasswordError(null);
     const name = displayName.trim();
     if (!name) {
       setProfileError(t("profile.error.nameRequired"));
@@ -482,6 +497,22 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
       setProfileError(t("profile.error.avatarUrl"));
       return;
     }
+    const wantsPassword =
+      currentPassword !== "" || newPassword !== "" || confirmPassword !== "";
+    if (wantsPassword) {
+      if (!currentPassword) {
+        setPasswordError(t("profile.error.currentRequired"));
+        return;
+      }
+      if (newPassword.length < 8 || newPassword.length > 72) {
+        setPasswordError(t("profile.error.passwordShort"));
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setPasswordError(t("profile.error.passwordMismatch"));
+        return;
+      }
+    }
     const emailValue = email.trim();
     setProfilePending(true);
     try {
@@ -492,8 +523,25 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
       });
       setUser(res.user);
       queryClient.setQueryData(["session"], res.user);
-      toast(t("profile.saveDone"), "success");
-      onOpenChange(false);
+      if (wantsPassword) {
+        setPasswordPending(true);
+        try {
+          await api.changePassword(currentPassword, newPassword);
+          setCurrentPassword("");
+          setNewPassword("");
+          setConfirmPassword("");
+        } catch (err) {
+          setPasswordError(err instanceof ApiError ? err.message : t("common.error"));
+          toast(t("profile.saveDone"), "success");
+          return;
+        } finally {
+          setPasswordPending(false);
+        }
+      }
+      toast(
+        t(wantsPassword ? "profile.saveAndPasswordDone" : "profile.saveDone"),
+        "success",
+      );
     } catch (err) {
       setProfileError(err instanceof ApiError ? err.message : t("common.error"));
     } finally {
@@ -501,52 +549,15 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
     }
   }
 
-  async function handlePasswordSubmit() {
-    if (passwordPending) return;
-    setPasswordError(null);
-    if (!currentPassword) {
-      setPasswordError(t("profile.error.currentRequired"));
-      return;
-    }
-    if (newPassword.length < 8 || newPassword.length > 72) {
-      setPasswordError(t("profile.error.passwordShort"));
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordError(t("profile.error.passwordMismatch"));
-      return;
-    }
-    setPasswordPending(true);
-    try {
-      await api.changePassword(currentPassword, newPassword);
-      toast(t("profile.passwordDone"), "success");
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-    } catch (err) {
-      setPasswordError(err instanceof ApiError ? err.message : t("common.error"));
-    } finally {
-      setPasswordPending(false);
-    }
-  }
-
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (tab === "basic") void handleProfileSubmit();
-    else if (tab === "password") void handlePasswordSubmit();
+    if (tab === "basic") void handleBasicSubmit();
   }
 
   const busy = profilePending || uploading || passwordPending;
   const previewName = displayName.trim() || user?.username || "?";
   const previewAvatar = avatarUrl.trim() || null;
-  const submitDisabled =
-    busy ||
-    (tab === "basic"
-      ? !displayName.trim() || uploading
-      : tab === "password"
-        ? !currentPassword || !newPassword || !confirmPassword
-        : true);
-  const currentError = tab === "basic" ? profileError : passwordError;
+  const submitDisabled = busy || !displayName.trim() || uploading;
 
   const switchTab = (next: ProfileTab) => {
     if (busy || tab === next) return;
@@ -555,74 +566,127 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
     setPasswordError(null);
   };
 
+  const tabItems = [
+    ["basic", "profile.section.basic", UserCog],
+    ["bindings", "profile.section.bindings", Link2],
+  ] as const;
+  const activeTabDescKey =
+    tab === "basic" ? "profile.desc" : "profile.bindings.desc";
+  const activeTabLabelKey = tabItems.find(([key]) => key === tab)?.[1] ?? "profile.section.basic";
+
   return (
-    <Dialog.Root
-      open={open}
-      onOpenChange={(next) => {
-        if (!busy) onOpenChange(next);
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-[2px]" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-[60] flex max-h-[80vh] w-[90vw] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden acrylic rounded-2xl focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
-          {/* Fixed header */}
-          <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-4 pt-6">
-            <div className="min-w-0">
-              <Dialog.Title className="flex items-center gap-2 text-xl font-bold tracking-tight">
-                <UserCog className="h-5 w-5 text-primary" />
-                {t("profile.title")}
-              </Dialog.Title>
-              <Dialog.Description className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                {t("profile.desc")}
-              </Dialog.Description>
+    <div className="min-h-screen bg-night">
+      <header className="sticky top-0 z-30 border-b border-white/8 bg-night/85 backdrop-blur-xl">
+        <div className="page-container flex h-16 items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={closePage}
+            aria-label={t("profile.back")}
+            title={t("profile.back")}
+            className="shrink-0"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <h1 className="flex items-center gap-2 text-base font-bold tracking-tight">
+              <UserCog className="h-4 w-4 text-primary" />
+              {t("profile.title")}
+            </h1>
+          </div>
+          <ThemeToggle />
+        </div>
+      </header>
+
+      <main className="page-container grid gap-5 py-6 md:grid-cols-[240px_minmax(0,1fr)] md:items-start">
+        <aside className="hidden flex-col gap-4 md:flex">
+          <div className="acrylic rounded-2xl border border-white/8 p-5">
+            <div className="flex items-center gap-3">
+              <UserAvatar
+                name={user?.displayName || user?.username || "?"}
+                avatarUrl={user?.avatarUrl ?? null}
+                size="md"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-foreground">
+                  {user?.displayName || user?.username}
+                </p>
+                <p className="truncate text-[11px] text-muted-foreground">@{user?.username}</p>
+                {user?.email && (
+                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground/80">
+                    {user.email}
+                  </p>
+                )}
+              </div>
             </div>
-            <Dialog.Close asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t("common.close")}
-                disabled={busy}
-                className="shrink-0"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </Dialog.Close>
+          </div>
+          <nav className="acrylic rounded-2xl border border-white/8 p-2" aria-label={t("profile.title")}>
+            <div role="tablist" aria-orientation="vertical" className="flex flex-col gap-1">
+              {tabItems.map(([key, labelKey, Icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === key}
+                  disabled={busy}
+                  onClick={() => switchTab(key)}
+                  className={cn(
+                    "inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60",
+                    tab === key
+                      ? "bg-primary/15 text-primary"
+                      : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {t(labelKey)}
+                </button>
+              ))}
+            </div>
+          </nav>
+        </aside>
+
+        <div className="min-w-0">
+          <div className="acrylic mb-4 rounded-2xl border border-white/8 p-1.5 md:hidden">
+            <div
+              role="tablist"
+              aria-label={t("profile.title")}
+              className="grid grid-cols-2 gap-1"
+            >
+              {tabItems.map(([key, labelKey, Icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === key}
+                  disabled={busy}
+                  onClick={() => switchTab(key)}
+                  className={cn(
+                    "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60",
+                    tab === key
+                      ? "bg-primary/15 text-primary"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {t(labelKey)}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
-            {/* Scrollable body */}
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
-              <div
-                role="tablist"
-                aria-label={t("profile.title")}
-                className="grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-white/8 bg-white/[0.03] p-1"
-              >
-                {(
-                  [
-                    ["basic", "profile.section.basic", UserCog],
-                    ["password", "profile.passwordSection", KeyRound],
-                    ["bindings", "profile.section.bindings", Link2],
-                  ] as const
-                ).map(([key, labelKey, Icon]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === key}
-                    disabled={busy}
-                    onClick={() => switchTab(key)}
-                    className={cn(
-                      "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60",
-                      tab === key
-                        ? "bg-elevated text-foreground shadow-card"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {t(labelKey)}
-                  </button>
-                ))}
-              </div>
+          <section className="acrylic overflow-hidden rounded-2xl border border-white/8 shadow-card">
+            <div className="border-b border-white/8 px-6 py-5">
+              <h2 className="text-base font-bold tracking-tight text-foreground">
+                {t(activeTabLabelKey)}
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {t(activeTabDescKey)}
+              </p>
+            </div>
+
+            <form onSubmit={handleSubmit} className="flex flex-col" noValidate>
+              {/* Body */}
+              <div className="flex flex-col gap-4 px-6 py-5">
 
               {tab === "basic" && (
                 <div className="flex flex-col gap-4">
@@ -720,43 +784,58 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
                       maxLength={254}
                     />
                   </div>
-                </div>
-              )}
 
-              {tab === "password" && (
-                <div className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="profile-current-password">{t("profile.currentPassword")}</Label>
-                    <Input
-                      id="profile-current-password"
-                      type="password"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      autoComplete="current-password"
-                      maxLength={72}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="profile-new-password">{t("profile.newPassword")}</Label>
-                    <Input
-                      id="profile-new-password"
-                      type="password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      autoComplete="new-password"
-                      maxLength={72}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="profile-confirm-password">{t("profile.confirmPassword")}</Label>
-                    <Input
-                      id="profile-confirm-password"
-                      type="password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      autoComplete="new-password"
-                      maxLength={72}
-                    />
+                  <div className="flex flex-col gap-4 border-t border-white/8 pt-5">
+                    <div>
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {t("profile.passwordSection")}
+                      </h3>
+                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        {t("profile.passwordHint")}
+                      </p>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="profile-current-password">{t("profile.currentPassword")}</Label>
+                      <Input
+                        id="profile-current-password"
+                        type="password"
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        autoComplete="current-password"
+                        maxLength={72}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="profile-new-password">{t("profile.newPassword")}</Label>
+                      <Input
+                        id="profile-new-password"
+                        type="password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        autoComplete="new-password"
+                        maxLength={72}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="profile-confirm-password">{t("profile.confirmPassword")}</Label>
+                      <Input
+                        id="profile-confirm-password"
+                        type="password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        autoComplete="new-password"
+                        maxLength={72}
+                      />
+                    </div>
+                    {passwordError && (
+                      <p
+                        role="alert"
+                        className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
+                      >
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                        {passwordError}
+                      </p>
+                    )}
                   </div>
                 </div>
               )}
@@ -767,7 +846,7 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
                     {t("profile.bindings.hint")}
                   </p>
                   {qrSession && (
-                    <div className="flex flex-col items-center gap-3 rounded-xl border border-primary/30 bg-primary/[0.06] p-4">
+                    <div ref={qrPanelRef} className="flex flex-col items-center gap-3 rounded-xl border border-primary/30 bg-primary/[0.06] p-4">
                       <p className="text-sm font-semibold text-foreground">
                         {qrSession.status === "captcha"
                           ? t("profile.bindings.captchaTitle")
@@ -1011,30 +1090,25 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
                 </div>
               )}
 
-              {tab !== "bindings" && currentError && (
+              {tab !== "bindings" && profileError && (
                 <p
                   role="alert"
                   className="flex shrink-0 items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
                 >
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                  {currentError}
+                  {profileError}
                 </p>
               )}
             </div>
 
-            {/* Fixed footer */}
-            <div className="flex shrink-0 items-center justify-end gap-3 border-t border-white/8 px-6 py-4">
-              {tab === "bindings" ? (
-                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                  {t("common.close")}
-                </Button>
-              ) : (
-                <>
+              {/* Footer */}
+              {tab !== "bindings" && (
+                <div className="flex shrink-0 items-center justify-end gap-3 border-t border-white/8 px-6 py-4">
                   <Button
                     type="button"
                     variant="outline"
                     disabled={busy}
-                    onClick={() => onOpenChange(false)}
+                    onClick={() => closePage()}
                   >
                     {t("common.cancel")}
                   </Button>
@@ -1044,14 +1118,14 @@ export function ProfileDialog({ open, onOpenChange }: ProfileDialogProps) {
                     ) : (
                       <Check className="h-4 w-4" />
                     )}
-                    {t(tab === "basic" ? "profile.save" : "profile.passwordSave")}
+                    {t("profile.saveChanges")}
                   </Button>
-                </>
+                </div>
               )}
-            </div>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            </form>
+          </section>
+        </div>
+      </main>
+    </div>
   );
 }

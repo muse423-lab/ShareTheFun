@@ -15,7 +15,6 @@ import {
 
 import { BrandLogo } from "@/components/BrandLogo";
 import { CreateRoomDialog } from "@/components/CreateRoomDialog";
-import { ProfileDialog } from "@/components/ProfileDialog";
 import { UserAvatar } from "@/components/UserAvatar";
 import { RoomCard } from "@/components/RoomCard";
 import { Button } from "@/components/ui/button";
@@ -38,7 +37,6 @@ export default function HomePage() {
 
   const [tab, setTab] = useState<"plaza" | "mine">("plaza");
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const [joinCode, setJoinCode] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState("");
@@ -136,13 +134,13 @@ export default function HomePage() {
     <div className="min-h-screen bg-night">
       {/* Top navigation */}
       <header className="sticky top-0 z-30 border-b border-white/8 bg-night/70 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 sm:px-6 lg:px-8">
+        <div className="page-container flex h-16 items-center justify-between">
           <BrandLogo />
           <div className="flex items-center gap-2 sm:gap-3">
             <ThemeToggle />
             <button
               type="button"
-              onClick={() => setProfileOpen(true)}
+              onClick={() => navigate("/settings")}
               title={t("profile.open")}
               aria-label={t("profile.open")}
               className="flex cursor-pointer items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-3 transition-colors hover:border-primary/40 hover:bg-white/[0.07]"
@@ -189,7 +187,7 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1600px] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+      <main className="page-container pb-16 pt-8">
         {/* Lobby heading */}
         <section className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -407,7 +405,6 @@ export default function HomePage() {
       </main>
 
       <CreateRoomDialog open={dialogOpen} onOpenChange={setDialogOpen} onCreated={handleCreated} />
-      <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} />
     </div>
   );
 }

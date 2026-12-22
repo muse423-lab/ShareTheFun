@@ -102,6 +102,72 @@ func TestResolvePlayLyric(t *testing.T) {
 	}
 }
 
+func TestParsePlaylistAndResolve(t *testing.T) {
+	cases := []struct {
+		in string
+		id string
+		ok bool
+	}{
+		{"9770306231", "9770306231", true},
+		{"https://y.qq.com/n/ryqq_v2/playlist/9770306231", "9770306231", true},
+		{"https://y.qq.com/n/ryqq/playlist/9770306231?foo=1", "9770306231", true},
+		{"https://y.qq.com/portal/playlist.html?id=9770306231", "9770306231", true},
+		{"https://i.y.qq.com/n2/m/share/details/taoge.html?disstid=9770306231", "9770306231", true},
+		{"002eDlpu4U223F", "", false},
+		{"https://y.qq.com/n/ryqq_v2/songDetail/002eDlpu4U223F", "", false},
+		{"", "", false},
+	}
+	for _, tc := range cases {
+		id, ok := ParsePlaylistID(tc.in)
+		if ok != tc.ok || id != tc.id {
+			t.Fatalf("ParsePlaylistID(%q) = %q,%v want %q ok=%v", tc.in, id, ok, tc.id, tc.ok)
+		}
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v8/fcg-bin/fcg_v8_playlist_cp.fcg" || r.URL.Query().Get("id") != "9770306231" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"code":0,"data":{"cdlist":[{"disstid":"9770306231","dissname":"测试 QQ 歌单","logo":"http://img.example/pl.jpg","nickname":"创建者","songnum":2,
+			"songlist":[
+				{"mid":"002eDlpu4U223F","name":"歌曲一","interval":192,"singer":[{"name":"歌手A"},{"name":"歌手B"}],"album":{"mid":"002yOiJ347ly2o","name":"专辑一"},"pay":{"pay_play":1}},
+				{"mid":"001Qu4I30eVFYb","name":"歌曲二","interval":240,"singer":[{"name":"歌手C"}],"album":{"mid":"","name":"专辑二"},"pay":{"pay_play":0}},
+				{"mid":"","name":"无效歌曲","interval":0,"singer":[],"album":{"mid":"","name":""},"pay":{"pay_play":0}}
+			]}]}}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient()
+	c.apiBase = srv.URL
+	res, err := c.Resolve(context.Background(), "https://y.qq.com/n/ryqq_v2/playlist/9770306231")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Kind != "playlist" || res.Name != "测试 QQ 歌单" || res.Creator != "创建者" || res.Total != 2 || len(res.Songs) != 2 {
+		t.Fatalf("playlist resolve = %+v", res)
+	}
+	if res.Cover != "https://img.example/pl.jpg" {
+		t.Fatalf("cover = %q", res.Cover)
+	}
+	first := res.Songs[0]
+	if first.Mid != "002eDlpu4U223F" || first.Artists != "歌手A / 歌手B" || !first.Vip || first.Duration != 192 {
+		t.Fatalf("first song = %+v", first)
+	}
+	if first.Cover != "https://y.qq.com/music/photo_new/T002R300x300M000002yOiJ347ly2o.jpg" {
+		t.Fatalf("first cover = %q", first.Cover)
+	}
+	if res.Songs[1].Vip || res.Songs[1].Cover != "" {
+		t.Fatalf("second song = %+v", res.Songs[1])
+	}
+
+	// A bare numeric playlist id resolves as a playlist too.
+	byID, err := c.Resolve(context.Background(), "9770306231")
+	if err != nil || byID.Kind != "playlist" || len(byID.Songs) != 2 {
+		t.Fatalf("bare playlist id = %+v, %v", byID, err)
+	}
+}
+
 func TestPlayUnplayable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/cgi-bin/musicu.fcg") {

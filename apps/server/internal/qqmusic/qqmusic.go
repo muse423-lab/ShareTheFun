@@ -25,6 +25,7 @@ const (
 	referer           = "https://y.qq.com/"
 	playCacheTTL      = 20 * time.Minute
 	lyricCacheTTL     = time.Hour
+	maxPlaylistLen    = 1000
 )
 
 var (
@@ -36,6 +37,10 @@ var (
 	legacySongPathRe = regexp.MustCompile(`(?i)/song/([0-9A-Za-z]{8,24})\.html`)
 	songMidQueryRe   = regexp.MustCompile(`(?i)(?:[?&]|^)songmid=([0-9A-Za-z]{8,24})`)
 	midRe            = regexp.MustCompile(`^[0-9A-Za-z]{8,24}$`)
+	playlistPathRe   = regexp.MustCompile(`(?i)/playlist/(\d+)`)
+	playlistQueryRe  = regexp.MustCompile(`(?i)playlist(?:\.html)?\?(?:[^#]*?&)?(?:id|disstid)=(\d+)`)
+	playlistDisstRe  = regexp.MustCompile(`(?i)(?:[?&]|^)disstid=(\d+)`)
+	barePlaylistRe   = regexp.MustCompile(`^\d{5,20}$`)
 )
 
 // Song is one resolved QQ Music track.
@@ -49,9 +54,9 @@ type Song struct {
 	Vip      bool
 }
 
-// ResolveResult is the parsed metadata for a song.
+// ResolveResult is the parsed metadata for a song or playlist.
 type ResolveResult struct {
-	Kind    string // always "song"
+	Kind    string // song | playlist
 	Name    string
 	Creator string
 	Cover   string
@@ -106,6 +111,27 @@ func ValidMid(s string) bool {
 // SongURL returns the canonical QQ Music song detail page URL for a mid.
 func SongURL(mid string) string {
 	return "https://y.qq.com/n/ryqq_v2/songDetail/" + mid
+}
+
+// ParsePlaylistID extracts a numeric QQ Music playlist id from a playlist URL
+// or bare numeric id. The second result is false for song inputs.
+func ParsePlaylistID(input string) (string, bool) {
+	trimmed := strings.TrimSpace(input)
+	if trimmed == "" {
+		return "", false
+	}
+	if decoded, err := url.QueryUnescape(trimmed); err == nil {
+		trimmed = decoded
+	}
+	if barePlaylistRe.MatchString(trimmed) {
+		return trimmed, true
+	}
+	for _, re := range []*regexp.Regexp{playlistPathRe, playlistQueryRe, playlistDisstRe} {
+		if m := re.FindStringSubmatch(trimmed); len(m) > 1 {
+			return m[1], true
+		}
+	}
+	return "", false
 }
 
 // ParseInput extracts a song mid from a QQ Music song URL or bare mid.
@@ -179,8 +205,11 @@ type songDetailResponse struct {
 	} `json:"data"`
 }
 
-// Resolve fetches metadata for a QQ Music song link or mid.
+// Resolve fetches metadata for a QQ Music song or playlist link/id.
 func (c *Client) Resolve(ctx context.Context, input string) (*ResolveResult, error) {
+	if playlistID, ok := ParsePlaylistID(input); ok {
+		return c.resolvePlaylist(ctx, playlistID)
+	}
 	mid, err := ParseInput(input)
 	if err != nil {
 		return nil, err
@@ -223,6 +252,96 @@ func (c *Client) Resolve(ctx context.Context, input string) (*ResolveResult, err
 		Cover:   song.Cover,
 		Total:   1,
 		Songs:   []Song{song},
+	}, nil
+}
+
+type playlistResponse struct {
+	Code int `json:"code"`
+	Data struct {
+		CDList []struct {
+			DisstID  string `json:"disstid"`
+			DissName string `json:"dissname"`
+			Logo     string `json:"logo"`
+			IfPicURL string `json:"ifpicurl"`
+			Nickname string `json:"nickname"`
+			SongNum  int    `json:"songnum"`
+			SongList []struct {
+				Mid      string  `json:"mid"`
+				Name     string  `json:"name"`
+				Interval float64 `json:"interval"`
+				Singer   []struct {
+					Name string `json:"name"`
+				} `json:"singer"`
+				Album struct {
+					Mid  string `json:"mid"`
+					Name string `json:"name"`
+				} `json:"album"`
+				Pay struct {
+					PayPlay int `json:"pay_play"`
+				} `json:"pay"`
+			} `json:"songlist"`
+		} `json:"cdlist"`
+	} `json:"data"`
+}
+
+func (c *Client) resolvePlaylist(ctx context.Context, id string) (*ResolveResult, error) {
+	var resp playlistResponse
+	path := "/v8/fcg-bin/fcg_v8_playlist_cp.fcg?id=" + url.QueryEscape(id) + "&format=json&newsong=1"
+	if err := c.apiGet(ctx, c.apiBase, path, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 || len(resp.Data.CDList) == 0 {
+		return nil, fmt.Errorf("%w: 歌单不存在或已下架", ErrUpstream)
+	}
+	pl := resp.Data.CDList[0]
+	songs := make([]Song, 0, len(pl.SongList))
+	for _, d := range pl.SongList {
+		if len(songs) >= maxPlaylistLen {
+			break
+		}
+		mid := strings.TrimSpace(d.Mid)
+		if !ValidMid(mid) {
+			continue
+		}
+		artists := make([]string, 0, len(d.Singer))
+		for _, s := range d.Singer {
+			if name := strings.TrimSpace(s.Name); name != "" {
+				artists = append(artists, name)
+			}
+		}
+		cover := ""
+		if albumMid := strings.TrimSpace(d.Album.Mid); albumMid != "" {
+			cover = "https://y.qq.com/music/photo_new/T002R300x300M000" + albumMid + ".jpg"
+		}
+		songs = append(songs, Song{
+			Mid:      mid,
+			Name:     strings.TrimSpace(d.Name),
+			Artists:  strings.Join(artists, " / "),
+			Album:    strings.TrimSpace(d.Album.Name),
+			Cover:    cover,
+			Duration: d.Interval,
+			Vip:      d.Pay.PayPlay == 1,
+		})
+	}
+	if len(songs) == 0 {
+		return nil, fmt.Errorf("%w: 歌单中没有可解析的歌曲", ErrUpstream)
+	}
+	cover := strings.TrimSpace(pl.Logo)
+	if cover == "" {
+		cover = strings.TrimSpace(pl.IfPicURL)
+	}
+	cover = strings.Replace(cover, "http://", "https://", 1)
+	total := pl.SongNum
+	if total <= 0 {
+		total = len(songs)
+	}
+	return &ResolveResult{
+		Kind:    "playlist",
+		Name:    strings.TrimSpace(pl.DissName),
+		Creator: strings.TrimSpace(pl.Nickname),
+		Cover:   cover,
+		Total:   total,
+		Songs:   songs,
 	}, nil
 }
 

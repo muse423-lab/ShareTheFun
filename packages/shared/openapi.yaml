@@ -1232,14 +1232,14 @@ paths:
     get:
       operationId: resolveQqMusic
       tags: [media]
-      summary: Resolve a QQ Music song link or mid into song metadata
+      summary: Resolve a QQ Music song/playlist link or id into metadata
       parameters:
         - name: input
           in: query
           required: true
           schema:
             type: string
-          description: QQ Music song link (y.qq.com songDetail URL) or bare song mid
+          description: QQ Music song/playlist link (songDetail or playlist URL), playlist id, or bare song mid
       responses:
         "200":
           description: Resolved QQ Music song metadata
@@ -2304,7 +2304,7 @@ components:
       properties:
         kind:
           type: string
-          description: Always song
+          description: song or playlist
           example: song
         name:
           type: string

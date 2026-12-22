@@ -39,6 +39,7 @@ type pendingBinding struct {
 	qrKey         string
 	qrCookie      string
 	qrChainID     string
+	qqCookies     map[string]string
 	secureCaptcha string
 	verifyToken   string
 	verifyURL     string
@@ -193,6 +194,7 @@ func (s *Server) handleStartBindingQR(c *gin.Context) {
 	}
 
 	var qrKey, qrURL, qrCookie, qrChainID string
+	var qqCookies map[string]string
 	switch platform {
 	case "bilibili":
 		session, err := s.bilibili.QRGenerate(ctx)
@@ -218,6 +220,7 @@ func (s *Server) handleStartBindingQR(c *gin.Context) {
 			return
 		}
 		qrKey, qrURL, qrCookie, qrChainID = session.Token, session.URL, session.Context, session.UUID
+		qqCookies = session.Cookies
 	}
 
 	sessionID := uuid.NewString()
@@ -234,6 +237,7 @@ func (s *Server) handleStartBindingQR(c *gin.Context) {
 		qrKey:     qrKey,
 		qrCookie:  qrCookie,
 		qrChainID: qrChainID,
+		qqCookies: qqCookies,
 		expiresAt: now.Add(pendingBindingTTL),
 	}
 	s.bindingMu.Unlock()
@@ -347,10 +351,16 @@ func (s *Server) handlePollBindingQR(c *gin.Context) {
 		}
 	case "qq":
 		session := &qqmusic.QRSession{Token: qrKey, Context: qrCookie, UUID: qrChainID}
+		s.bindingMu.Lock()
+		if pending, ok := s.bindingSessions[sessionID]; ok && pending.qqCookies != nil {
+			session.Cookies = pending.qqCookies
+		}
+		s.bindingMu.Unlock()
 		res, err := s.qqmusic.QRPoll(ctx, session)
 		s.bindingMu.Lock()
 		if pending, ok := s.bindingSessions[sessionID]; ok {
 			pending.qrCookie = session.Context
+			pending.qqCookies = session.Cookies
 		}
 		s.bindingMu.Unlock()
 		if err != nil {
@@ -358,6 +368,18 @@ func (s *Server) handlePollBindingQR(c *gin.Context) {
 			c.JSON(http.StatusOK, api.BindingQrStatusResponse{
 				Status:  bindingStatusError,
 				Message: ptrString("查询扫码状态失败，请稍后重试"),
+			})
+			return
+		}
+		if res.Status == "error" {
+			s.log.Warn("qq music qr login failed", "message", res.Message)
+			message := res.Message
+			if message == "" {
+				message = "扫码登录失败，请刷新二维码重试"
+			}
+			c.JSON(http.StatusOK, api.BindingQrStatusResponse{
+				Status:  bindingStatusError,
+				Message: ptrString(message),
 			})
 			return
 		}

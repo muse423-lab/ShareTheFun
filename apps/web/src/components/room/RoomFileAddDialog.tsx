@@ -42,7 +42,12 @@ import {
   neteaseSelectionKey,
   type NeteaseSelection,
 } from "./NeteaseParsePanel";
-import { QQMusicParsePanel } from "./QQMusicParsePanel";
+import {
+  MAX_QQ_PLAYLIST_SELECTION,
+  QQMusicParsePanel,
+  qqMusicSelectionKey,
+  type QQMusicSelection,
+} from "./QQMusicParsePanel";
 
 type AddMode = "link" | "upload" | "folder" | "bilibili" | "netease" | "iptv" | "qqmusic";
 type LinkMediaType = "vod" | "live" | "audio";
@@ -147,6 +152,7 @@ export function RoomFileAddDialog({
   const [qqInfo, setQqInfo] = useState<QqResolveResponse | null>(null);
   const [qqLoading, setQqLoading] = useState(false);
   const [qqError, setQqError] = useState<string | null>(null);
+  const [qqSelections, setQqSelections] = useState<Record<string, QQMusicSelection>>({});
   const [qqBatchMode, setQqBatchMode] = useState<LinkPlaybackMode>("proxy");
   const qqReqRef = useRef(0);
 
@@ -201,6 +207,7 @@ export function RoomFileAddDialog({
       setQqInfo(null);
       setQqLoading(false);
       setQqError(null);
+      setQqSelections({});
       setQqBatchMode("proxy");
       iptvReqRef.current++;
       setIptvSource(IPTV_DEFAULT_URL);
@@ -394,6 +401,7 @@ export function RoomFileAddDialog({
     const input = (raw ?? qqInput).trim();
     const reqId = ++qqReqRef.current;
     setQqInfo(null);
+    setQqSelections({});
     setQqError(null);
     if (!input) {
       setQqLoading(false);
@@ -405,6 +413,11 @@ export function RoomFileAddDialog({
       const info = await api.qqmusic.resolve(input);
       if (reqId !== qqReqRef.current) return;
       setQqInfo(info);
+      const songs = info.songs ?? [];
+      const first = songs[0];
+      setQqSelections(
+        first ? { [qqMusicSelectionKey(first.mid)]: { selected: true } } : {},
+      );
     } catch (err) {
       if (reqId !== qqReqRef.current) return;
       setQqError(err instanceof ApiError ? err.message : t("common.error"));
@@ -419,6 +432,7 @@ export function RoomFileAddDialog({
     setQqLoading(false);
     setQqError(null);
     setQqInfo(null);
+    setQqSelections({});
   }
 
   // ---- NetEase parse ----
@@ -582,29 +596,101 @@ export function RoomFileAddDialog({
     }
   }
 
-  // ---- QQ Music add ----
+  // ---- QQ Music selection / add ----
+  const qqSongs = useMemo(() => qqInfo?.songs ?? [], [qqInfo]);
+  const selectedQQ = useMemo(
+    () =>
+      qqSongs.filter(
+        (s) => qqSelections[qqMusicSelectionKey(s.mid)]?.selected,
+      ),
+    [qqSongs, qqSelections],
+  );
+
+  function toggleQQMusic(key: string) {
+    setQqSelections((prev) => {
+      const cur = prev[key];
+      const already = Boolean(cur?.selected);
+      if (!already) {
+        const count = Object.values(prev).filter((v) => v.selected).length;
+        if (count >= MAX_QQ_PLAYLIST_SELECTION) return prev;
+      }
+      if (!cur) return { ...prev, [key]: { selected: true } };
+      return { ...prev, [key]: { ...cur, selected: !already } };
+    });
+  }
+
+  function toggleQQMusicAll(keys: string[], select: boolean) {
+    setQqSelections((prev) => {
+      const next = { ...prev };
+      if (!select) {
+        for (const key of keys) {
+          next[key] = { ...(prev[key] ?? {}), selected: false };
+        }
+        return next;
+      }
+      let count = Object.values(prev).filter((v) => v.selected).length;
+      for (const key of keys) {
+        if (next[key]?.selected) continue;
+        if (count >= MAX_QQ_PLAYLIST_SELECTION) break;
+        next[key] = { ...(prev[key] ?? {}), selected: true };
+        count++;
+      }
+      return next;
+    });
+  }
+
+  function toggleQQMusicMode(key: string) {
+    setQqSelections((prev) => {
+      const cur = prev[key];
+      const effective = cur?.mode ?? qqBatchMode;
+      const nextMode: LinkPlaybackMode = effective === "direct" ? "proxy" : "direct";
+      return { ...prev, [key]: { selected: cur?.selected ?? false, mode: nextMode } };
+    });
+  }
+
   async function handleQQMusicAdd() {
-    const song = qqInfo?.songs?.[0];
-    if (!song) {
+    if (!qqInfo) return;
+    if (selectedQQ.length === 0) {
       setError(t("qqmusic.parse.noneSelected"));
       return;
     }
+    const toAdd = selectedQQ.slice(0, MAX_QQ_PLAYLIST_SELECTION);
     setPending(true);
     setError(null);
     try {
-      const baseTitle = song.artists ? `${song.name} - ${song.artists}` : song.name;
-      await api.rooms.createItem(code, {
-        name: baseTitle.slice(0, 80),
-        url: `https://y.qq.com/n/ryqq_v2/songDetail/${song.mid}`,
-        mediaType: "audio",
-        duration: song.duration > 0 ? song.duration : 0,
-        direct: qqBatchMode === "direct",
-        parentId,
-        source: "qq",
-        qqMid: song.mid,
-        artist: song.artists || null,
-        cover: song.cover || null,
-      });
+      const multi = toAdd.length > 1;
+      let targetParent = parentId;
+      if (multi) {
+        const folderName = (qqInfo.name || "QQ 音乐歌单").slice(0, 80);
+        const folder = await api.rooms.createFolder(code, {
+          name: folderName,
+          parentId,
+          category: "listen",
+        });
+        targetParent = folder.id;
+      }
+      const width = Math.max(2, String(toAdd.length).length);
+      for (let i = 0; i < toAdd.length; i++) {
+        const song = toAdd[i];
+        const sel = qqSelections[qqMusicSelectionKey(song.mid)];
+        const mode: LinkPlaybackMode = sel?.mode ?? qqBatchMode;
+        const baseTitle = song.artists ? `${song.name} - ${song.artists}` : song.name;
+        const itemName = (
+          multi ? `${String(i + 1).padStart(width, "0")} ${baseTitle}` : baseTitle
+        ).slice(0, 80);
+        await api.rooms.createItem(code, {
+          name: itemName,
+          url: `https://y.qq.com/n/ryqq_v2/songDetail/${song.mid}`,
+          mediaType: "audio",
+          duration: song.duration > 0 ? song.duration : 0,
+          direct: mode === "direct",
+          parentId: targetParent,
+          source: "qq",
+          qqMid: song.mid,
+          artist: song.artists || null,
+          cover: song.cover || null,
+        });
+      }
       onCreated();
       onOpenChange(false);
     } catch (err) {
@@ -967,8 +1053,11 @@ export function RoomFileAddDialog({
     submitLabel = t("iptv.addSelected", { count: selectedIptv.length });
     submitDisabled = busy || iptvLoading || selectedIptv.length === 0;
   } else if (mode === "qqmusic") {
-    submitLabel = t("qqmusic.parse.add");
-    submitDisabled = busy || qqLoading || !qqInfo || qqInfo.songs.length === 0;
+    submitLabel =
+      qqInfo?.kind === "playlist"
+        ? t("qqmusic.parse.addSelected", { count: selectedQQ.length })
+        : t("qqmusic.parse.add");
+    submitDisabled = busy || qqLoading || !qqInfo || selectedQQ.length === 0;
   } else if (mode === "link" && detectedLinkTarget) {
     submitDisabled = true;
   }
@@ -982,13 +1071,16 @@ export function RoomFileAddDialog({
   const showSelectedCount =
     (mode === "bilibili" && biliInfo) ||
     (mode === "netease" && neteaseInfo) ||
+    (mode === "qqmusic" && qqInfo?.kind === "playlist") ||
     mode === "iptv";
   const selectedCount =
     mode === "bilibili"
       ? selectedBili.length
       : mode === "iptv"
         ? selectedIptv.length
-        : selectedNetease.length;
+        : mode === "qqmusic"
+          ? selectedQQ.length
+          : selectedNetease.length;
 
   const typeOptions: [LinkMediaType, MessageKey][] =
     category === "watch"
@@ -1609,6 +1701,11 @@ export function RoomFileAddDialog({
                     error={qqError}
                     batchMode={qqBatchMode}
                     onBatchModeChange={setQqBatchMode}
+                    selections={qqSelections}
+                    songs={qqSongs}
+                    onToggle={toggleQQMusic}
+                    onToggleAll={toggleQQMusicAll}
+                    onToggleMode={toggleQQMusicMode}
                     onRetry={() => void parseQQMusic()}
                   />
                 </div>

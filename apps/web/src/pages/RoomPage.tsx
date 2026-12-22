@@ -442,7 +442,7 @@ function MemberRoomView({
   return (
     <div className="min-h-screen bg-night">
       <header className="sticky top-0 z-30 border-b border-white/8 bg-night/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1700px] items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
+        <div className="page-container flex h-16 items-center justify-between gap-2 sm:gap-3">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Button
               variant="ghost"
@@ -504,7 +504,7 @@ function MemberRoomView({
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto grid max-w-[1700px] gap-5 px-4 py-4 pb-24 sm:px-6 lg:h-[calc(100vh-4rem)] lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-6 lg:px-8 lg:py-6 lg:pb-6">
+      <main className="page-container relative z-10 grid gap-5 py-4 pb-24 lg:h-[calc(100vh-4rem)] lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-6 lg:py-6 lg:pb-6">
         {/* Theater / main stage */}
         <div
           className={cn(
