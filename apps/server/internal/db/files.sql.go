@@ -21,7 +21,7 @@ VALUES (
     $4,
     $5
 )
-RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid
+RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path
 `
 
 type CreateRoomFolderParams struct {
@@ -63,17 +63,20 @@ func (q *Queries) CreateRoomFolder(ctx context.Context, arg CreateRoomFolderPara
 		&i.Cover,
 		&i.LiveRoomID,
 		&i.QqMid,
+		&i.StorageID,
+		&i.StorageName,
+		&i.RemotePath,
 	)
 	return i, err
 }
 
 const createRoomItem = `-- name: CreateRoomItem :one
-INSERT INTO room_files (room_id, parent_id, kind, name, category, media_type, url, duration, direct, source, bvid, cid, netease_id, qq_mid, live_room_id, artist, cover, created_by)
+INSERT INTO room_files (id, room_id, parent_id, kind, name, category, media_type, url, duration, direct, source, bvid, cid, netease_id, qq_mid, live_room_id, artist, cover, created_by, storage_id, storage_name, remote_path)
 VALUES (
     $1,
     $2,
-    'item',
     $3,
+    'item',
     $4,
     $5,
     $6,
@@ -87,33 +90,42 @@ VALUES (
     $14,
     $15,
     $16,
-    $17
+    $17,
+    $18,
+    $19,
+    $20,
+    $21
 )
-RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid
+RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path
 `
 
 type CreateRoomItemParams struct {
-	RoomID     uuid.UUID  `json:"room_id"`
-	ParentID   *uuid.UUID `json:"parent_id"`
-	Name       string     `json:"name"`
-	Category   string     `json:"category"`
-	MediaType  *string    `json:"media_type"`
-	Url        *string    `json:"url"`
-	Duration   float64    `json:"duration"`
-	Direct     bool       `json:"direct"`
-	Source     string     `json:"source"`
-	Bvid       *string    `json:"bvid"`
-	Cid        *int64     `json:"cid"`
-	NeteaseID  *int64     `json:"netease_id"`
-	QqMid      *string    `json:"qq_mid"`
-	LiveRoomID *int64     `json:"live_room_id"`
-	Artist     *string    `json:"artist"`
-	Cover      *string    `json:"cover"`
-	CreatedBy  *uuid.UUID `json:"created_by"`
+	ID          uuid.UUID  `json:"id"`
+	RoomID      uuid.UUID  `json:"room_id"`
+	ParentID    *uuid.UUID `json:"parent_id"`
+	Name        string     `json:"name"`
+	Category    string     `json:"category"`
+	MediaType   *string    `json:"media_type"`
+	Url         *string    `json:"url"`
+	Duration    float64    `json:"duration"`
+	Direct      bool       `json:"direct"`
+	Source      string     `json:"source"`
+	Bvid        *string    `json:"bvid"`
+	Cid         *int64     `json:"cid"`
+	NeteaseID   *int64     `json:"netease_id"`
+	QqMid       *string    `json:"qq_mid"`
+	LiveRoomID  *int64     `json:"live_room_id"`
+	Artist      *string    `json:"artist"`
+	Cover       *string    `json:"cover"`
+	CreatedBy   *uuid.UUID `json:"created_by"`
+	StorageID   *uuid.UUID `json:"storage_id"`
+	StorageName *string    `json:"storage_name"`
+	RemotePath  *string    `json:"remote_path"`
 }
 
 func (q *Queries) CreateRoomItem(ctx context.Context, arg CreateRoomItemParams) (RoomFile, error) {
 	row := q.db.QueryRow(ctx, createRoomItem,
+		arg.ID,
 		arg.RoomID,
 		arg.ParentID,
 		arg.Name,
@@ -131,6 +143,9 @@ func (q *Queries) CreateRoomItem(ctx context.Context, arg CreateRoomItemParams) 
 		arg.Artist,
 		arg.Cover,
 		arg.CreatedBy,
+		arg.StorageID,
+		arg.StorageName,
+		arg.RemotePath,
 	)
 	var i RoomFile
 	err := row.Scan(
@@ -155,6 +170,9 @@ func (q *Queries) CreateRoomItem(ctx context.Context, arg CreateRoomItemParams) 
 		&i.Cover,
 		&i.LiveRoomID,
 		&i.QqMid,
+		&i.StorageID,
+		&i.StorageName,
+		&i.RemotePath,
 	)
 	return i, err
 }
@@ -178,7 +196,7 @@ func (q *Queries) DeleteRoomFile(ctx context.Context, arg DeleteRoomFileParams) 
 }
 
 const getRoomFile = `-- name: GetRoomFile :one
-SELECT id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid
+SELECT id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path
 FROM room_files
 WHERE id = $1 AND room_id = $2
 `
@@ -213,12 +231,15 @@ func (q *Queries) GetRoomFile(ctx context.Context, arg GetRoomFileParams) (RoomF
 		&i.Cover,
 		&i.LiveRoomID,
 		&i.QqMid,
+		&i.StorageID,
+		&i.StorageName,
+		&i.RemotePath,
 	)
 	return i, err
 }
 
 const listRoomFiles = `-- name: ListRoomFiles :many
-SELECT id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid
+SELECT id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path
 FROM room_files
 WHERE room_id = $1
 ORDER BY CASE kind WHEN 'folder' THEN 0 ELSE 1 END, lower(name), created_at ASC
@@ -255,6 +276,9 @@ func (q *Queries) ListRoomFiles(ctx context.Context, roomID uuid.UUID) ([]RoomFi
 			&i.Cover,
 			&i.LiveRoomID,
 			&i.QqMid,
+			&i.StorageID,
+			&i.StorageName,
+			&i.RemotePath,
 		); err != nil {
 			return nil, err
 		}
@@ -270,7 +294,7 @@ const renameRoomFile = `-- name: RenameRoomFile :one
 UPDATE room_files
 SET name = $1, updated_at = now()
 WHERE id = $2 AND room_id = $3
-RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid
+RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path
 `
 
 type RenameRoomFileParams struct {
@@ -304,6 +328,9 @@ func (q *Queries) RenameRoomFile(ctx context.Context, arg RenameRoomFileParams) 
 		&i.Cover,
 		&i.LiveRoomID,
 		&i.QqMid,
+		&i.StorageID,
+		&i.StorageName,
+		&i.RemotePath,
 	)
 	return i, err
 }

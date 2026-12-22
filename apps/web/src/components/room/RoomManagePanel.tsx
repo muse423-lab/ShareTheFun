@@ -190,7 +190,7 @@ export function RoomManagePanel({
 
       <section data-stf-activity-section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
+          <p className="text-[11px] font-semibold text-muted-foreground">
             {t("rooms.manage.activities")}
           </p>
           <button
@@ -302,7 +302,7 @@ export function RoomManagePanel({
           </p>
         )}
         {shownError && (
-          <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
+          <p role="alert" className="text-xs font-medium text-danger-ink">
             {shownError}
           </p>
         )}

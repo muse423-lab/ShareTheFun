@@ -55,12 +55,7 @@ export function RoomCard({ room, showMineBadge = false, featured = false }: Room
   const themeStyle = useMemo(() => {
     const { vars } = buildThemeTokens(room.themeColor, mode);
     return {
-      "--color-primary": vars["--color-primary"],
-      "--color-primary-foreground": vars["--color-primary-foreground"],
-      "--color-primary-hover": vars["--color-primary-hover"],
-      "--color-accent": vars["--color-accent"],
-      "--stf-accent-rgb": vars["--stf-accent-rgb"],
-      "--stf-accent-2-rgb": vars["--stf-accent-2-rgb"],
+      "--color-room-accent": vars["--color-room-accent"],
     } as CSSProperties;
   }, [room.themeColor, mode]);
 
@@ -70,25 +65,13 @@ export function RoomCard({ room, showMineBadge = false, featured = false }: Room
       style={themeStyle}
       data-stf-room-card={room.code}
       className={cn(
-        "reveal reveal-lift group relative flex flex-col overflow-hidden rounded-2xl border border-white/8 bg-panel p-4 shadow-card hover:border-primary/45 hover:shadow-float",
-        featured && "sm:col-span-2 sm:p-5",
+        "group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-panel p-4 transition-colors hover:border-muted-foreground/60",
+        featured && "sm:p-5",
       )}
     >
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-[3px]"
-        style={{
-          background:
-            "linear-gradient(90deg, rgb(var(--stf-accent-rgb)), rgb(var(--stf-accent-2-rgb)) 32%, transparent 78%)",
-        }}
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-80"
-        style={{
-          background:
-            "radial-gradient(520px 230px at 18% 0%, rgba(var(--stf-accent-rgb), 0.17), transparent 70%)",
-        }}
+        className="room-accent-bg pointer-events-none absolute inset-x-0 top-0 h-[3px]"
       />
 
       <div className="relative z-[2] flex flex-1 flex-col gap-2.5">
@@ -128,7 +111,7 @@ export function RoomCard({ room, showMineBadge = false, featured = false }: Room
               </span>
             )}
           </div>
-          <span className="tabular shrink-0 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] font-semibold tracking-widest text-muted-foreground">
+          <span className="tabular shrink-0 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground">
             {room.code}
           </span>
         </div>

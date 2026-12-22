@@ -23,6 +23,7 @@ import (
 	"sharethefun/server/internal/realtime"
 	"sharethefun/server/internal/relay"
 	"sharethefun/server/internal/session"
+	"sharethefun/server/internal/storage"
 )
 
 // Server wires HTTP handlers to their dependencies.
@@ -40,6 +41,7 @@ type Server struct {
 	bilibili *bilibili.Client
 	netease  *netease.Client
 	qqmusic  *qqmusic.Client
+	storages *storage.Service
 
 	iptvMu    sync.Mutex
 	iptvCache map[string]iptvCacheEntry
@@ -66,6 +68,7 @@ func NewServer(
 		bilibili: bilibili.NewClient(),
 		netease:  netease.NewClient(),
 		qqmusic:  qqmusic.NewClient(),
+		storages: storage.New(),
 
 		iptvCache: make(map[string]iptvCacheEntry),
 
@@ -110,6 +113,13 @@ func (s *Server) Router() *gin.Engine {
 			authed.POST("/auth/me/bindings/:platform/qr", s.handleStartBindingQR)
 			authed.GET("/auth/me/bindings/:platform/qr/:sessionId", s.handlePollBindingQR)
 			authed.POST("/auth/me/bindings/:platform/qr/:sessionId/captcha", s.handleSubmitBindingCaptcha)
+			authed.GET("/auth/me/storages", s.handleListCloudStorages)
+			authed.POST("/auth/me/storages", s.handleCreateCloudStorage)
+			authed.PATCH("/auth/me/storages/:storageId", s.handleUpdateCloudStorage)
+			authed.DELETE("/auth/me/storages/:storageId", s.handleDeleteCloudStorage)
+			authed.POST("/auth/me/storages/:storageId/test", s.handleTestCloudStorage)
+			authed.GET("/auth/me/storages/:storageId/entries", s.handleListCloudStorageEntries)
+			authed.GET("/auth/me/storages/:storageId/scan", s.handleScanCloudStorageMedia)
 			authed.GET("/proxy/media", s.handleMediaProxy)
 			authed.GET("/bilibili/resolve", s.handleBilibiliResolve)
 			authed.GET("/bilibili/play", s.handleBilibiliPlay)
@@ -153,6 +163,8 @@ func (s *Server) Router() *gin.Engine {
 				rooms.GET("/:code/messages", s.handleListMessages)
 				rooms.POST("/:code/relay", s.handleRelayUpload)
 				rooms.GET("/:code/files", s.handleListRoomFiles)
+				rooms.GET("/:code/files/:fileId/stream", s.handleCloudFileStream)
+				rooms.HEAD("/:code/files/:fileId/stream", s.handleCloudFileStream)
 				rooms.POST("/:code/files/folders", s.handleCreateRoomFolder)
 				rooms.POST("/:code/files/items", s.handleCreateRoomItem)
 				rooms.PATCH("/:code/files/:fileId", s.handleRenameRoomFile)

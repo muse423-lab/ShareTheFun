@@ -285,7 +285,7 @@ export function BilibiliParsePanel({
         className="flex flex-col items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-5 text-center"
         data-stf-bili-panel
       >
-        <p className="text-xs font-medium text-[#ffc3d2]">{error}</p>
+        <p className="text-xs font-medium text-danger-ink">{error}</p>
         <Button type="button" size="sm" variant="outline" onClick={onRetry}>
           <RefreshCw className="h-3.5 w-3.5" />
           {t("bilibili.parse.retry")}
@@ -304,7 +304,7 @@ export function BilibiliParsePanel({
             src={info.cover.replace(/^http:\/\//i, "https://")}
             alt=""
             referrerPolicy="no-referrer"
-            loading="lazy"
+            loading="eager"
             className="h-14 w-24 shrink-0 rounded-lg border border-white/10 object-cover"
           />
         )}
@@ -312,31 +312,36 @@ export function BilibiliParsePanel({
           <p className="line-clamp-2 text-xs font-semibold leading-snug text-foreground">
             {info.title}
           </p>
-          <p className="mt-1 truncate text-[11px] text-muted-foreground">
-            {info.kind === "bangumi"
-              ? t("bilibili.parse.bangumiOwner", { name: info.owner || "—" })
-              : t("bilibili.parse.owner", { name: info.owner || "—" })}
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 truncate text-[11px] text-muted-foreground">
+            <span>
+              {info.kind === "bangumi"
+                ? t("bilibili.parse.bangumiOwner", { name: info.owner || "—" })
+                : t("bilibili.parse.owner", { name: info.owner || "—" })}
+            </span>
             {info.kind === "live" && info.live ? (
               <>
-                {" · "}
-                {info.live.liveStatus === 1
-                  ? t("bilibili.parse.liveOn")
-                  : t("bilibili.parse.liveOff")}
-                {info.live.online > 0
-                  ? ` · ${t("bilibili.parse.online", { count: info.live.online })}`
-                  : ""}
-                {info.live.areaName ? ` · ${info.live.areaName}` : ""}
+                <span>
+                  {info.live.liveStatus === 1
+                    ? t("bilibili.parse.liveOn")
+                    : t("bilibili.parse.liveOff")}
+                </span>
+                {info.live.online > 0 && (
+                  <span>{t("bilibili.parse.online", { count: info.live.online })}</span>
+                )}
+                {info.live.areaName && <span>{info.live.areaName}</span>}
               </>
             ) : (
               <>
-                {info.duration > 0 ? ` · ${formatClock(info.duration)}` : ""}
-                {info.season
-                  ? ` · ${t(
+                {info.duration > 0 && <span>{formatClock(info.duration)}</span>}
+                {info.season && (
+                  <span>
+                    {t(
                       info.kind === "bangumi"
                         ? "bilibili.parse.bangumiBadge"
                         : "bilibili.parse.seasonBadge",
-                    )}`
-                  : ""}
+                    )}
+                  </span>
+                )}
               </>
             )}
           </p>

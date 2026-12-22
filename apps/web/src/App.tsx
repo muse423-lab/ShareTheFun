@@ -39,10 +39,10 @@ function useSession() {
 
 function Splash() {
   return (
-    <div className="warm-backdrop flex min-h-screen items-center justify-center">
+    <div className="bg-night flex min-h-screen items-center justify-center">
       <div className="flex flex-col items-center gap-3 text-primary">
         <Loader2 className="h-7 w-7 animate-spin" />
-        <span className="text-xs font-bold tracking-widest text-muted-foreground">
+        <span className="text-xs font-bold text-muted-foreground">
           ShareTheFun
         </span>
       </div>

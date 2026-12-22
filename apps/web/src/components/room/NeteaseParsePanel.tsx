@@ -78,7 +78,7 @@ export function NeteaseParsePanel({
         className="flex flex-col items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-5 text-center"
         data-stf-netease-panel
       >
-        <p className="text-xs font-medium text-[#ffc3d2]">{error}</p>
+        <p className="text-xs font-medium text-danger-ink">{error}</p>
         <Button type="button" size="sm" variant="outline" onClick={onRetry}>
           <RefreshCw className="h-3.5 w-3.5" />
           {t("netease.parse.retry")}
@@ -97,7 +97,7 @@ export function NeteaseParsePanel({
             src={info.cover.replace(/^http:\/\//i, "https://")}
             alt=""
             referrerPolicy="no-referrer"
-            loading="lazy"
+            loading="eager"
             className="h-14 w-14 shrink-0 rounded-lg border border-white/10 object-cover"
           />
         )}
@@ -109,7 +109,7 @@ export function NeteaseParsePanel({
           </p>
           <p className="mt-1 truncate text-[11px] text-muted-foreground">
             {info.creator ? t("netease.parse.creator", { name: info.creator }) : ""}
-            {info.kind === "playlist" ? ` · ${info.songs.length}` : ""}
+            {info.kind === "playlist" ? `（${info.songs.length}）` : ""}
           </p>
         </div>
       </div>

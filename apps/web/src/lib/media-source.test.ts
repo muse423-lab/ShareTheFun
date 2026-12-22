@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   detectMediaFormat,
+  isCloudStreamUrl,
+  isLocalMediaUrl,
   isRelayUrl,
   playbackMediaUrl,
   proxiedMediaUrl,
@@ -16,6 +18,19 @@ describe("detectMediaFormat", () => {
     expect(detectMediaFormat("https://example.com/movie.mp4")).toBe("native");
     expect(detectMediaFormat("https://example.com/song.mp3?x=1")).toBe("native");
     expect(detectMediaFormat("/api/v1/relay/abc.mp4")).toBe("native");
+  });
+
+  it("detects cloud stream extensions from the name query parameter", () => {
+    expect(
+      detectMediaFormat(
+        "/api/v1/rooms/ABC123/files/0b3b0f0e-8b2a-4a6f-9a5d-9f0c1c2d3e4f/stream?name=clip.flv",
+      ),
+    ).toBe("flv");
+    expect(
+      detectMediaFormat(
+        "/api/v1/rooms/ABC123/files/0b3b0f0e-8b2a-4a6f-9a5d-9f0c1c2d3e4f/stream?name=Movie.mp4",
+      ),
+    ).toBe("native");
   });
 
   it("falls back to HLS for extension-less live URLs", () => {
@@ -35,6 +50,17 @@ describe("proxiedMediaUrl", () => {
 
   it("keeps relayed upload URLs untouched", () => {
     expect(proxiedMediaUrl("/api/v1/relay/abc.mp3")).toBe("/api/v1/relay/abc.mp3");
+  });
+
+  it("keeps cloud-backed room stream URLs on the same-origin endpoint", () => {
+    const cloud =
+      "/api/v1/rooms/ABC123/files/0b3b0f0e-8b2a-4a6f-9a5d-9f0c1c2d3e4f/stream?name=Song.mp3";
+    expect(isCloudStreamUrl(cloud)).toBe(true);
+    expect(isLocalMediaUrl(cloud)).toBe(true);
+    expect(proxiedMediaUrl(cloud)).toBe(cloud);
+    expect(playbackMediaUrl(cloud, true)).toBe(cloud);
+    expect(playbackMediaUrl(cloud, false)).toBe(cloud);
+    expect(new URL(proxiedMediaUrl(cloud), "http://localhost").searchParams.get("token")).toBeNull();
   });
 
   it("returns the raw URL for direct playback", () => {

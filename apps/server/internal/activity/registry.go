@@ -2,6 +2,7 @@ package activity
 
 import (
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -32,13 +33,16 @@ func (r *Registry) Get(kind string) (Activity, bool) {
 	return a, ok
 }
 
-// validateMediaURL only accepts http(s) URLs or server-relay paths.
+var cloudStreamPathRe = regexp.MustCompile(`^/api/v1/rooms/[^/]+/files/[0-9a-fA-F-]+/stream(?:\?[^#]*)?$`)
+
+// validateMediaURL only accepts http(s) URLs, server-relay paths or
+// cloud-backed room file stream paths.
 func validateMediaURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || len(raw) > 2048 {
 		return "", userErr("invalid_url", "链接格式不正确")
 	}
-	if strings.HasPrefix(raw, "/api/v1/relay/") {
+	if strings.HasPrefix(raw, "/api/v1/relay/") || cloudStreamPathRe.MatchString(raw) {
 		return raw, nil
 	}
 	u, err := url.ParseRequestURI(raw)

@@ -19,6 +19,7 @@ import (
 	"sharethefun/server/internal/bilibili"
 	"sharethefun/server/internal/db"
 	"sharethefun/server/internal/qqmusic"
+	"sharethefun/server/internal/storage"
 )
 
 const (
@@ -37,8 +38,17 @@ const (
 	librarySourceBilibili = "bilibili"
 	librarySourceNetease  = "netease"
 	librarySourceQQ       = "qq"
+	librarySourceStorage  = "storage"
 	relayURLPrefix        = "/api/v1/relay/"
 )
+
+func cloudStreamURL(roomCode string, fileID uuid.UUID, fileName string) string {
+	raw := "/api/v1/rooms/" + roomCode + "/files/" + fileID.String() + "/stream"
+	if strings.TrimSpace(fileName) != "" {
+		raw += "?name=" + url.QueryEscape(fileName)
+	}
+	return raw
+}
 
 func normalizeLibraryName(raw string) (string, error) {
 	name := strings.TrimSpace(raw)
@@ -108,26 +118,37 @@ func toAPIRoomFile(f db.RoomFile) api.RoomFile {
 		source = librarySourceURL
 	}
 	return api.RoomFile{
-		Id:         f.ID.String(),
-		RoomId:     f.RoomID.String(),
-		ParentId:   parentID,
-		Kind:       f.Kind,
-		Name:       f.Name,
-		Category:   f.Category,
-		MediaType:  mediaType,
-		Url:        fileURL,
-		Duration:   f.Duration,
-		Direct:     f.Direct,
-		Source:     source,
-		Bvid:       f.Bvid,
-		Cid:        f.Cid,
-		NeteaseId:  f.NeteaseID,
-		QqMid:      f.QqMid,
-		LiveRoomId: f.LiveRoomID,
-		Artist:     f.Artist,
-		Cover:      f.Cover,
-		CreatedAt:  f.CreatedAt.UTC(),
+		Id:          f.ID.String(),
+		RoomId:      f.RoomID.String(),
+		ParentId:    parentID,
+		Kind:        f.Kind,
+		Name:        f.Name,
+		Category:    f.Category,
+		MediaType:   mediaType,
+		Url:         fileURL,
+		Duration:    f.Duration,
+		Direct:      f.Direct,
+		Source:      source,
+		Bvid:        f.Bvid,
+		Cid:         f.Cid,
+		NeteaseId:   f.NeteaseID,
+		QqMid:       f.QqMid,
+		LiveRoomId:  f.LiveRoomID,
+		Artist:      f.Artist,
+		Cover:       f.Cover,
+		StorageId:   uuidPtrString(f.StorageID),
+		StorageName: f.StorageName,
+		RemotePath:  f.RemotePath,
+		CreatedAt:   f.CreatedAt.UTC(),
 	}
+}
+
+func uuidPtrString(id *uuid.UUID) *string {
+	if id == nil {
+		return nil
+	}
+	v := id.String()
+	return &v
 }
 
 // requireController ensures the caller is a room controller (owner, admin or
@@ -285,8 +306,9 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 	if req.Source != nil && strings.TrimSpace(*req.Source) != "" {
 		source = strings.TrimSpace(*req.Source)
 	}
-	if source != librarySourceURL && source != librarySourceBilibili && source != librarySourceNetease && source != librarySourceQQ {
-		abortError(c, http.StatusBadRequest, "invalid_source", "媒体来源只能是 url、bilibili、netease 或 qq")
+	if source != librarySourceURL && source != librarySourceBilibili && source != librarySourceNetease &&
+		source != librarySourceQQ && source != librarySourceStorage {
+		abortError(c, http.StatusBadRequest, "invalid_source", "媒体来源只能是 url、bilibili、netease、qq 或 storage")
 		return
 	}
 	var bilibiliBvid *string
@@ -382,10 +404,61 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		}
 		req.Url = rawURL
 	}
-	mediaURL, err := validateLibraryURL(req.Url)
-	if err != nil {
-		abortError(c, http.StatusBadRequest, "invalid_url", err.Error())
-		return
+	itemID := uuid.New()
+	var storageID *uuid.UUID
+	var storageName *string
+	var remotePath *string
+	mediaURL := ""
+	if source == librarySourceStorage {
+		if mediaType == libraryMediaLive {
+			abortError(c, http.StatusBadRequest, "invalid_media_type", "云存储内容只能作为视频点播、音频或歌词添加")
+			return
+		}
+		if req.StorageId == nil || strings.TrimSpace(*req.StorageId) == "" {
+			abortError(c, http.StatusBadRequest, "invalid_storage", "缺少云存储连接")
+			return
+		}
+		sid, parseErr := uuid.Parse(strings.TrimSpace(*req.StorageId))
+		if parseErr != nil {
+			abortError(c, http.StatusBadRequest, "invalid_storage", "云存储连接不存在")
+			return
+		}
+		row, getErr := s.queries.GetCloudStorage(c.Request.Context(), db.GetCloudStorageParams{ID: sid, UserID: user.ID})
+		if errors.Is(getErr, pgx.ErrNoRows) {
+			abortError(c, http.StatusBadRequest, "invalid_storage", "云存储连接不存在")
+			return
+		}
+		if getErr != nil {
+			s.log.Error("get cloud storage for room item", "error", getErr)
+			abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
+			return
+		}
+		rawPath := ""
+		if req.RemotePath != nil {
+			rawPath = *req.RemotePath
+		}
+		normalized, normErr := storage.NormalizePath(rawPath)
+		if normErr != nil || normalized == "" {
+			abortError(c, http.StatusBadRequest, "invalid_storage_path", "云端文件路径不正确")
+			return
+		}
+		if !storage.MediaTypeMatches(mediaType, normalized) {
+			abortError(c, http.StatusBadRequest, "invalid_media_type", "云端文件类型与媒体类型不匹配")
+			return
+		}
+		storageID = &sid
+		nameCopy := row.Name
+		storageName = &nameCopy
+		pathCopy := normalized
+		remotePath = &pathCopy
+		mediaURL = cloudStreamURL(r.Code, itemID, storage.BaseName(normalized))
+	} else {
+		validated, validErr := validateLibraryURL(req.Url)
+		if validErr != nil {
+			abortError(c, http.StatusBadRequest, "invalid_url", validErr.Error())
+			return
+		}
+		mediaURL = validated
 	}
 	duration := req.Duration
 	if mediaType == libraryMediaLive || mediaType == libraryMediaLyric {
@@ -432,23 +505,27 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 	}
 	createdBy := user.ID
 	item, err := s.queries.CreateRoomItem(c.Request.Context(), db.CreateRoomItemParams{
-		RoomID:     r.ID,
-		ParentID:   parentID,
-		Name:       name,
-		Category:   category,
-		MediaType:  &mediaType,
-		Url:        &mediaURL,
-		Duration:   duration,
-		Direct:     direct,
-		Source:     source,
-		Bvid:       bilibiliBvid,
-		Cid:        bilibiliCid,
-		NeteaseID:  neteaseID,
-		QqMid:      qqMid,
-		LiveRoomID: bilibiliLiveID,
-		Artist:     artistPtr,
-		Cover:      coverPtr,
-		CreatedBy:  &createdBy,
+		ID:          itemID,
+		RoomID:      r.ID,
+		ParentID:    parentID,
+		Name:        name,
+		Category:    category,
+		MediaType:   &mediaType,
+		Url:         &mediaURL,
+		Duration:    duration,
+		Direct:      direct,
+		Source:      source,
+		Bvid:        bilibiliBvid,
+		Cid:         bilibiliCid,
+		NeteaseID:   neteaseID,
+		QqMid:       qqMid,
+		LiveRoomID:  bilibiliLiveID,
+		Artist:      artistPtr,
+		Cover:       coverPtr,
+		CreatedBy:   &createdBy,
+		StorageID:   storageID,
+		StorageName: storageName,
+		RemotePath:  remotePath,
 	})
 	if err != nil {
 		s.log.Error("create room item", "error", err)

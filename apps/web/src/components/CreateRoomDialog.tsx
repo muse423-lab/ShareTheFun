@@ -91,7 +91,7 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[80vh] w-[90vw] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden acrylic rounded-2xl focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
           <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-4 pt-6">
             <div>
@@ -179,7 +179,7 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
                     onClick={() => setMaxMembers(n)}
                     aria-pressed={maxMembers === n}
                     className={cn(
-                      "h-9 min-w-9 cursor-pointer rounded-lg border px-2 text-sm font-semibold transition-all duration-150",
+                      "h-9 min-w-9 cursor-pointer rounded-lg border px-2 text-sm font-semibold transition-colors duration-150",
                       maxMembers === n
                         ? "border-primary/60 bg-primary/20 text-primary"
                         : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
@@ -222,7 +222,7 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: CreateRoomDi
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-[#ffc3d2]"
+                className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-danger-ink"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                 <span>{error}</span>
@@ -288,7 +288,7 @@ function VisibilityOption({ active, onClick, icon, title, desc }: VisibilityOpti
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "flex cursor-pointer flex-col gap-1.5 rounded-xl border p-3 text-left transition-all duration-150",
+        "flex cursor-pointer flex-col gap-1.5 rounded-xl border p-3 text-left transition-colors duration-150",
         active
           ? "border-primary/60 bg-primary/[0.08]"
           : "border-white/10 bg-white/[0.03] hover:border-white/25",

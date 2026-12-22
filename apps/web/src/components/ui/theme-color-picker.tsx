@@ -46,9 +46,9 @@ export function ThemeColorPicker({ value, onChange, disabled = false }: ThemeCol
               onClick={() => onChange(preset.color)}
               style={{ backgroundColor: preset.color }}
               className={cn(
-                "h-7 w-7 cursor-pointer rounded-full border-2 transition-all duration-150 hover:scale-110 disabled:cursor-default disabled:opacity-50",
+                "h-7 w-7 cursor-pointer rounded-full border-2 transition-transform duration-150 hover:scale-110 disabled:cursor-default disabled:opacity-50",
                 active
-                  ? "scale-110 border-white shadow-[0_0_0_2px_var(--color-primary)]"
+                  ? "scale-110 border-foreground ring-2 ring-ring ring-offset-2 ring-offset-panel"
                   : "border-white/20",
               )}
             />
@@ -57,9 +57,9 @@ export function ThemeColorPicker({ value, onChange, disabled = false }: ThemeCol
         <label
           title={t("rooms.themeColor.custom")}
           style={{ backgroundColor: normalized || DEFAULT_THEME_COLOR }}
-          className="relative inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white/20 text-[#141120] transition-transform hover:scale-110"
+          className="relative inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white/20 text-swatch-ink transition-transform hover:scale-110"
         >
-          <Palette className="h-3.5 w-3.5 drop-shadow-[0_1px_2px_rgba(255,255,255,0.45)]" />
+          <Palette className="h-3.5 w-3.5" />
           <input
             type="color"
             disabled={disabled}

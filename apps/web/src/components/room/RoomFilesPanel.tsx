@@ -277,7 +277,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
   return (
     <section className="flex flex-col gap-2" data-stf-files-section>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold tracking-wider text-muted-foreground">
+        <p className="text-[11px] font-semibold text-muted-foreground">
           {t("room.files.title")}
         </p>
       </div>
@@ -300,7 +300,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                 setLocalError(null);
               }}
               className={cn(
-                "flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all duration-150",
+                "flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors duration-150",
                 active
                   ? "bg-elevated text-foreground shadow-card"
                   : "text-muted-foreground hover:text-foreground",
@@ -423,7 +423,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
       {/* File list area keeps its place with an empty-state hint when there are no files. */}
       <div
         data-stf-files-list
-        className="rounded-xl border border-white/8 bg-white/[0.02] p-1.5"
+        className="rounded-lg p-1"
       >
         {isLoading ? (
           <div className="flex items-center justify-center py-4 text-muted-foreground">
@@ -431,7 +431,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
           </div>
         ) : loadError && items.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 px-3 py-3 text-center">
-            <AlertCircle className="h-4 w-4 text-[#ffc3d2]" />
+            <AlertCircle className="h-4 w-4 text-danger-ink" />
             <p className="text-[11px] text-muted-foreground">{t("room.files.loadError")}</p>
           </div>
         ) : children.length === 0 ? (
@@ -540,7 +540,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                                   ? "room.files.type.audio"
                                   : "room.files.type.vod",
                           )}
-                          {entry.duration > 0 ? ` · ${formatClock(entry.duration)}` : ""}
+                          {entry.duration > 0 ? `（${formatClock(entry.duration)}）` : ""}
                           {entry.source === "netease" && (
                             <span className="ml-1.5 rounded border border-mint/30 bg-mint/10 px-1 py-px text-[9px] font-semibold text-mint">
                               {t("room.files.source.netease")}
@@ -554,6 +554,20 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                           {entry.source === "qq" && (
                             <span className="ml-1.5 rounded border border-sky/30 bg-sky/10 px-1 py-px text-[9px] font-semibold text-sky">
                               {t("room.files.source.qq")}
+                            </span>
+                          )}
+                          {entry.source === "storage" && (
+                            <span
+                              title={entry.storageName ?? undefined}
+                              className={cn(
+                                "ml-1.5 rounded border px-1 py-px text-[9px] font-semibold",
+                                entry.storageId
+                                  ? "border-primary/30 bg-primary/10 text-primary"
+                                  : "border-destructive/40 bg-destructive/10 text-danger-ink",
+                              )}
+                            >
+                              {t("room.files.source.storage")}
+                              {entry.storageName ? ` ${entry.storageName}` : ""}
                             </span>
                           )}
                           {entry.direct && entry.mediaType !== "lyric" && (
@@ -652,7 +666,7 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
       </div>
 
       {shownError && (
-        <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
+        <p role="alert" className="text-xs font-medium text-danger-ink">
           {shownError}
         </p>
       )}

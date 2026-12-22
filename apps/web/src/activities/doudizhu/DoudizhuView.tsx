@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Flag, Loader2, RefreshCw, X } from "lucide-react";
+import { Check, Club, Diamond, Flag, Heart, Loader2, RefreshCw, Spade, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { t, type MessageKey } from "@/i18n";
@@ -8,24 +8,24 @@ import { cn } from "@/lib/utils";
 import type { ActivityViewProps } from "@/activities/types";
 
 const RANK_LABELS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const SUIT_LABELS = ["♠", "♥", "♣", "♦"];
+const SUIT_ICONS = [Spade, Heart, Club, Diamond] as const;
 
 interface CardInfo {
   rank: number;
   label: string;
-  suit: string;
+  suit: number;
   red: boolean;
 }
 
 function cardInfo(card: number): CardInfo {
-  if (card === 52) return { rank: 16, label: "小王", suit: "", red: false };
-  if (card === 53) return { rank: 17, label: "大王", suit: "", red: true };
+  if (card === 52) return { rank: 16, label: "小王", suit: -1, red: false };
+  if (card === 53) return { rank: 17, label: "大王", suit: -1, red: true };
   const rankIdx = Math.floor(card / 4);
   const suitIdx = card % 4;
   return {
     rank: rankIdx + 3,
     label: RANK_LABELS[rankIdx] ?? "?",
-    suit: SUIT_LABELS[suitIdx] ?? "",
+    suit: suitIdx,
     red: suitIdx === 1 || suitIdx === 3,
   };
 }
@@ -56,14 +56,15 @@ function CardFace({
 }) {
   const info = cardInfo(card);
   const isJoker = card >= 52;
+  const SuitIcon = info.suit >= 0 ? SUIT_ICONS[info.suit] : null;
   const cls = cn(
-    "relative flex flex-col items-center justify-center rounded-md border bg-[#fbf6ea] shadow-card transition-transform",
+    "relative flex flex-col items-center justify-center rounded-md border bg-card-face shadow-card transition-transform",
     small ? "h-10 w-8 text-[10px]" : "h-14 w-10 text-xs",
     isJoker ? "text-[11px] font-bold" : "font-bold",
-    info.red ? "text-[#b3261e]" : "text-[#2a1e16]",
+    info.red ? "text-card-red" : "text-card-ink",
     selected
       ? "-translate-y-2 border-primary ring-2 ring-primary/60"
-      : "border-[#d9c9ae] hover:-translate-y-0.5 hover:border-primary/60",
+      : "border-card-face-line hover:-translate-y-0.5 hover:border-primary/60",
     onClick && "cursor-pointer",
   );
   const content = (
@@ -73,7 +74,9 @@ function CardFace({
       ) : (
         <>
           <span className={cn("leading-none", small ? "text-[11px]" : "text-sm")}>{info.label}</span>
-          <span className={cn("leading-none", small ? "text-[10px]" : "text-xs")}>{info.suit}</span>
+          {SuitIcon && (
+            <SuitIcon className={cn("leading-none", small ? "h-2.5 w-2.5" : "h-3 w-3")} aria-hidden />
+          )}
         </>
       )}
     </>
@@ -211,7 +214,7 @@ export function DoudizhuView({
           <p className="text-[10px] text-muted-foreground">
             {p ? (
               <>
-                {roleLabel ? `${roleLabel} · ` : ""}
+                {roleLabel ? `${roleLabel}，` : ""}
                 {t("doudizhu.cardsLeft", { count: state.handCounts?.[i] ?? 0 })}
               </>
             ) : (
@@ -257,7 +260,7 @@ export function DoudizhuView({
           <div className="game-felt force-dark flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-2xl p-4">
             {state.kitty && state.kitty.length > 0 && (
               <div className="flex flex-col items-center gap-1">
-                <span className="text-[10px] font-semibold tracking-wider text-muted-foreground">
+                <span className="text-[10px] font-semibold text-muted-foreground">
                   {t("doudizhu.kitty")}
                 </span>
                 <div className="flex items-center gap-1">
@@ -292,7 +295,7 @@ export function DoudizhuView({
                 {lastPlay ? (
                   <>
                     <p className="text-[11px] font-semibold text-foreground/90">
-                      {lastPlayerName} · {comboLabel(lastPlay.combo)}
+                      {lastPlayerName}：{comboLabel(lastPlay.combo)}
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-1">
                       {sortCards(lastPlay.cards).map((c) => (
@@ -397,7 +400,7 @@ export function DoudizhuView({
                 )}
               </div>
               {error && (
-                <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
+                <p role="alert" className="text-xs font-medium text-danger-ink">
                   {error}
                 </p>
               )}

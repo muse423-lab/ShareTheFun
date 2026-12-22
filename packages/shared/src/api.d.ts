@@ -773,7 +773,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Resolve a QQ Music song link or mid into song metadata */
+        /** Resolve a QQ Music song/playlist link or id into metadata */
         get: operations["resolveQqMusic"];
         put?: never;
         post?: never;
@@ -809,6 +809,110 @@ export interface paths {
         };
         /** Fetch the original LRC lyric text of a QQ Music song */
         get: operations["getQqMusicLyric"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/storages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the current user's remote storage connections */
+        get: operations["listCloudStorages"];
+        put?: never;
+        /** Create a remote storage connection and test it */
+        post: operations["createCloudStorage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/storages/{storageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a remote storage connection (room references stay but become unavailable) */
+        delete: operations["deleteCloudStorage"];
+        options?: never;
+        head?: never;
+        /** Update a remote storage connection and re-test it */
+        patch: operations["updateCloudStorage"];
+        trace?: never;
+    };
+    "/api/v1/auth/me/storages/{storageId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test a storage connection and persist the status */
+        post: operations["testCloudStorage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/storages/{storageId}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List entries in a directory of a storage connection */
+        get: operations["listCloudStorageEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/storages/{storageId}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recursively collect playable media under a remote directory (up to 200) */
+        get: operations["scanCloudStorageMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{code}/files/{fileId}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream a cloud-backed room file (proxied with Range, or redirect when direct) */
+        get: operations["streamCloudRoomFile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -913,6 +1017,82 @@ export interface components {
         BindingQrCaptchaRequest: {
             /** @description Validate token produced by the Yidun captcha widget */
             captcha: string;
+        };
+        CloudStorage: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            type: "minio" | "openlist" | "webdav";
+            /** @description Storage service endpoint/base URL */
+            endpoint: string;
+            /** @description MinIO/S3 bucket (empty for WebDAV/OpenList) */
+            bucket: string;
+            /** @description Optional directory prefix/root inside the storage */
+            rootPath: string;
+            /** @description Optional public URL prefix used for direct playback on WebDAV/OpenList */
+            publicBaseUrl: string;
+            /** @enum {string} */
+            status: "valid" | "invalid" | "untested";
+            statusMessage: string;
+            /** @description Number of room files currently referencing this connection */
+            referenceCount: number;
+            /** Format: date-time */
+            lastCheckedAt?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CloudStorageListResponse: {
+            items: components["schemas"]["CloudStorage"][];
+        };
+        CloudStorageCreateRequest: {
+            name: string;
+            /** @enum {string} */
+            type: "minio" | "openlist" | "webdav";
+            /** @description MinIO endpoint (scheme://host:port) or WebDAV/OpenList base URL */
+            endpoint: string;
+            /** @description MinIO bucket name */
+            bucket?: string;
+            /** @description Optional root directory/prefix inside the storage */
+            rootPath?: string;
+            /** @description Optional public URL prefix for WebDAV/OpenList direct playback */
+            publicBaseUrl?: string;
+            /** @description MinIO access key; omit/empty on update to keep the stored value */
+            accessKey?: string;
+            /** @description MinIO secret key; omit/empty on update to keep the stored value */
+            secretKey?: string;
+            /** @description Optional MinIO region */
+            region?: string;
+            /** @description OpenList API token (or omitted when using username/password) */
+            token?: string;
+            /** @description WebDAV/OpenList username; omit/empty on update to keep the stored value */
+            username?: string;
+            /** @description WebDAV/OpenList password; omit/empty on update to keep the stored value */
+            password?: string;
+        };
+        CloudStorageEntry: {
+            name: string;
+            /** @description Path relative to the storage connection root */
+            path: string;
+            isDir: boolean;
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            modifiedAt?: string | null;
+            /** @description vod, audio or lyric for scan results; empty otherwise */
+            mediaType?: string;
+        };
+        CloudStorageEntryListResponse: {
+            path: string;
+            items: components["schemas"]["CloudStorageEntry"][];
+        };
+        CloudStorageScanResponse: {
+            path: string;
+            /** @enum {string} */
+            category: "watch" | "listen";
+            items: components["schemas"]["CloudStorageEntry"][];
+            truncated: boolean;
         };
         UpdateProfileRequest: {
             displayName: string;
@@ -1074,7 +1254,7 @@ export interface components {
             /** @description true = client connects to the media URL directly; false = streamed through the server proxy */
             direct: boolean;
             /**
-             * @description url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId) or qq (resolved on demand from qqMid)
+             * @description url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId), qq (resolved on demand from qqMid) or storage (remote cloud storage reference)
              * @example url
              */
             source: string;
@@ -1101,6 +1281,12 @@ export interface components {
             artist?: string | null;
             /** @description Cover image URL for audio items (shown in the player) */
             cover?: string | null;
+            /** @description Cloud storage connection id when source is storage (null after the connection is deleted) */
+            storageId?: string | null;
+            /** @description Display name of the cloud storage connection */
+            storageName?: string | null;
+            /** @description Path of the cloud object relative to the connection root */
+            remotePath?: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -1130,7 +1316,7 @@ export interface components {
             /** @description Playback mode for media links; true = direct client connection, false/omitted = server proxy */
             direct?: boolean;
             /**
-             * @description url (default), bilibili, netease or qq
+             * @description url (default), bilibili, netease, qq or storage
              * @example url
              */
             source?: string;
@@ -1157,6 +1343,10 @@ export interface components {
             artist?: string | null;
             /** @description Cover image URL for audio items */
             cover?: string | null;
+            /** @description Cloud storage connection id (required when source is storage) */
+            storageId?: string | null;
+            /** @description Path relative to the connection root (required when source is storage; url is generated by the server) */
+            remotePath?: string | null;
         };
         RoomFileUpdateRequest: {
             name: string;
@@ -1311,7 +1501,7 @@ export interface components {
         };
         QqResolveResponse: {
             /**
-             * @description Always song
+             * @description song or playlist
              * @example song
              */
             kind: string;
@@ -2756,7 +2946,7 @@ export interface operations {
     resolveQqMusic: {
         parameters: {
             query: {
-                /** @description QQ Music song link (y.qq.com songDetail URL) or bare song mid */
+                /** @description QQ Music song/playlist link (songDetail or playlist URL), playlist id, or bare song mid */
                 input: string;
             };
             header?: never;
@@ -2843,6 +3033,274 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             /** @description Upstream QQ Music request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCloudStorages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Storage connections without secrets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudStorageListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createCloudStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudStorageCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created storage connection (with the connection test result) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudStorage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteCloudStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateCloudStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudStorageCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated storage connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudStorage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    testCloudStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Updated storage connection with test result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudStorage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listCloudStorageEntries: {
+        parameters: {
+            query?: {
+                /** @description Directory path relative to the connection root (empty for root) */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                storageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Directory entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudStorageEntryListResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description Storage upstream failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    scanCloudStorageMedia: {
+        parameters: {
+            query?: {
+                path?: string;
+                category?: "watch" | "listen";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                storageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching media files */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudStorageScanResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description Storage upstream failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    streamCloudRoomFile: {
+        parameters: {
+            query?: {
+                /** @description JWT for media elements that cannot attach Authorization headers */
+                token?: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Partial media bytes */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Redirect to a direct/presigned URL when direct playback is enabled */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not a room member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The referenced storage connection was deleted */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Storage upstream failed */
             502: {
                 headers: {
                     [name: string]: unknown;

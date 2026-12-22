@@ -74,6 +74,10 @@ export function normalizeTrackKey(value: string): string {
 function fileNameFromUrl(url: string): string {
   try {
     const u = new URL(url, "http://localhost");
+    if (u.pathname.endsWith("/stream")) {
+      const cloudName = u.searchParams.get("name");
+      if (cloudName) return cloudName;
+    }
     const seg = u.pathname.split("/").pop() ?? "";
     return decodeURIComponent(seg);
   } catch {

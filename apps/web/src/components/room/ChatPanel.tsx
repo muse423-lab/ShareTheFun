@@ -2,15 +2,21 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import { motion, useReducedMotion } from "motion/react";
 import {
   AlertCircle,
+  Angry,
   Download,
   File as FileIcon,
+  HandHeart,
+  Heart,
   Image as ImageIcon,
   ImagePlus,
+  Laugh,
   Loader2,
   Mic,
   Paperclip,
+  PartyPopper,
   Send,
   SmilePlus,
+  ThumbsUp,
 } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -24,7 +30,16 @@ import type { ConnectionStatus } from "@/lib/realtime-client";
 import type { FileMeta, OutgoingChatMessage } from "@/lib/realtime-types";
 import { cn } from "@/lib/utils";
 
-const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "😮", "🙏"];
+// Protocol reaction glyphs (code points); the picker renders lucide icons.
+const REACTION_EMOJIS = ["\u{1F44D}", "\u2764\uFE0F", "\u{1F602}", "\u{1F389}", "\u{1F62E}", "\u{1F64F}"];
+const REACTION_ICONS: Record<string, typeof ThumbsUp> = {
+  "\u{1F44D}": ThumbsUp,
+  "\u2764\uFE0F": Heart,
+  "\u{1F602}": Laugh,
+  "\u{1F389}": PartyPopper,
+  "\u{1F62E}": Angry,
+  "\u{1F64F}": HandHeart,
+};
 const RECALL_WINDOW_MS = 120_000;
 
 export interface ChatActionResult {
@@ -296,7 +311,7 @@ export function ChatPanel({
           </p>
         ) : messages.length === 0 ? (
           <div className="flex h-full items-center justify-center">
-            <p className="rounded-xl border border-dashed border-white/12 px-4 py-3 text-center text-xs text-muted-foreground">
+            <p className="px-4 py-3 text-center text-xs text-muted-foreground">
               {t("room.chat.empty")}
             </p>
           </div>
@@ -408,19 +423,23 @@ export function ChatPanel({
                         mine && "ml-auto",
                       )}
                     >
-                      {REACTION_EMOJIS.map((emoji) => (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => {
-                            setPickerFor(null);
-                            void handleReact(msg.id, emoji);
-                          }}
-                          className="cursor-pointer rounded-lg px-1.5 py-1 text-base leading-none transition-colors hover:bg-white/[0.08]"
-                        >
-                          {emoji}
-                        </button>
-                      ))}
+                      {REACTION_EMOJIS.map((emoji) => {
+                        const Icon = REACTION_ICONS[emoji] ?? ThumbsUp;
+                        return (
+                          <button
+                            key={emoji}
+                            type="button"
+                            aria-label={emoji}
+                            onClick={() => {
+                              setPickerFor(null);
+                              void handleReact(msg.id, emoji);
+                            }}
+                            className="cursor-pointer rounded-lg p-1.5 leading-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          >
+                            <Icon className="h-4 w-4" aria-hidden />
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -431,7 +450,7 @@ export function ChatPanel({
       </div>
 
       {sendError && (
-        <p role="alert" className="shrink-0 px-4 pb-1.5 text-xs font-medium text-[#ffc3d2]">
+        <p role="alert" className="shrink-0 px-4 pb-1.5 text-xs font-medium text-danger-ink">
           {sendError}
         </p>
       )}
@@ -444,7 +463,7 @@ export function ChatPanel({
           <>
             <div className="flex h-10 flex-1 items-center gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3">
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />
-              <span className="tabular text-xs font-semibold text-[#ffc3d2]">
+              <span className="tabular text-xs font-semibold text-danger-ink">
                 {t("chat.recording")} {formatDuration(recordMs)}
               </span>
             </div>
@@ -568,7 +587,7 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
           <audio controls src={url} className="h-9 w-56 max-w-full" data-stf-voice-audio />
           <span className="text-[10px] text-muted-foreground">
             {formatBytes(meta.size)}
-            {meta.durationMs ? ` · ${formatDuration(meta.durationMs)}` : ""}
+            {meta.durationMs ? `（${formatDuration(meta.durationMs)}）` : ""}
           </span>
         </div>
       );
@@ -585,7 +604,7 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
         <div className="min-w-0">
           <p className="max-w-[180px] truncate text-xs font-semibold">{meta.name}</p>
           <p className="text-[10px] text-muted-foreground">
-            {formatBytes(meta.size)} · {t("file.clickDownload")}
+            {formatBytes(meta.size)}（{t("file.clickDownload")}）
           </p>
         </div>
       </a>
@@ -625,7 +644,7 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
           </p>
           <p className="text-[10px] text-muted-foreground">
             {formatBytes(meta.size)}
-            {meta.durationMs ? ` · ${formatDuration(meta.durationMs)}` : ""}
+            {meta.durationMs ? `（${formatDuration(meta.durationMs)}）` : ""}
           </p>
         </div>
       </div>
@@ -634,8 +653,8 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
         <div className="flex items-center gap-2">
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
             <div
-              className="h-full rounded-full bg-primary transition-[width] duration-150"
-              style={{ width: `${percent}%` }}
+              className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-150"
+              style={{ transform: `scaleX(${Math.max(0, Math.min(100, percent)) / 100})` }}
             />
           </div>
           <span className="tabular text-[10px] font-semibold text-muted-foreground">{percent}%</span>
@@ -644,7 +663,7 @@ function AttachmentContent({ kind, meta, ownerUserId, mine }: AttachmentContentP
         <div className="flex flex-col gap-1.5">
           <p
             role="alert"
-            className="flex items-center gap-1 text-[10px] font-medium text-[#ffc3d2]"
+            className="flex items-center gap-1 text-[10px] font-medium text-danger-ink"
           >
             <AlertCircle className="h-3 w-3 shrink-0" />
             {error}

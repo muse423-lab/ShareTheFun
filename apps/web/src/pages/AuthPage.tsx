@@ -97,26 +97,13 @@ export default function AuthPage() {
       </div>
       {/* Brand panel */}
       <section className="cinema-aurora force-dark relative hidden flex-col justify-between overflow-hidden p-10 lg:flex xl:p-14">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -left-24 top-1/3 h-80 w-80 rounded-full bg-primary/25 blur-3xl"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-20 bottom-10 h-96 w-96 rounded-full bg-sakura/15 blur-3xl"
-        />
-        <div
-          aria-hidden
-          className="cover-dots pointer-events-none absolute inset-0 opacity-[0.07]"
-        />
-
         <BrandLogo className="relative" />
 
         <div className="relative max-w-xl">
           <h1 className="mt-4 text-4xl font-extrabold leading-[1.18] tracking-tight text-white xl:text-[3.1rem]">
             把无聊的晚上，
             <br />
-            变成大家的<span className="text-primary">派对</span>。
+            变成大家的派对。
           </h1>
           <p className="mt-4 max-w-md text-sm leading-relaxed text-white/65">
             {t("brand.tagline")}
@@ -126,7 +113,7 @@ export default function AuthPage() {
             {FEATURES.map(({ icon: Icon, title, desc }) => (
               <div
                 key={title}
-                className="acrylic-soft reveal reveal-lift rounded-2xl p-4"
+                className="acrylic-soft rounded-2xl p-4"
               >
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/15 text-primary">
@@ -140,17 +127,14 @@ export default function AuthPage() {
           </div>
         </div>
 
-        <p className="relative text-xs text-white/40">
-          ShareTheFun · 自部署的多人实时共享房间
+        <p className="relative flex flex-wrap gap-x-2 text-xs text-white/60">
+          <span>ShareTheFun</span>
+          <span>自部署的多人实时共享房间</span>
         </p>
       </section>
 
       {/* Form panel */}
       <section className="relative flex items-center justify-center px-5 py-10 sm:px-10">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(720px_460px_at_70%_30%,var(--stf-glow-1),transparent_68%)]"
-        />
         <div className="acrylic animate-fade-up w-full max-w-[420px] rounded-3xl p-6 sm:p-8">
           <BrandLogo className="mb-8 lg:hidden" />
 
@@ -174,7 +158,7 @@ export default function AuthPage() {
                 aria-selected={mode === m}
                 onClick={() => switchMode(m)}
                 className={cn(
-                  "flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-all duration-150",
+                  "flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-colors duration-150",
                   mode === m
                     ? "bg-elevated text-foreground shadow-card"
                     : "text-muted-foreground hover:text-foreground",
@@ -261,7 +245,7 @@ export default function AuthPage() {
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground transition-colors hover:text-foreground"
+                className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -290,7 +274,7 @@ export default function AuthPage() {
             {formError && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-[#ffc3d2]"
+                className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-danger-ink"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                 <span>{formError}</span>
@@ -316,7 +300,7 @@ export default function AuthPage() {
             <button
               type="button"
               onClick={() => switchMode(mode === "login" ? "register" : "login")}
-              className="cursor-pointer font-semibold text-primary hover:text-primary-hover hover:underline"
+              className="inline-flex h-8 -my-1 items-center rounded-md px-1.5 align-middle cursor-pointer font-semibold text-accent hover:underline"
             >
               {t(mode === "login" ? "auth.switch.registerAction" : "auth.switch.loginAction")}
             </button>

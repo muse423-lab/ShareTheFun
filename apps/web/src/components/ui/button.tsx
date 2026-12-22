@@ -6,20 +6,20 @@ import { handleRevealMove } from "@/lib/reveal";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "reveal inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-primary/70 focus-visible:ring-offset-2 focus-visible:ring-offset-night disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "reveal inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-night disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-glow hover:bg-primary-hover active:translate-y-px",
+          "bg-primary text-primary-foreground hover:bg-primary-hover",
         secondary:
-          "border border-white/10 bg-elevated text-foreground hover:border-primary/30 hover:bg-white/[0.08]",
+          "border border-border bg-surface text-foreground hover:bg-muted",
         outline:
-          "border border-white/12 bg-transparent text-foreground hover:border-white/25 hover:bg-white/[0.06]",
-        ghost: "text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",
+          "border border-border bg-transparent text-foreground hover:bg-muted",
+        ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
         destructive:
-          "border border-destructive/35 bg-destructive/15 text-destructive hover:bg-destructive/25",
-        link: "text-primary underline-offset-4 hover:underline",
+          "border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20",
+        link: "text-accent underline-offset-4 hover:underline",
       },
       size: {
         default: "h-10 px-4",

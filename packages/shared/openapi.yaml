@@ -1314,6 +1314,256 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /api/v1/auth/me/storages:
+    get:
+      operationId: listCloudStorages
+      tags: [storage]
+      summary: List the current user's remote storage connections
+      responses:
+        "200":
+          description: Storage connections without secrets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloudStorageListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createCloudStorage
+      tags: [storage]
+      summary: Create a remote storage connection and test it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloudStorageCreateRequest"
+      responses:
+        "201":
+          description: Created storage connection (with the connection test result)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloudStorage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/auth/me/storages/{storageId}:
+    patch:
+      operationId: updateCloudStorage
+      tags: [storage]
+      summary: Update a remote storage connection and re-test it
+      parameters:
+        - name: storageId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloudStorageCreateRequest"
+      responses:
+        "200":
+          description: Updated storage connection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloudStorage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteCloudStorage
+      tags: [storage]
+      summary: Delete a remote storage connection (room references stay but become unavailable)
+      parameters:
+        - name: storageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/auth/me/storages/{storageId}/test:
+    post:
+      operationId: testCloudStorage
+      tags: [storage]
+      summary: Test a storage connection and persist the status
+      parameters:
+        - name: storageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated storage connection with test result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloudStorage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/auth/me/storages/{storageId}/entries:
+    get:
+      operationId: listCloudStorageEntries
+      tags: [storage]
+      summary: List entries in a directory of a storage connection
+      parameters:
+        - name: storageId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Directory path relative to the connection root (empty for root)
+      responses:
+        "200":
+          description: Directory entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloudStorageEntryListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          description: Storage upstream failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/me/storages/{storageId}/scan:
+    get:
+      operationId: scanCloudStorageMedia
+      tags: [storage]
+      summary: Recursively collect playable media under a remote directory (up to 200)
+      parameters:
+        - name: storageId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [watch, listen]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Matching media files
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloudStorageScanResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          description: Storage upstream failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/rooms/{code}/files/{fileId}/stream:
+    get:
+      operationId: streamCloudRoomFile
+      tags: [files]
+      summary: Stream a cloud-backed room file (proxied with Range, or redirect when direct)
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: token
+          in: query
+          required: false
+          schema:
+            type: string
+          description: JWT for media elements that cannot attach Authorization headers
+      responses:
+        "200":
+          description: Media bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial media bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "302":
+          description: Redirect to a direct/presigned URL when direct playback is enabled
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a room member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "410":
+          description: The referenced storage connection was deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Storage upstream failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   parameters:
     Limit:
@@ -1561,6 +1811,146 @@ components:
           type: string
           minLength: 1
           description: Validate token produced by the Yidun captcha widget
+    CloudStorage:
+      type: object
+      required: [id, name, type, endpoint, bucket, rootPath, publicBaseUrl, status, statusMessage, referenceCount, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          enum: [minio, openlist, webdav]
+        endpoint:
+          type: string
+          description: Storage service endpoint/base URL
+        bucket:
+          type: string
+          description: MinIO/S3 bucket (empty for WebDAV/OpenList)
+        rootPath:
+          type: string
+          description: Optional directory prefix/root inside the storage
+        publicBaseUrl:
+          type: string
+          description: Optional public URL prefix used for direct playback on WebDAV/OpenList
+        status:
+          type: string
+          enum: [valid, invalid, untested]
+        statusMessage:
+          type: string
+        referenceCount:
+          type: integer
+          description: Number of room files currently referencing this connection
+        lastCheckedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CloudStorageListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CloudStorage"
+    CloudStorageCreateRequest:
+      type: object
+      required: [name, type, endpoint]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        type:
+          type: string
+          enum: [minio, openlist, webdav]
+        endpoint:
+          type: string
+          maxLength: 2048
+          description: MinIO endpoint (scheme://host:port) or WebDAV/OpenList base URL
+        bucket:
+          type: string
+          maxLength: 255
+          description: MinIO bucket name
+        rootPath:
+          type: string
+          maxLength: 1024
+          description: Optional root directory/prefix inside the storage
+        publicBaseUrl:
+          type: string
+          maxLength: 2048
+          description: Optional public URL prefix for WebDAV/OpenList direct playback
+        accessKey:
+          type: string
+          description: MinIO access key; omit/empty on update to keep the stored value
+        secretKey:
+          type: string
+          description: MinIO secret key; omit/empty on update to keep the stored value
+        region:
+          type: string
+          description: Optional MinIO region
+        token:
+          type: string
+          description: OpenList API token (or omitted when using username/password)
+        username:
+          type: string
+          description: WebDAV/OpenList username; omit/empty on update to keep the stored value
+        password:
+          type: string
+          description: WebDAV/OpenList password; omit/empty on update to keep the stored value
+    CloudStorageEntry:
+      type: object
+      required: [name, path, isDir, size]
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+          description: Path relative to the storage connection root
+        isDir:
+          type: boolean
+        size:
+          type: integer
+          format: int64
+        modifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+        mediaType:
+          type: string
+          description: vod, audio or lyric for scan results; empty otherwise
+    CloudStorageEntryListResponse:
+      type: object
+      required: [path, items]
+      properties:
+        path:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CloudStorageEntry"
+    CloudStorageScanResponse:
+      type: object
+      required: [path, category, items, truncated]
+      properties:
+        path:
+          type: string
+        category:
+          type: string
+          enum: [watch, listen]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CloudStorageEntry"
+        truncated:
+          type: boolean
     UpdateProfileRequest:
       type: object
       required: [displayName, email, avatarUrl]
@@ -1908,7 +2298,7 @@ components:
           description: true = client connects to the media URL directly; false = streamed through the server proxy
         source:
           type: string
-          description: "url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId) or qq (resolved on demand from qqMid)"
+          description: "url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId), qq (resolved on demand from qqMid) or storage (remote cloud storage reference)"
           example: url
         bvid:
           type: string
@@ -1941,6 +2331,18 @@ components:
           type: string
           nullable: true
           description: Cover image URL for audio items (shown in the player)
+        storageId:
+          type: string
+          nullable: true
+          description: Cloud storage connection id when source is storage (null after the connection is deleted)
+        storageName:
+          type: string
+          nullable: true
+          description: Display name of the cloud storage connection
+        remotePath:
+          type: string
+          nullable: true
+          description: Path of the cloud object relative to the connection root
         createdAt:
           type: string
           format: date-time
@@ -1993,7 +2395,7 @@ components:
           description: Playback mode for media links; true = direct client connection, false/omitted = server proxy
         source:
           type: string
-          description: "url (default), bilibili, netease or qq"
+          description: "url (default), bilibili, netease, qq or storage"
           example: url
         bvid:
           type: string
@@ -2026,6 +2428,14 @@ components:
           type: string
           nullable: true
           description: Cover image URL for audio items
+        storageId:
+          type: string
+          nullable: true
+          description: Cloud storage connection id (required when source is storage)
+        remotePath:
+          type: string
+          nullable: true
+          description: Path relative to the connection root (required when source is storage; url is generated by the server)
     RoomFileUpdateRequest:
       type: object
       required: [name]

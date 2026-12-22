@@ -10,6 +10,7 @@ import {
   Clock,
   Eraser,
   Loader2,
+  Pencil,
   Play,
   Send,
   Trash2,
@@ -271,7 +272,7 @@ export function DrawView({
                 className={cn(
                   "tabular inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold",
                   remainingSec <= 15
-                    ? "border-destructive/40 bg-destructive/10 text-[#ffc3d2]"
+                    ? "border-destructive/40 bg-destructive/10 text-danger-ink"
                     : "border-white/8 bg-white/[0.04] text-foreground",
                 )}
               >
@@ -372,7 +373,7 @@ export function DrawView({
                     </span>
                     <span
                       data-stf-secret-word={priv?.word ?? ""}
-                      className="rounded-lg bg-primary/15 px-2.5 py-0.5 text-base font-bold tracking-widest text-primary"
+                      className="rounded-lg bg-primary/15 px-2.5 py-0.5 text-base font-bold text-primary"
                     >
                       {priv?.word ?? "…"}
                     </span>
@@ -385,7 +386,7 @@ export function DrawView({
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[11px] text-muted-foreground">{t("feature.draw")}</span>
-                    <span className="font-bold tracking-[0.35em] text-foreground">
+                    <span className="font-bold text-foreground">
                       {(state.wordMask ?? "").split("").join(" ")}
                     </span>
                     {state.category && (
@@ -403,12 +404,13 @@ export function DrawView({
               </div>
 
               <div className="draw-canvas-area relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                <div className="draw-canvas-frame relative overflow-hidden rounded-[20px] border-[10px] border-[#fbf7ec] bg-white shadow-float">
+                <div className="draw-canvas-frame relative overflow-hidden rounded-[20px] border-[10px] border-canvas-paper bg-qr-paper shadow-float">
                   <canvas
                     ref={canvasRef}
                     width={CANVAS_W}
                     height={CANVAS_H}
                     data-stf-canvas
+                    aria-label="你画我猜画布"
                     className={cn(
                       "absolute inset-0 h-full w-full touch-none rounded-xl",
                       canDraw ? "cursor-crosshair" : "cursor-default",
@@ -419,7 +421,7 @@ export function DrawView({
                     onPointerCancel={handlePointerUp}
                   />
                   {phase === "roundEnd" && (
-                    <div className="force-dark absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/60 p-4 text-center backdrop-blur-[2px]">
+                    <div className="force-dark absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/60 p-4 text-center">
                       <p className="acrylic rounded-2xl px-5 py-2 text-xl font-bold text-foreground">
                         {t("draw.answer", { word: state.revealedWord ?? "" })}
                       </p>
@@ -560,7 +562,7 @@ export function DrawView({
           )}
 
           {error && (
-            <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-[#ffc3d2]">
+            <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-danger-ink">
               {error}
             </p>
           )}
@@ -583,9 +585,9 @@ export function DrawView({
                     {p.name}
                     {p.userId === currentUserId ? ` (${t("gomoku.you")})` : ""}
                     {p.userId === state?.drawerId &&
-                    (phase === "choosing" || phase === "drawing")
-                      ? " ✏️"
-                      : ""}
+                    (phase === "choosing" || phase === "drawing") && (
+                      <Pencil className="ml-1 inline h-3 w-3 text-primary" aria-hidden />
+                    )}
                   </span>
                   <span className="tabular font-mono font-semibold text-primary">
                     {scores[p.userId] ?? 0}

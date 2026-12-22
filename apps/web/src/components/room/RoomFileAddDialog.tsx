@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
   AlertCircle,
   Check,
+  Cloud,
   Disc3,
   Globe,
   Link2,
@@ -43,13 +44,18 @@ import {
   type NeteaseSelection,
 } from "./NeteaseParsePanel";
 import {
+  CloudStoragePicker,
+  MAX_CLOUD_PICKER_FILES,
+  type CloudPickerSelection,
+} from "./CloudStoragePicker";
+import {
   MAX_QQ_PLAYLIST_SELECTION,
   QQMusicParsePanel,
   qqMusicSelectionKey,
   type QQMusicSelection,
 } from "./QQMusicParsePanel";
 
-type AddMode = "link" | "upload" | "folder" | "bilibili" | "netease" | "iptv" | "qqmusic";
+type AddMode = "link" | "upload" | "folder" | "bilibili" | "netease" | "iptv" | "qqmusic" | "cloud";
 type LinkMediaType = "vod" | "live" | "audio";
 
 const IPTV_DEFAULT_URL = "https://iptv-org.github.io/iptv/index.m3u";
@@ -172,6 +178,8 @@ export function RoomFileAddDialog({
   const [iptvReload, setIptvReload] = useState(0);
   const iptvReqRef = useRef(0);
 
+  const [cloudSelection, setCloudSelection] = useState<CloudPickerSelection | null>(null);
+
   const [duration, setDuration] = useState("");
   const [watchFiles, setWatchFiles] = useState<File[]>([]);
   const [audioFiles, setAudioFiles] = useState<File[]>([]);
@@ -224,6 +232,7 @@ export function RoomFileAddDialog({
       setIptvSelected({});
       setIptvBatchMode("proxy");
       setIptvReload(0);
+      setCloudSelection(null);
       setDuration("");
       setWatchFiles([]);
       setAudioFiles([]);
@@ -788,6 +797,53 @@ export function RoomFileAddDialog({
     }
   }
 
+  // ---- Cloud storage add ----
+  async function handleCloudAdd() {
+    if (!cloudSelection || cloudSelection.files.length === 0) {
+      setError(t("cloud.picker.noneSelected"));
+      return;
+    }
+    setPending(true);
+    setError(null);
+    let created = false;
+    try {
+      let targetParent = parentId;
+      if (cloudSelection.kind === "folder") {
+        const folderName = (cloudSelection.folderName || "云存储").slice(0, 80);
+        const folder = await api.rooms.createFolder(code, {
+          name: folderName,
+          parentId,
+          category,
+        });
+        targetParent = folder.id;
+        created = true;
+      }
+      for (const file of cloudSelection.files.slice(0, MAX_CLOUD_PICKER_FILES)) {
+        await api.rooms.createItem(code, {
+          name: file.name.slice(0, 80),
+          url: "",
+          mediaType: file.mediaType,
+          duration: 0,
+          direct: file.direct,
+          parentId: targetParent,
+          source: "storage",
+          storageId: cloudSelection.storageId,
+          remotePath: file.remotePath,
+          artist: file.artist || null,
+          cover: null,
+        });
+        created = true;
+      }
+      onCreated();
+      onOpenChange(false);
+    } catch (err) {
+      if (created) onCreated();
+      setError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      setPending(false);
+    }
+  }
+
   // ---- Upload file pickers ----
   function handleWatchFile(e: ChangeEvent<HTMLInputElement>) {
     const next = Array.from(e.target.files ?? []);
@@ -840,6 +896,10 @@ export function RoomFileAddDialog({
     }
     if (mode === "netease") {
       await handleNeteaseAdd();
+      return;
+    }
+    if (mode === "cloud") {
+      await handleCloudAdd();
       return;
     }
     if (mode === "iptv") {
@@ -1029,12 +1089,14 @@ export function RoomFileAddDialog({
           ["upload", "room.files.add.mode.uploadVideo", Upload],
           ["bilibili", "room.files.add.mode.bilibili", Tv],
           ["iptv", "room.files.add.mode.iptv", Globe],
+          ["cloud", "room.files.add.mode.cloud", Cloud],
         ]
       : [
           ["link", "room.files.add.mode.link", Link2],
           ["upload", "room.files.add.mode.uploadAudio", Upload],
           ["netease", "room.files.add.mode.netease", Music2],
           ["qqmusic", "room.files.add.mode.qqmusic", Disc3],
+          ["cloud", "room.files.add.mode.cloud", Cloud],
         ];
 
   let submitLabel = t("room.files.add.submit.link");
@@ -1058,6 +1120,13 @@ export function RoomFileAddDialog({
         ? t("qqmusic.parse.addSelected", { count: selectedQQ.length })
         : t("qqmusic.parse.add");
     submitDisabled = busy || qqLoading || !qqInfo || selectedQQ.length === 0;
+  } else if (mode === "cloud") {
+    const count = cloudSelection?.files.length ?? 0;
+    submitLabel =
+      cloudSelection?.kind === "folder"
+        ? t("cloud.picker.importFolderCount", { count })
+        : t("cloud.picker.addSelected", { count });
+    submitDisabled = busy || count === 0;
   } else if (mode === "link" && detectedLinkTarget) {
     submitDisabled = true;
   }
@@ -1072,6 +1141,7 @@ export function RoomFileAddDialog({
     (mode === "bilibili" && biliInfo) ||
     (mode === "netease" && neteaseInfo) ||
     (mode === "qqmusic" && qqInfo?.kind === "playlist") ||
+    (mode === "cloud" && Boolean(cloudSelection)) ||
     mode === "iptv";
   const selectedCount =
     mode === "bilibili"
@@ -1080,7 +1150,9 @@ export function RoomFileAddDialog({
         ? selectedIptv.length
         : mode === "qqmusic"
           ? selectedQQ.length
-          : selectedNetease.length;
+          : mode === "cloud"
+            ? (cloudSelection?.files.length ?? 0)
+            : selectedNetease.length;
 
   const typeOptions: [LinkMediaType, MessageKey][] =
     category === "watch"
@@ -1098,7 +1170,7 @@ export function RoomFileAddDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[80vh] w-[90vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden acrylic rounded-2xl focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
           {/* Fixed header */}
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/8 px-6 pb-4 pt-6">
@@ -1114,7 +1186,6 @@ export function RoomFileAddDialog({
                 <span className="truncate font-semibold text-foreground">
                   {parentName || t("room.files.root")}
                 </span>
-                <span className="shrink-0 text-muted-foreground/50">·</span>
                 <span className="shrink-0 font-semibold text-primary">
                   {t(categoryLabelKey(category))}
                 </span>
@@ -1140,6 +1211,7 @@ export function RoomFileAddDialog({
                       disabled={busy}
                       onClick={() => {
                         setMode(value);
+                        if (value === "cloud") setCloudSelection(null);
                         setError(null);
                       }}
                       className={cn(
@@ -1156,7 +1228,7 @@ export function RoomFileAddDialog({
                 </div>
               )}
 
-              {mode !== "bilibili" && mode !== "netease" && mode !== "iptv" && mode !== "qqmusic" && !multiUpload && (
+              {mode !== "bilibili" && mode !== "netease" && mode !== "iptv" && mode !== "qqmusic" && mode !== "cloud" && !multiUpload && (
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="file-add-name">
                     {mode === "folder"
@@ -1543,7 +1615,7 @@ export function RoomFileAddDialog({
                       value={iptvGroup}
                       onChange={(e) => setIptvGroup(e.target.value)}
                       aria-label={t("iptv.groupLabel")}
-                      className="h-8 max-w-[180px] cursor-pointer rounded-lg border border-white/10 bg-white/[0.03] px-2 text-xs text-foreground outline-none focus:border-primary/50"
+                      className="h-8 max-w-[180px] cursor-pointer rounded-lg border border-white/10 bg-white/[0.03] px-2 text-xs text-foreground outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/30"
                     >
                       <option value="">{t("iptv.allGroups")}</option>
                       {iptvGroups.map((g) => (
@@ -1588,7 +1660,7 @@ export function RoomFileAddDialog({
                     </div>
                   ) : iptvError ? (
                     <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-5 text-center">
-                      <p className="text-xs font-medium text-[#ffc3d2]">{iptvError}</p>
+                      <p className="text-xs font-medium text-danger-ink">{iptvError}</p>
                       <Button
                         type="button"
                         size="sm"
@@ -1657,6 +1729,13 @@ export function RoomFileAddDialog({
                     </>
                   )}
                 </div>
+              )}
+
+              {mode === "cloud" && (
+                <CloudStoragePicker
+                  category={category}
+                  onSelectionChange={setCloudSelection}
+                />
               )}
 
               {mode === "qqmusic" && (
@@ -1768,7 +1847,7 @@ export function RoomFileAddDialog({
               <div className="flex shrink-0 px-6 pb-2">
                 <p
                   role="alert"
-                  className="flex w-full items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
+                  className="flex w-full items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-danger-ink"
                 >
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                   {error}

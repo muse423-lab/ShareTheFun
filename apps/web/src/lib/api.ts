@@ -58,6 +58,15 @@ export type PlatformBindingListResponse =
   components["schemas"]["PlatformBindingListResponse"];
 export type BindingQrStartResponse = components["schemas"]["BindingQrStartResponse"];
 export type BindingQrStatusResponse = components["schemas"]["BindingQrStatusResponse"];
+export type CloudStorage = components["schemas"]["CloudStorage"];
+export type CloudStorageListResponse = components["schemas"]["CloudStorageListResponse"];
+export type CloudStorageCreateRequest = components["schemas"]["CloudStorageCreateRequest"];
+export type CloudStorageEntry = components["schemas"]["CloudStorageEntry"];
+export type CloudStorageEntryListResponse =
+  components["schemas"]["CloudStorageEntryListResponse"];
+export type CloudStorageScanResponse = components["schemas"]["CloudStorageScanResponse"];
+export type CloudStorageType = components["schemas"]["CloudStorage"]["type"];
+export type CloudStorageStatus = components["schemas"]["CloudStorage"]["status"];
 
 /** Error thrown for non-2xx API responses, carrying the server error envelope. */
 export class ApiError extends Error {
@@ -183,6 +192,41 @@ export const api = {
       ),
     remove: (platform: "bilibili" | "netease" | "qq") =>
       request<void>(`/auth/me/bindings/${platform}`, { method: "DELETE" }),
+  },
+
+  storage: {
+    list: () => request<CloudStorageListResponse>("/auth/me/storages"),
+    create: (body: CloudStorageCreateRequest) =>
+      request<CloudStorage>("/auth/me/storages", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    update: (storageId: string, body: CloudStorageCreateRequest) =>
+      request<CloudStorage>(`/auth/me/storages/${encodeURIComponent(storageId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    remove: (storageId: string) =>
+      request<void>(`/auth/me/storages/${encodeURIComponent(storageId)}`, {
+        method: "DELETE",
+      }),
+    test: (storageId: string) =>
+      request<CloudStorage>(`/auth/me/storages/${encodeURIComponent(storageId)}/test`, {
+        method: "POST",
+      }),
+    entries: (storageId: string, path = "") =>
+      request<CloudStorageEntryListResponse>(
+        `/auth/me/storages/${encodeURIComponent(storageId)}/entries`,
+        { query: { path } },
+      ),
+    scan: (
+      storageId: string,
+      opts: { path?: string; category: "watch" | "listen"; limit?: number },
+    ) =>
+      request<CloudStorageScanResponse>(
+        `/auth/me/storages/${encodeURIComponent(storageId)}/scan`,
+        { query: opts },
+      ),
   },
 
   rtc: {

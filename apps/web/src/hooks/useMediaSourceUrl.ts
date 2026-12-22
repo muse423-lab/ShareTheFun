@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import { t } from "@/i18n";
 import { api, ApiError } from "@/lib/api";
-import { playbackMediaUrl, type MediaFormat } from "@/lib/media-source";
+import {
+  isCloudStreamUrl,
+  playbackMediaUrl,
+  withAuthToken,
+  type MediaFormat,
+} from "@/lib/media-source";
 
 export interface MediaSourceDescriptor {
   url: string;
@@ -59,6 +64,51 @@ export function useMediaSourceUrl({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  const isCloudStream = Boolean(url) && isCloudStreamUrl(url);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+
+  // Cloud-backed room files report missing files, expired connections and
+  // upstream permissions as HTTP errors on the stream endpoint. Probe with a
+  // cheap HEAD so the player can show the backend's specific message instead
+  // of a generic media error.
+  useEffect(() => {
+    if (!isCloudStream) {
+      setCloudLoading(false);
+      setCloudError(null);
+      return;
+    }
+    let cancelled = false;
+    setCloudLoading(true);
+    setCloudError(null);
+    fetch(withAuthToken(url), {
+      method: "HEAD",
+      redirect: "manual",
+      credentials: "same-origin",
+    })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) return;
+        if (res.ok || res.status === 206) return;
+        let message = "";
+        try {
+          const data = (await res.json()) as { error?: { message?: string } };
+          message = data.error?.message ?? "";
+        } catch {
+          // non-JSON error body
+        }
+        setCloudError(message || t("media.error.load"));
+      })
+      .catch(() => {
+        // Let the media element try; transient probe failures are not fatal.
+      })
+      .finally(() => {
+        if (!cancelled) setCloudLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isCloudStream, url, nonce]);
 
   useEffect(() => {
     if (!isBilibili && !isNetease && !isBilibiliLive && !isQQMusic) return;
@@ -99,9 +149,18 @@ export function useMediaSourceUrl({
   const refresh = useCallback(() => setNonce((n) => n + 1), []);
 
   if (!isBilibili && !isNetease && !isBilibiliLive && !isQQMusic) {
+    if (cloudError) {
+      return {
+        mediaUrl: "",
+        loading: false,
+        error: cloudError,
+        refresh,
+        formatHint: null,
+      };
+    }
     return {
-      mediaUrl: url ? playbackMediaUrl(url, direct) : "",
-      loading: false,
+      mediaUrl: url && !cloudLoading ? playbackMediaUrl(url, direct) : "",
+      loading: cloudLoading,
       error: null,
       refresh,
       formatHint: null,

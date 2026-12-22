@@ -141,9 +141,17 @@ func TestWatchRejectsBadURL(t *testing.T) {
 			assertUserErr(t, err, "invalid_url")
 		}
 	}
-	// Relay paths are allowed for W4 local media.
+	// Relay paths and cloud-backed room file streams are allowed for the
+	// media library (media elements authenticate with a query token).
 	if _, err := apply(t, act, act.NewState(), "source.set", map[string]any{"url": "/api/v1/relay/abc"}, 1); err != nil {
 		t.Errorf("relay url rejected: %v", err)
+	}
+	cloudURL := "/api/v1/rooms/ABC123/files/0b3b0f0e-8b2a-4a6f-9a5d-9f0c1c2d3e4f/stream?name=Movie.mp4"
+	if _, err := apply(t, act, act.NewState(), "source.set", map[string]any{"url": cloudURL}, 1); err != nil {
+		t.Errorf("cloud stream url rejected: %v", err)
+	}
+	if _, err := apply(t, act, act.NewState(), "source.set", map[string]any{"url": "/api/v1/rooms/ABC123/files/not-a-file/stream"}, 1); err == nil {
+		t.Error("malformed cloud stream url should be rejected")
 	}
 }
 

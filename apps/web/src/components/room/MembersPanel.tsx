@@ -156,7 +156,7 @@ export function MembersPanel({ code, members, online, currentUserId, speaking }:
               >
                 <div
                   className={cn(
-                    "relative shrink-0 rounded-full transition-all",
+                    "relative shrink-0 rounded-full transition-colors",
                     isSpeaking && "speaking-ring",
                   )}
                 >
@@ -271,7 +271,7 @@ export function MembersPanel({ code, members, online, currentUserId, speaking }:
                   setMenu(null);
                   setConfirm({ kind: "kick", member: liveMenuMember });
                 }}
-                className={cn(MENU_ITEM_CLASS, "text-[#ffc3d2] hover:bg-destructive/10")}
+                className={cn(MENU_ITEM_CLASS, "text-danger-ink hover:bg-destructive/10")}
               >
                 <UserMinus className="h-3.5 w-3.5" />
                 {t("room.members.kick")}

@@ -2,22 +2,15 @@ import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-const GRADIENTS = [
-  "from-primary to-accent",
-  "from-accent to-primary",
-  "from-mint to-sky",
-  "from-accent to-mint",
-  "from-primary to-sky",
-  "from-mint to-accent",
-];
+const TINTS = ["bg-muted", "bg-secondary"];
 
-/** Deterministic cool gradient derived from a name. */
+/** Deterministic neutral tint derived from a name (flat, no gradient). */
 export function avatarGradient(seed: string): string {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) {
     hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   }
-  return GRADIENTS[hash % GRADIENTS.length];
+  return TINTS[hash % TINTS.length];
 }
 
 export type AvatarSize = "xs" | "sm" | "md" | "lg" | "xl";
@@ -50,8 +43,8 @@ export function UserAvatar({ name, avatarUrl, size = "md", className }: UserAvat
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/15 font-bold text-[#081226]",
-        !showImage && `bg-gradient-to-br ${avatarGradient(displayName)}`,
+        "flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-border font-bold text-foreground",
+        !showImage && avatarGradient(displayName),
         SIZE_CLASSES[size],
         className,
       )}

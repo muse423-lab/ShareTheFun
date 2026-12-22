@@ -101,8 +101,8 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
           className={cn(
             "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border",
             color === "white"
-              ? "border-[#b8ae9c] bg-[#f7f2e7] text-[#2a1c0e]"
-              : "border-[#3b3440] bg-[#17151c] text-white/80",
+              ? "border-stone-light-line bg-stone-light text-stone-light-ink"
+              : "border-stone-dark-line bg-stone-dark text-white/80",
           )}
         >
           {color === "black" ? "●" : "○"}
@@ -145,12 +145,12 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
               />
               {statusText}
               {resultReason && (
-                <span className="text-[10px] font-medium text-muted-foreground">· {resultReason}</span>
+                <span className="text-[10px] font-medium text-muted-foreground">{resultReason}</span>
               )}
               {pending && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
             </span>
             <span className="tabular font-mono text-[11px] text-muted-foreground">
-              {size}路 · {t("weiqi.moves")} {state.moveCount ?? 0}
+              {size} 路 {t("weiqi.moves")} {state.moveCount ?? 0}
             </span>
           </div>
 
@@ -162,7 +162,7 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
               aria-label={t("feature.weiqi")}
               data-stf-weiqi-board
             >
-              <rect x="2" y="2" width={total - 4} height={total - 4} rx="20" fill="#e8cf9e" stroke="#4a2f1b" strokeWidth="8" />
+              <rect x="2" y="2" width={total - 4} height={total - 4} rx="20" fill="var(--color-wood-light)" stroke="var(--color-wood-frame-mid)" strokeWidth="8" />
               {Array.from({ length: size }, (_, i) => (
                 <g key={`grid-${i}`}>
                   <line
@@ -170,7 +170,7 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
                     y1={py(i)}
                     x2={px(size - 1)}
                     y2={py(i)}
-                    stroke="#5a3b22"
+                    stroke="var(--color-wood-frame)"
                     strokeWidth="1.2"
                     opacity="0.75"
                   />
@@ -179,14 +179,14 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
                     y1={py(0)}
                     x2={px(i)}
                     y2={py(size - 1)}
-                    stroke="#5a3b22"
+                    stroke="var(--color-wood-frame)"
                     strokeWidth="1.2"
                     opacity="0.75"
                   />
                 </g>
               ))}
               {starPoints(size).map(([r, c]) => (
-                <circle key={`star-${r}-${c}`} cx={px(c)} cy={py(r)} r={Math.max(2.6, CELL * 0.08)} fill="#5a3b22" />
+                <circle key={`star-${r}-${c}`} cx={px(c)} cy={py(r)} r={Math.max(2.6, CELL * 0.08)} fill="var(--color-wood-frame)" />
               ))}
 
               {board.map((row, r) =>
@@ -195,20 +195,20 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
                   const isBlack = cell === 1;
                   return (
                     <g key={`stone-${r}-${c}`} pointerEvents="none">
-                      <circle cx={px(c) + 1.2} cy={py(r) + 2} r={CELL * 0.46} fill="rgba(0,0,0,0.2)" />
+                      <circle cx={px(c) + 1.2} cy={py(r) + 2} r={CELL * 0.46} fill="var(--color-black)" fillOpacity="0.2" />
                       <circle
                         cx={px(c)}
                         cy={py(r)}
                         r={CELL * 0.45}
-                        fill={isBlack ? "#17151c" : "#f7f2e7"}
-                        stroke={isBlack ? "#3b3440" : "#b8ae9c"}
+                        fill={isBlack ? "var(--color-stone-dark)" : "var(--color-stone-light)"}
+                        stroke={isBlack ? "var(--color-stone-dark-line)" : "var(--color-stone-light-line)"}
                         strokeWidth="1.5"
                       />
                       <circle
                         cx={px(c) - CELL * 0.14}
                         cy={py(r) - CELL * 0.14}
                         r={CELL * 0.1}
-                        fill={isBlack ? "rgba(255,255,255,0.30)" : "rgba(255,255,255,0.95)"}
+                        fill="var(--color-stone-light)" fillOpacity={isBlack ? 0.3 : 0.95}
                       />
                     </g>
                   );
@@ -274,7 +274,7 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
               <span className="text-xs text-muted-foreground">{t("weiqi.spectator")}</span>
             )}
             {error && (
-              <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
+              <p role="alert" className="text-xs font-medium text-danger-ink">
                 {error}
               </p>
             )}

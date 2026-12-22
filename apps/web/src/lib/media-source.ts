@@ -19,12 +19,17 @@ export function withAuthToken(url: string): string {
  */
 export function detectMediaFormat(rawUrl: string, opts: { live?: boolean } = {}): MediaFormat {
   let pathname = rawUrl;
+  let cloudName = "";
   try {
-    pathname = new URL(rawUrl, "http://localhost").pathname;
+    const parsed = new URL(rawUrl, "http://localhost");
+    pathname = parsed.pathname;
+    if (pathname.endsWith("/stream")) {
+      cloudName = parsed.searchParams.get("name") ?? "";
+    }
   } catch {
     // keep raw string
   }
-  const lower = pathname.toLowerCase();
+  const lower = (cloudName || pathname).toLowerCase();
   if (lower.endsWith(".m3u8")) return "hls";
   if (lower.endsWith(".flv")) return "flv";
   if (opts.live) return "hls";
@@ -36,13 +41,23 @@ export function isRelayUrl(rawUrl: string): boolean {
   return rawUrl.startsWith("/api/v1/relay/");
 }
 
+/** Cloud-backed room files stream from a same-origin room file endpoint. */
+export function isCloudStreamUrl(rawUrl: string): boolean {
+  return /^\/api\/v1\/rooms\/[^/]+\/files\/[^/\s]+\/stream(?:\?|$)/.test(rawUrl);
+}
+
+/** URLs served by this server itself (relay uploads and cloud file streams). */
+export function isLocalMediaUrl(rawUrl: string): boolean {
+  return isRelayUrl(rawUrl) || isCloudStreamUrl(rawUrl);
+}
+
 /**
  * Remote media is streamed through the server proxy (CORS, mixed-content,
  * Range and HLS playlist rewriting are all handled there). Relayed uploads are
  * served directly.
  */
 export function proxiedMediaUrl(rawUrl: string): string {
-  if (isRelayUrl(rawUrl)) return withAuthToken(rawUrl);
+  if (isLocalMediaUrl(rawUrl)) return withAuthToken(rawUrl);
   return withAuthToken(`/api/v1/proxy/media?url=${encodeURIComponent(rawUrl)}`);
 }
 
@@ -52,6 +67,9 @@ export function proxiedMediaUrl(rawUrl: string): string {
  * same-origin server proxy.
  */
 export function playbackMediaUrl(rawUrl: string, direct?: boolean): string {
+  // Cloud stream links decide proxy vs. direct on the server (302 for direct),
+  // so they always keep the auth token on the same-origin stream endpoint.
+  if (isCloudStreamUrl(rawUrl)) return withAuthToken(rawUrl);
   if (direct) return rawUrl;
   return proxiedMediaUrl(rawUrl);
 }

@@ -441,7 +441,7 @@ function MemberRoomView({
 
   return (
     <div className="min-h-screen bg-night">
-      <header className="sticky top-0 z-30 border-b border-white/8 bg-night/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-border bg-night">
         <div className="page-container flex h-16 items-center justify-between gap-2 sm:gap-3">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Button
@@ -463,7 +463,6 @@ function MemberRoomView({
                     ? t("rooms.card.public")
                     : t("rooms.card.private")}
                 </span>
-                <span>·</span>
                 <span className="truncate">{t("rooms.card.owner", { name: room.ownerName })}</span>
               </div>
             </div>
@@ -474,7 +473,7 @@ function MemberRoomView({
               type="button"
               onClick={onCopy}
               title={t("room.code.copy")}
-              className="tabular hidden cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 font-mono text-[11px] font-semibold tracking-widest text-foreground/90 transition-colors hover:border-white/20 hover:bg-white/[0.07] sm:inline-flex"
+              className="tabular hidden cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-foreground/90 transition-colors hover:border-white/20 hover:bg-white/[0.07] sm:inline-flex"
             >
               {copied ? (
                 <Check className="h-3 w-3 text-mint" />
@@ -573,7 +572,7 @@ function MemberRoomView({
                   {tab.label}
                   {tab.dot && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
                   {panelTab === tab.key && (
-                    <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" />
+                    <span className="room-accent-bg absolute inset-x-2 bottom-0 h-0.5 rounded-full" />
                   )}
                 </button>
               ))}
@@ -619,7 +618,7 @@ function MemberRoomView({
 
         {/* Mobile bottom navigation */}
         {!isDesktop && (
-          <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/8 bg-night/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+          <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/8 bg-night pb-[env(safe-area-inset-bottom)]">
             <div
               className={cn(
                 "mx-auto grid h-14 max-w-lg px-2",
@@ -700,7 +699,7 @@ function RoomEntryCard({ room, title, desc, pending, error, onSubmit }: RoomEntr
             {room.description && (
               <p className="mt-1 text-xs text-muted-foreground">{room.description}</p>
             )}
-            <p className="tabular mt-2 font-mono text-lg font-semibold tracking-[0.3em] text-primary">
+            <p className="room-accent-text tabular mt-2 font-mono text-lg font-semibold">
               {room.code}
             </p>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
@@ -735,7 +734,7 @@ function RoomEntryCard({ room, title, desc, pending, error, onSubmit }: RoomEntr
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-[#ffc3d2]"
+              className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm font-medium text-danger-ink"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
               <span>{error}</span>

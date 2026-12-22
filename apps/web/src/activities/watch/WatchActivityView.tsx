@@ -530,7 +530,7 @@ export function WatchActivityView({
         <div
           data-stf-watch-pos={pos.toFixed(3)}
           data-stf-watch-duration={dur}
-          className="relative min-h-0 w-full flex-1 overflow-hidden bg-[#050508]"
+          className="force-dark relative min-h-0 w-full flex-1 overflow-hidden bg-stage-dark"
         >
             <div
               ref={containerRef}
@@ -539,13 +539,13 @@ export function WatchActivityView({
             />
 
             <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-wrap items-start gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-sm">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/90">
                 {isLive ? <Radio className="h-3 w-3" /> : <Tv className="h-3 w-3" />}
                 {statusLabel}
               </span>
               <span
                 data-stf-clock-offset
-                className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/85 backdrop-blur-sm"
+                className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/85"
               >
                 <Clock className="h-3 w-3" />
                 {clockSynced
@@ -554,14 +554,14 @@ export function WatchActivityView({
               </span>
             </div>
             <div className="pointer-events-none absolute right-3 top-3 z-10 max-w-[55%]">
-              <span className="block truncate rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-sm">
+              <span className="block truncate rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/90">
                 {source?.title || t("feature.watch")}
               </span>
             </div>
 
             {resolvingSource && (
               <div className="pointer-events-none absolute left-1/2 top-14 z-10 -translate-x-1/2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-black/65 px-3 py-1 text-[11px] font-medium text-primary backdrop-blur-sm">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-black/65 px-3 py-1 text-[11px] font-medium text-primary">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   {t("media.preparing")}
                 </span>
@@ -570,7 +570,7 @@ export function WatchActivityView({
 
             {gated && !sync.needsGesture && (
               <div className="pointer-events-none absolute left-1/2 top-14 z-10 -translate-x-1/2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-black/65 px-3 py-1 text-[11px] font-medium text-primary backdrop-blur-sm">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-black/65 px-3 py-1 text-[11px] font-medium text-primary">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   {t("media.preparing")}
                 </span>
@@ -589,7 +589,7 @@ export function WatchActivityView({
             {shownError && (
               <p
                 role="alert"
-                className="pointer-events-none absolute bottom-20 left-1/2 z-20 flex max-w-[90%] -translate-x-1/2 items-center gap-1.5 rounded-full border border-destructive/35 bg-black/70 px-3 py-1 text-xs font-medium text-[#ffc3d2] backdrop-blur-sm"
+                className="pointer-events-none absolute bottom-20 left-1/2 z-20 flex max-w-[90%] -translate-x-1/2 items-center gap-1.5 rounded-full border border-destructive/35 bg-black/70 px-3 py-1 text-xs font-medium text-danger-ink"
               >
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                 {shownError}

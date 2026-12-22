@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
 } from "react";
 import {
   AlertCircle,
@@ -77,78 +76,6 @@ function trackSignature(track: {
     track.neteaseId ?? 0,
   ].join("\u001f");
 }
-
-const LISTEN_PARTICLES: {
-  left: string;
-  top: string;
-  size: number;
-  color: string;
-  blur: number;
-  delay: string;
-  duration: string;
-  dx: string;
-  dy: string;
-  opacity: number;
-}[] = [
-  { left: "6%", top: "18%", size: 4, color: "var(--color-primary)", blur: 0.4, delay: "0s", duration: "9s", dx: "12px", dy: "-26px", opacity: 0.7 },
-  { left: "13%", top: "62%", size: 3, color: "var(--color-mint)", blur: 0.2, delay: "1.4s", duration: "11s", dx: "-10px", dy: "-22px", opacity: 0.65 },
-  { left: "21%", top: "30%", size: 5, color: "var(--color-accent)", blur: 1.2, delay: "2.2s", duration: "13s", dx: "8px", dy: "-32px", opacity: 0.45 },
-  { left: "29%", top: "76%", size: 3, color: "var(--color-sky)", blur: 0.4, delay: "0.8s", duration: "10s", dx: "14px", dy: "-20px", opacity: 0.6 },
-  { left: "36%", top: "12%", size: 2, color: "#ffffff", blur: 0, delay: "3.1s", duration: "8s", dx: "-6px", dy: "-18px", opacity: 0.55 },
-  { left: "42%", top: "46%", size: 4, color: "var(--color-primary)", blur: 1, delay: "1.9s", duration: "12s", dx: "10px", dy: "-28px", opacity: 0.42 },
-  { left: "49%", top: "70%", size: 2, color: "var(--color-mint)", blur: 0.2, delay: "4.2s", duration: "9s", dx: "-8px", dy: "-24px", opacity: 0.55 },
-  { left: "56%", top: "20%", size: 5, color: "var(--color-accent)", blur: 1.4, delay: "0.5s", duration: "14s", dx: "12px", dy: "-30px", opacity: 0.4 },
-  { left: "63%", top: "58%", size: 3, color: "var(--color-sky)", blur: 0.5, delay: "2.8s", duration: "11s", dx: "-12px", dy: "-22px", opacity: 0.55 },
-  { left: "70%", top: "14%", size: 4, color: "var(--color-primary)", blur: 0.8, delay: "3.7s", duration: "10s", dx: "8px", dy: "-26px", opacity: 0.5 },
-  { left: "77%", top: "66%", size: 2, color: "#ffffff", blur: 0, delay: "1.1s", duration: "8s", dx: "10px", dy: "-18px", opacity: 0.5 },
-  { left: "84%", top: "32%", size: 5, color: "var(--color-accent)", blur: 1.6, delay: "2.4s", duration: "15s", dx: "-10px", dy: "-34px", opacity: 0.38 },
-  { left: "91%", top: "74%", size: 3, color: "var(--color-mint)", blur: 0.4, delay: "0.3s", duration: "12s", dx: "8px", dy: "-24px", opacity: 0.6 },
-  { left: "95%", top: "22%", size: 3, color: "var(--color-sky)", blur: 0.6, delay: "3.4s", duration: "10s", dx: "-10px", dy: "-20px", opacity: 0.5 },
-  { left: "17%", top: "86%", size: 4, color: "var(--color-accent)", blur: 1.2, delay: "4.6s", duration: "13s", dx: "8px", dy: "-28px", opacity: 0.4 },
-  { left: "58%", top: "88%", size: 2, color: "var(--color-sky)", blur: 0.2, delay: "2.0s", duration: "9s", dx: "-6px", dy: "-20px", opacity: 0.55 },
-];
-
-/** Builds a closed, organically wavy ring path (not a perfect circle). */
-function wavyRingPath(radius: number, seed: number, samples = 120): string {
-  const cx = 200;
-  const cy = 200;
-  const harmonics = [
-    { k: 3, amp: 0.055, phase: seed * 1.7 },
-    { k: 5, amp: 0.032, phase: seed * 0.9 + 1.3 },
-    { k: 7, amp: 0.018, phase: seed * 2.3 + 2.1 },
-    { k: 11, amp: 0.01, phase: seed * 0.4 + 0.7 },
-  ];
-  const pts = Array.from({ length: samples }, (_, i) => {
-    const theta = (i / samples) * Math.PI * 2;
-    const wobble = harmonics.reduce(
-      (sum, h) => sum + Math.sin(theta * h.k + h.phase) * h.amp,
-      0,
-    );
-    const r = radius * (1 + wobble);
-    return [cx + Math.cos(theta) * r, cy + Math.sin(theta) * r] as const;
-  });
-  const at = (i: number) => pts[((i % samples) + samples) % samples];
-  let d = `M ${at(0)[0].toFixed(1)} ${at(0)[1].toFixed(1)}`;
-  for (let i = 0; i < samples; i++) {
-    const p0 = at(i - 1);
-    const p1 = at(i);
-    const p2 = at(i + 1);
-    const p3 = at(i + 2);
-    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
-    const c1y = p1[1] + (p2[1] - p0[1]) / 6;
-    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
-    const c2y = p2[1] - (p3[1] - p1[1]) / 6;
-    d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
-  }
-  return `${d} Z`;
-}
-
-const SOUND_WAVES = [
-  { radius: 168, seed: 1.1, width: 1.6, gradient: "listen-wave-grad-cyan", className: "listen-wave-drift-1", duration: "19s", delay: "-2s" },
-  { radius: 186, seed: 2.7, width: 1.4, gradient: "listen-wave-grad-pink", className: "listen-wave-drift-2", duration: "27s", delay: "-9s" },
-  { radius: 207, seed: 4.3, width: 1.2, gradient: "listen-wave-grad-ice", className: "listen-wave-drift-3", duration: "23s", delay: "-5s" },
-  { radius: 224, seed: 5.9, width: 1, gradient: "listen-wave-grad-violet", className: "listen-wave-drift-4", duration: "33s", delay: "-14s" },
-] as const;
 
 function modeLabelKey(mode: ListenPlayMode): MessageKey {
   if (mode === "one") return "activity.listen.mode.one";
@@ -499,7 +426,7 @@ export function ListenView({
             {t("activity.listen.emptyDesc")}
           </p>
           {shownError && (
-            <p role="alert" className="text-xs font-medium text-[#ffc3d2]">
+            <p role="alert" className="text-xs font-medium text-danger-ink">
               {shownError}
             </p>
           )}
@@ -512,139 +439,24 @@ export function ListenView({
               {t("activity.listen.vipShared")}
             </span>
           )}
-          {/* Dark studio backdrop with neon glow, bokeh particles and depth of field */}
-          <div aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-            {current.cover && (
-              <img
-                src={current.cover}
-                alt=""
-                aria-hidden
-                draggable={false}
-                referrerPolicy="no-referrer"
-                className="absolute -left-[10%] top-1/2 h-[125%] w-[52%] max-w-[540px] -translate-y-1/2 scale-125 object-cover opacity-[0.14] blur-[100px] saturate-150"
-              />
-            )}
-            <div className="listen-glow-primary absolute bottom-[12%] left-[18%] h-16 w-[38%] -translate-x-1/2 rounded-[100%] blur-3xl" />
-            <div className="listen-glow-accent absolute bottom-[11%] right-[10%] h-14 w-[32%] rounded-[100%] blur-3xl" />
-            <div className="listen-stage-vignette absolute inset-0" />
-            <div className="listen-bottom-fade absolute inset-x-0 bottom-0 h-36" />
-            {LISTEN_PARTICLES.map((p, i) => (
-              <span
-                key={i}
-                className="listen-particle absolute rounded-full"
-                style={
-                  {
-                    left: p.left,
-                    top: p.top,
-                    width: p.size,
-                    height: p.size,
-                    backgroundColor: p.color,
-                    boxShadow: `0 0 ${p.size * 3}px ${p.color}`,
-                    filter: p.blur > 0 ? `blur(${p.blur}px)` : undefined,
-                    "--p-delay": p.delay,
-                    "--p-duration": p.duration,
-                    "--p-dx": p.dx,
-                    "--p-dy": p.dy,
-                    "--p-opacity": p.opacity,
-                  } as unknown as CSSProperties
-                }
-              />
-            ))}
-          </div>
-
           <div className="listen-stage-grid listen-no-playlist relative z-10">
             <div className="listen-pair relative flex min-h-0 min-w-0">
-            {/* Left: rotating vinyl disc, concentric sound waves and neon aura */}
+            {/* Left: rotating vinyl disc */}
             <div className="force-dark relative hidden min-h-0 w-[360px] shrink-0 items-center justify-center p-5 xl:flex">
-              {/* Neon blue/magenta blooms */}
-              <div
-                aria-hidden
-                className="listen-glow-primary pointer-events-none absolute left-[18%] top-[42%] h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
-              />
-              <div
-                aria-hidden
-                className="listen-glow-accent pointer-events-none absolute left-[82%] top-[58%] h-48 w-48 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
-              />
-              <div
-                aria-hidden
-                className={cn(
-                  "pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[102.5%] max-w-[500px] -translate-x-1/2 -translate-y-1/2",
-                  !isPlaying && "listen-rings-paused",
-                )}
-              >
-                {/* Organic, irregular sound wave rings */}
-                <svg
-                  aria-hidden
-                  viewBox="0 0 400 400"
-                  className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-                >
-                  <defs>
-                    <linearGradient id="listen-wave-grad-cyan" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="var(--color-primary)" stopOpacity="0.85" />
-                      <stop offset="55%" stopColor="var(--color-primary)" stopOpacity="0.35" />
-                      <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0.7" />
-                    </linearGradient>
-                    <linearGradient id="listen-wave-grad-pink" x1="1" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.75" />
-                      <stop offset="50%" stopColor="var(--color-accent)" stopOpacity="0.3" />
-                      <stop offset="100%" stopColor="var(--color-primary)" stopOpacity="0.65" />
-                    </linearGradient>
-                    <linearGradient id="listen-wave-grad-ice" x1="0" y1="1" x2="1" y2="0">
-                      <stop offset="0%" stopColor="var(--color-sky)" stopOpacity="0.6" />
-                      <stop offset="50%" stopColor="var(--color-primary)" stopOpacity="0.3" />
-                      <stop offset="100%" stopColor="var(--color-primary)" stopOpacity="0.55" />
-                    </linearGradient>
-                    <linearGradient id="listen-wave-grad-violet" x1="1" y1="1" x2="0" y2="0">
-                      <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.5" />
-                      <stop offset="55%" stopColor="var(--color-sky)" stopOpacity="0.22" />
-                      <stop offset="100%" stopColor="var(--color-primary)" stopOpacity="0.5" />
-                    </linearGradient>
-                  </defs>
-                  {SOUND_WAVES.map((wave, i) => (
-                    <g
-                      key={i}
-                      className={cn("listen-wave-path", wave.className)}
-                      style={{ animationDuration: wave.duration, animationDelay: wave.delay }}
-                    >
-                      <path
-                        d={wavyRingPath(wave.radius, wave.seed)}
-                        fill="none"
-                        stroke={`url(#${wave.gradient})`}
-                        strokeWidth={wave.width}
-                        strokeLinecap="round"
-                      />
-                    </g>
-                  ))}
-                </svg>
-              </div>
-              {/* Slowly rotating neon aura ring */}
-              <div
-                aria-hidden
-                className={cn(
-                  "pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[107%] max-w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-90",
-                  !isPlaying && "listen-aura-spin-paused",
-                )}
-              >
-                <div className="listen-aura-ring listen-aura-spin h-full w-full rounded-full" />
-              </div>
               <div className="listen-vinyl-ring relative flex aspect-square w-full max-w-[480px] items-center justify-center rounded-full p-[3px]">
                 <div
                   data-stf-vinyl
                   data-playing={isPlaying ? "true" : "false"}
                   className={cn(
-                    "animate-vinyl-spin relative flex h-full w-full items-center justify-center rounded-full border border-black/60 bg-[radial-gradient(circle_at_30%_24%,rgba(255,255,255,0.24),transparent_32%),repeating-radial-gradient(circle_at_center,#040812_0px,#040812_2px,#0d1730_3px,#040812_4px)] shadow-[inset_0_0_28px_rgba(0,0,0,0.75)]",
+                    "animate-vinyl-spin relative flex h-full w-full items-center justify-center rounded-full border border-white/10 bg-stage-dark",
                     !isPlaying && "vinyl-paused",
                   )}
                 >
-                  <div
-                    aria-hidden
-                    className="listen-vinyl-glow absolute inset-0 rounded-full mix-blend-screen"
-                  />
                   <div aria-hidden className="absolute inset-[12%] rounded-full border border-white/[0.08]" />
                   <div aria-hidden className="absolute inset-[23%] rounded-full border border-white/[0.06]" />
                   <div
                     data-stf-vinyl-icon
-                    className="relative flex aspect-square h-[52%] w-[52%] items-center justify-center overflow-hidden rounded-full border-2 border-white/65 bg-[#eef4ff] shadow-[0_0_0_6px_rgba(5,10,24,0.78),0_12px_30px_rgba(0,0,0,0.5)]"
+                    className="relative flex aspect-square h-[52%] w-[52%] items-center justify-center overflow-hidden rounded-full border-2 border-white/65 bg-sleeve"
                   >
                     {current.cover ? (
                       <img
@@ -766,7 +578,7 @@ export function ListenView({
                       <li
                         key={track.id}
                         className={cn(
-                          "group flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-all",
+                          "group flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-colors",
                           active
                             ? "listen-queue-active ring-1 ring-inset ring-primary/25"
                             : "hover:bg-white/[0.05]",
@@ -780,7 +592,7 @@ export function ListenView({
                         >
                           <span
                             className={cn(
-                              "relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-[#eef4ff] shadow-card",
+                              "relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-sleeve shadow-card",
                               active ? "border-primary/50" : "border-white/10",
                             )}
                           >
@@ -834,7 +646,7 @@ export function ListenView({
           {shownError && (
             <p
               role="alert"
-              className="relative flex shrink-0 items-center justify-center gap-1.5 border-t border-white/8 px-4 py-2 text-xs font-medium text-[#ffc3d2]"
+              className="relative flex shrink-0 items-center justify-center gap-1.5 border-t border-white/8 px-4 py-2 text-xs font-medium text-danger-ink"
             >
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
               {shownError}
@@ -876,7 +688,7 @@ export function ListenView({
                 </Button>
                 <Button
                   size="icon"
-                  className="h-10 w-10 rounded-full shadow-glow"
+                  className="h-10 w-10 rounded-full"
                   onClick={() => void send(isPlaying ? "pause" : "play")}
                   disabled={!canControl || pending}
                   title={

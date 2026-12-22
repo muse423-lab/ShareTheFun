@@ -70,9 +70,10 @@ export function ScreenActivityView({ envelope, canControl, sendAction }: Activit
   }
 
   return (
-    <div className="relative h-full min-h-[360px] w-full overflow-hidden bg-black">
+    <div className="force-dark relative h-full min-h-[360px] w-full overflow-hidden bg-stage-dark">
       <video
         ref={videoRef}
+        poster="/poster.svg"
         className="absolute inset-0 h-full w-full object-contain"
         muted
         playsInline
@@ -90,9 +91,9 @@ export function ScreenActivityView({ envelope, canControl, sendAction }: Activit
       )}
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-3">
-        <span className="max-w-[60%] truncate rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-sm">
-          {t("feature.screen")}
-          {state?.title ? ` · ${state.title}` : ""}
+        <span className="inline-flex max-w-[60%] items-center gap-1.5 truncate rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white/90">
+          <span>{t("feature.screen")}</span>
+          {state?.title ? <span className="truncate">{state.title}</span> : null}
         </span>
         {(isPresenter || canControl) && (
           <Button
@@ -108,7 +109,7 @@ export function ScreenActivityView({ envelope, canControl, sendAction }: Activit
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-2 p-3">
-        <p className="max-w-[70%] rounded-md border border-white/10 bg-black/55 px-2 py-1 text-[11px] text-white/75 backdrop-blur-sm">
+        <p className="max-w-[70%] rounded-md border border-white/10 bg-black/55 px-2 py-1 text-[11px] text-white/75">
           {isPresenter
             ? t("screen.hint.presenter")
             : t("screen.hint.viewer", { name: presenterName })}

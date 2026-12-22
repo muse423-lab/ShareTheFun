@@ -87,7 +87,7 @@ export function QQMusicParsePanel({
         className="flex flex-col items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-5 text-center"
         data-stf-qqmusic-panel
       >
-        <p className="text-xs font-medium text-[#ffc3d2]">{error}</p>
+        <p className="text-xs font-medium text-danger-ink">{error}</p>
         <Button type="button" size="sm" variant="outline" onClick={onRetry}>
           <RefreshCw className="h-3.5 w-3.5" />
           {t("qqmusic.parse.retry")}
@@ -111,7 +111,7 @@ export function QQMusicParsePanel({
               src={song.cover.replace(/^http:\/\//i, "https://")}
               alt=""
               referrerPolicy="no-referrer"
-              loading="lazy"
+              loading="eager"
               className="h-14 w-14 shrink-0 rounded-lg border border-white/10 object-cover"
             />
           )}
@@ -130,8 +130,8 @@ export function QQMusicParsePanel({
             </p>
             <p className="mt-1 truncate text-[11px] text-muted-foreground">
               {song.artists || "—"}
-              {song.album ? ` · ${song.album}` : ""}
-              {song.duration > 0 ? ` · ${formatClock(song.duration)}` : ""}
+              {song.album ? `（${song.album}）` : ""}
+              {song.duration > 0 ? `（${formatClock(song.duration)}）` : ""}
             </p>
           </div>
         </div>
@@ -185,7 +185,7 @@ export function QQMusicParsePanel({
           </p>
           <p className="mt-1 truncate text-[11px] text-muted-foreground">
             {info.creator ? t("qqmusic.parse.creator", { name: info.creator }) : ""}
-            {info.creator ? " · " : ""}
+            {info.creator ? " " : ""}
             {t("qqmusic.parse.songCount", { count: info.songs.length })}
           </p>
         </div>

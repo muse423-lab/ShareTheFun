@@ -61,10 +61,6 @@ export function StagePanel({
       data-stf-stage
       className="stage-surface relative flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl border border-white/8 shadow-card lg:min-h-0"
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(640px_320px_at_50%_32%,var(--stf-glow-1),transparent_72%)]"
-      />
       {stageActive && StageView && plugin ? (
         <>
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/8 px-4 py-2.5 sm:px-5">
@@ -75,7 +71,7 @@ export function StagePanel({
               </span>
               {stage.updatedBy && (
                 <span className="text-[11px] text-muted-foreground">
-                  · {t("activity.updatedBy", { name: stage.updatedBy })}
+                  {t("activity.updatedBy", { name: stage.updatedBy })}
                 </span>
               )}
             </div>

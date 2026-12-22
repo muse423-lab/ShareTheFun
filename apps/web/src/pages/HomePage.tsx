@@ -133,7 +133,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-night">
       {/* Top navigation */}
-      <header className="sticky top-0 z-30 border-b border-white/8 bg-night/70 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-border bg-night">
         <div className="page-container flex h-16 items-center justify-between">
           <BrandLogo />
           <div className="flex items-center gap-2 sm:gap-3">
@@ -191,7 +191,7 @@ export default function HomePage() {
         {/* Lobby heading */}
         <section className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-primary bg-clip-text text-3xl font-extrabold tracking-tight text-transparent sm:text-[34px]">
+            <h1 className="text-3xl font-extrabold tracking-tight text-foreground sm:text-[34px]">
               {t("home.lobby.title")}
             </h1>
             <p className="mt-1.5 text-sm text-muted-foreground">{t("home.lobby.subtitle")}</p>
@@ -227,38 +227,40 @@ export default function HomePage() {
               )}
             </div>
 
-            <form onSubmit={handleJoin} className="flex items-start gap-2">
-              <div className="relative">
-                <Hash className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={joinCode}
-                  onChange={(e) => {
-                    setJoinCode(e.target.value.toUpperCase());
-                    setJoinError(null);
-                  }}
-                  placeholder={t("home.card.join.placeholder")}
-                  maxLength={8}
-                  aria-label={t("home.card.join.title")}
-                  className="w-full pl-9 font-mono uppercase tracking-widest sm:w-44"
-                />
-              </div>
-              <Button type="submit" variant="secondary" className="shrink-0">
-                {t("home.card.join.button")}
-              </Button>
-            </form>
+            <div className="flex items-center gap-2">
+              <form onSubmit={handleJoin} className="flex min-w-0 flex-1 items-center gap-2 lg:flex-none">
+                <div className="relative min-w-0 flex-1 sm:flex-none">
+                  <Hash className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={joinCode}
+                    onChange={(e) => {
+                      setJoinCode(e.target.value.toUpperCase());
+                      setJoinError(null);
+                    }}
+                    placeholder={t("home.card.join.placeholder")}
+                    maxLength={8}
+                    aria-label={t("home.card.join.title")}
+                    className="w-full pl-9 font-mono sm:w-44"
+                  />
+                </div>
+                <Button type="submit" variant="secondary" className="shrink-0">
+                  {t("home.card.join.button")}
+                </Button>
+              </form>
 
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={refresh}
-              title={t("rooms.refresh")}
-              aria-label={t("rooms.refresh")}
-              className="shrink-0"
-            >
-              <RefreshCw
-                className={cn("h-4 w-4", activeQuery.isFetching && "animate-spin")}
-              />
-            </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={refresh}
+                title={t("rooms.refresh")}
+                aria-label={t("rooms.refresh")}
+                className="shrink-0"
+              >
+                <RefreshCw
+                  className={cn("h-4 w-4", activeQuery.isFetching && "animate-spin")}
+                />
+              </Button>
+            </div>
           </div>
           {joinError && (
             <p className="mt-2 text-xs font-medium text-destructive">{joinError}</p>
@@ -316,7 +318,7 @@ export default function HomePage() {
                   setActiveTag(null);
                 }}
                 className={cn(
-                  "flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-4 text-sm font-semibold transition-all duration-150",
+                  "flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-4 text-sm font-semibold transition-colors duration-150",
                   tab === key
                     ? "bg-elevated text-foreground shadow-card"
                     : "text-muted-foreground hover:text-foreground",
@@ -379,7 +381,12 @@ export default function HomePage() {
               )}
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div
+              className={cn(
+                "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+                !(rooms.length % 4 === 1 && rooms.length % 3 !== 1) && "xl:grid-cols-4",
+              )}
+            >
               {rooms.map((room, index) => (
                 <RoomCard
                   key={room.id}
@@ -398,9 +405,9 @@ export default function HomePage() {
           )}
         </section>
 
-        <footer className="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-white/6 pt-5 text-[11px] text-muted-foreground/70">
+        <footer className="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5 text-[11px] text-muted-foreground">
           <span>{t("home.footer.status.w2")}</span>
-          <span>ShareTheFun · MIT</span>
+          <span className="flex gap-2"><span>ShareTheFun</span><span>MIT</span></span>
         </footer>
       </main>
 

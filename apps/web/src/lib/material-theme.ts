@@ -1,11 +1,11 @@
 /**
- * Material You–inspired dynamic color engine (zero dependencies).
+ * Tonal palette + room accent engine (zero dependencies).
  *
- * A single source color (a room's theme color) is expanded into five tonal
- * palettes (accent 1–3 + neutral 1–2), each with 13 lightness variants, and
- * mapped onto the semantic CSS variables used by Tailwind utilities.
- * Colors are generated in OKLCH so perceptual lightness stays predictable and
- * every text/surface pair is contrast-checked to WCAG AA (>= 4.5:1).
+ * A room's theme color is expanded into five tonal palettes (accent 1–3 +
+ * neutral 1–2), each with 13 lightness steps. The semantic CSS variables use
+ * a GitHub Primer–inspired neutral system (grey canvas, white panels, one
+ * blue link/focus accent, a clover-green primary action); the room theme
+ * color only tints `--color-room-accent` for cards and room chrome.
  *
  * Both a dark and a light semantic mapping are supported; the active mode is
  * persisted in localStorage and can be toggled at runtime.
@@ -232,12 +232,6 @@ export function ensureContrast(fg: string, bg: string, minimum = 4.5): string {
   return target;
 }
 
-function alpha(hex: string, a: number): string {
-  const { r, g, b } = hexToRgb(hex);
-  const to = (v: number) => Math.round(clamp(v, 0, 1) * 255);
-  return `rgba(${to(r)}, ${to(g)}, ${to(b)}, ${a})`;
-}
-
 function rgbTriplet(hex: string): string {
   const { r, g, b } = hexToRgb(hex);
   return `${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}`;
@@ -264,8 +258,6 @@ export function buildThemeTokens(
     neutral2: buildScale(clamp(neutralChroma * 1.5, 0.012, 0.045), withHue(src.h + 24)),
   };
 
-  const neutral = (l: number, scale = 1) => oklchToHex(l, neutralChroma * scale, h1);
-
   const vars: Record<string, string> = {};
   for (const [name, scale] of [
     ["accent-1", palette.accent1],
@@ -279,136 +271,89 @@ export function buildThemeTokens(
     }
   }
 
-  if (mode === "light") {
-    const night = neutral(0.945);
-    const background = neutral(0.972);
-    const surface = neutral(0.93);
-    const panel = neutral(0.992);
-    const elevated = "#ffffff";
-    const muted = neutral(0.895);
-    const foreground = ensureContrast(neutral(0.18), surface, 7);
-    const mutedForeground = ensureContrast(
-      ensureContrast(neutral(0.43), surface, 4.5),
-      panel,
-      4.5,
-    );
-    const primary = ensureContrast(palette.accent1[500], surface, 4.5);
-    const primaryHover = ensureContrast(palette.accent1[400], surface, 4.5);
-    const primaryDeep = ensureContrast(palette.accent1[600], surface, 4.5);
-    const primaryFg = ensureContrast(neutral(0.99), primary, 4.5);
-    const secondary = oklchToHex(0.915, accentChroma * 0.5, h1);
-    const secondaryFg = ensureContrast(oklchToHex(0.36, accentChroma, h1), secondary, 4.5);
-    const accent = ensureContrast(palette.accent2[500], surface, 4.5);
-    const accentFg = ensureContrast(neutral(0.99), accent, 4.5);
-    const accent3Text = ensureContrast(palette.accent3[500], surface, 4.5);
-    const destructive = ensureContrast("#c81e4a", surface, 4.5);
-    const destructiveFg = ensureContrast(neutral(0.99), destructive, 4.5);
-    const borderBase = neutral(0.22);
-    const inputBase = neutral(0.22);
+  // Room theme color: a single solid accent for room cards and chrome.
+  const roomAccent = ensureContrast(palette.accent1[600], "#ffffff", 3);
 
+  if (mode === "light") {
     Object.assign(vars, {
-      "--color-night": night,
-      "--color-background": background,
-      "--color-surface": surface,
-      "--color-panel": panel,
-      "--color-elevated": elevated,
-      "--color-card": panel,
-      "--color-card-foreground": foreground,
-      "--color-foreground": foreground,
-      "--color-muted": muted,
-      "--color-muted-foreground": mutedForeground,
-      "--color-primary": primary,
-      "--color-primary-foreground": primaryFg,
-      "--color-primary-hover": primaryHover,
-      "--color-primary-deep": primaryDeep,
-      "--color-secondary": secondary,
-      "--color-secondary-foreground": secondaryFg,
-      "--color-accent": accent,
-      "--color-accent-foreground": accentFg,
-      "--color-honey": accent,
-      "--color-sakura": accent,
-      "--color-mint": accent3Text,
-      "--color-sky": accent3Text,
-      "--color-destructive": destructive,
-      "--color-destructive-foreground": destructiveFg,
-      "--color-border": alpha(borderBase, 0.14),
-      "--color-input": alpha(inputBase, 0.2),
-      "--color-ring": primary,
+      "--color-night": "#f6f8fa",
+      "--color-background": "#ffffff",
+      "--color-surface": "#f6f8fa",
+      "--color-panel": "#ffffff",
+      "--color-elevated": "#ffffff",
+      "--color-card": "#ffffff",
+      "--color-card-foreground": "#1f2328",
+      "--color-foreground": "#1f2328",
+      "--color-muted": "#eaeef2",
+      "--color-muted-foreground": "#59636e",
+      "--color-primary": "#1a7f37",
+      "--color-primary-foreground": "#ffffff",
+      "--color-primary-hover": "#1f883d",
+      "--color-primary-deep": "#116329",
+      "--color-secondary": "#f6f8fa",
+      "--color-secondary-foreground": "#1f2328",
+      "--color-accent": "#0969da",
+      "--color-accent-foreground": "#ffffff",
+      "--color-accent-ink": "#ffffff",
+      "--color-honey": "#9a6700",
+      "--color-sakura": "#8250df",
+      "--color-mint": "#1a7f37",
+      "--color-sky": "#0969da",
+      "--color-destructive": "#cf222e",
+      "--color-destructive-foreground": "#ffffff",
+      "--color-border": "#d1d9e0",
+      "--color-input": "#6e7781",
+      "--color-ring": "#0969da",
+      "--color-room-accent": roomAccent,
       "--stf-accent-1": palette.accent1[500],
       "--stf-accent-2": palette.accent2[500],
       "--stf-accent-3": palette.accent3[500],
       "--stf-accent-rgb": rgbTriplet(palette.accent1[500]),
       "--stf-accent-2-rgb": rgbTriplet(palette.accent2[500]),
       "--stf-accent-3-rgb": rgbTriplet(palette.accent3[500]),
-      "--stf-glow-1": alpha(palette.accent1[600], 0.12),
-      "--stf-glow-2": alpha(palette.accent2[600], 0.08),
-      "--stf-glow-3": alpha(palette.accent3[600], 0.06),
     });
     return { source, mode, palette, vars };
   }
 
-  // Dark mode: deep neutral surfaces with pastel accent highlights.
-  const night = neutral(0.075);
-  const background = neutral(0.095);
-  const surface = neutral(0.125);
-  const panel = neutral(0.15);
-  const elevated = neutral(0.195);
-  const muted = neutral(0.23);
-  const foreground = neutral(0.95);
-  const mutedFg = ensureContrast(neutral(0.7), panel, 4.5);
-  const primary = ensureContrast(palette.accent1[800], panel, 4.5);
-  const primaryHover = ensureContrast(palette.accent1[900], panel, 4.5);
-  const primaryDeep = palette.accent1[700];
-  const primaryFg = ensureContrast(neutral(0.07), primary, 4.5);
-  const secondary = oklchToHex(0.24, accentChroma * 0.75, h1);
-  const secondaryFg = ensureContrast(palette.accent1[900], secondary, 4.5);
-  const accent = ensureContrast(palette.accent2[800], panel, 4.5);
-  const accentFg = ensureContrast(neutral(0.07), accent, 4.5);
-  const accent3 = ensureContrast(palette.accent3[800], panel, 4.5);
-  const foregroundOnBg = ensureContrast(foreground, background, 4.5);
-  const mutedOnPanel = ensureContrast(mutedFg, panel, 4.5);
-  const destructive = ensureContrast("#ff7a9a", panel, 4.5);
-  const destructiveFg = ensureContrast(neutral(0.07), destructive, 4.5);
-  const borderBase = neutral(0.72);
-  const inputBase = neutral(0.78);
+  // Dark mode: GitHub dark canvas, blue link accent, green primary action.
+  const darkRoomAccent = ensureContrast(palette.accent1[500], "#161b22", 3);
 
   Object.assign(vars, {
-    "--color-night": night,
-    "--color-background": background,
-    "--color-surface": surface,
-    "--color-panel": panel,
-    "--color-elevated": elevated,
-    "--color-card": panel,
-    "--color-card-foreground": foregroundOnBg,
-    "--color-foreground": foregroundOnBg,
-    "--color-muted": muted,
-    "--color-muted-foreground": mutedOnPanel,
-    "--color-primary": primary,
-    "--color-primary-foreground": primaryFg,
-    "--color-primary-hover": primaryHover,
-    "--color-primary-deep": primaryDeep,
-    "--color-secondary": secondary,
-    "--color-secondary-foreground": secondaryFg,
-    "--color-accent": accent,
-    "--color-accent-foreground": accentFg,
-    "--color-honey": accent,
-    "--color-sakura": accent,
-    "--color-mint": accent3,
-    "--color-sky": accent3,
-    "--color-destructive": destructive,
-    "--color-destructive-foreground": destructiveFg,
-    "--color-border": alpha(borderBase, 0.14),
-    "--color-input": alpha(inputBase, 0.22),
-    "--color-ring": primary,
-    "--stf-accent-1": palette.accent1[800],
-    "--stf-accent-2": palette.accent2[800],
-    "--stf-accent-3": palette.accent3[800],
-    "--stf-accent-rgb": rgbTriplet(palette.accent1[800]),
-    "--stf-accent-2-rgb": rgbTriplet(palette.accent2[800]),
-    "--stf-accent-3-rgb": rgbTriplet(palette.accent3[800]),
-    "--stf-glow-1": alpha(palette.accent1[800], 0.22),
-    "--stf-glow-2": alpha(palette.accent2[800], 0.13),
-    "--stf-glow-3": alpha(palette.accent3[800], 0.09),
+    "--color-night": "#0d1117",
+    "--color-background": "#0d1117",
+    "--color-surface": "#161b22",
+    "--color-panel": "#161b22",
+    "--color-elevated": "#1c2128",
+    "--color-card": "#161b22",
+    "--color-card-foreground": "#e6edf3",
+    "--color-foreground": "#e6edf3",
+    "--color-muted": "#21262d",
+    "--color-muted-foreground": "#9198a1",
+    "--color-primary": "#3fb950",
+    "--color-primary-foreground": "#0d1117",
+    "--color-primary-hover": "#56d364",
+    "--color-primary-deep": "#2ea043",
+    "--color-secondary": "#21262d",
+    "--color-secondary-foreground": "#e6edf3",
+    "--color-accent": "#4493f8",
+    "--color-accent-foreground": "#0d1117",
+    "--color-accent-ink": "#0d1117",
+    "--color-honey": "#d29922",
+    "--color-sakura": "#a371f7",
+    "--color-mint": "#3fb950",
+    "--color-sky": "#4493f8",
+    "--color-destructive": "#f85149",
+    "--color-destructive-foreground": "#0d1117",
+    "--color-border": "#30363d",
+    "--color-input": "#6e7681",
+    "--color-ring": "#4493f8",
+    "--color-room-accent": darkRoomAccent,
+    "--stf-accent-1": palette.accent1[500],
+    "--stf-accent-2": palette.accent2[500],
+    "--stf-accent-3": palette.accent3[500],
+    "--stf-accent-rgb": rgbTriplet(palette.accent1[500]),
+    "--stf-accent-2-rgb": rgbTriplet(palette.accent2[500]),
+    "--stf-accent-3-rgb": rgbTriplet(palette.accent3[500]),
   });
 
   return { source, mode, palette, vars };

@@ -135,7 +135,7 @@ export default function AdminPage() {
 
   return (
     <div className="min-h-screen bg-night">
-      <header className="sticky top-0 z-30 border-b border-white/8 bg-night/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-border bg-night">
         <div className="page-container flex h-16 items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <BrandLogo />
@@ -229,7 +229,7 @@ export default function AdminPage() {
               <Loader2 className="h-5 w-5 animate-spin" />
             </div>
           ) : activeQuery.isError ? (
-            <div className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-8 text-center text-sm text-[#ffc3d2]">
+            <div className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-8 text-center text-sm text-danger-ink">
               {t("admin.error.load")}
             </div>
           ) : tab === "users" ? (
@@ -264,7 +264,7 @@ export default function AdminPage() {
                         className={cn(
                           "rounded px-1.5 py-px text-[10px] font-semibold",
                           u.status === "banned"
-                            ? "border border-destructive/35 bg-destructive/10 text-[#ffc3d2]"
+                            ? "border border-destructive/35 bg-destructive/10 text-danger-ink"
                             : "border border-mint/30 bg-mint/10 text-mint",
                         )}
                       >
@@ -272,7 +272,7 @@ export default function AdminPage() {
                       </span>
                     </p>
                     <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                      {u.email ? `${u.email} · ` : ""}
+                      {u.email ? `${u.email} ` : ""}
                       {t("admin.createdAt", { date: formatDate(u.createdAt) })}
                     </p>
                   </div>
@@ -307,7 +307,7 @@ export default function AdminPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-8 gap-1.5 text-[#ffc3d2] hover:border-destructive/50 hover:text-destructive"
+                        className="h-8 gap-1.5 text-danger-ink hover:border-destructive/50 hover:text-destructive"
                         onClick={() => setDeleteUserTarget(u)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -329,7 +329,7 @@ export default function AdminPage() {
                 data-stf-admin-room={r.code}
                 className="flex flex-wrap items-center gap-3 rounded-xl border border-white/8 bg-panel px-4 py-3"
               >
-                <span className="tabular flex h-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 px-2 font-mono text-[11px] font-semibold tracking-widest text-primary">
+                <span className="tabular flex h-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 px-2 font-mono text-[11px] font-semibold text-primary">
                   {r.code}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -341,15 +341,15 @@ export default function AdminPage() {
                   </p>
                   <p className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
                     <span>{t("admin.room.owner", { name: r.ownerName })}</span>
-                    <span>· {t("admin.room.members", { count: r.memberCount })}</span>
-                    <span>· {t("admin.room.online", { count: r.onlineCount })}</span>
-                    <span>· {t("admin.createdAt", { date: formatDate(r.createdAt) })}</span>
+                    <span>{t("admin.room.members", { count: r.memberCount })}</span>
+                    <span>{t("admin.room.online", { count: r.onlineCount })}</span>
+                    <span>{t("admin.createdAt", { date: formatDate(r.createdAt) })}</span>
                   </p>
                 </div>
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-8 shrink-0 gap-1.5 text-[#ffc3d2] hover:border-destructive/50 hover:text-destructive"
+                  className="h-8 shrink-0 gap-1.5 text-danger-ink hover:border-destructive/50 hover:text-destructive"
                   onClick={() => setDeleteTarget(r)}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -406,7 +406,7 @@ export default function AdminPage() {
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-[2px]" />
+          <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/55" />
           <Dialog.Content className="fixed left-1/2 top-1/2 z-[60] max-h-[80vh] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto acrylic rounded-2xl p-6 focus:outline-none">
             <div className="flex items-start justify-between gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
@@ -457,7 +457,7 @@ export default function AdminPage() {
               {resetError && (
                 <p
                   role="alert"
-                  className="rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
+                  className="rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-danger-ink"
                 >
                   {resetError}
                 </p>

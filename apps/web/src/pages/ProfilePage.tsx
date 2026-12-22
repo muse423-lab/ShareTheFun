@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
+  HardDrive,
   Link2,
   Loader2,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
   UserCog,
 } from "lucide-react";
 
+import { StorageSettingsPanel } from "@/components/storage/StorageSettingsPanel";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,7 +57,7 @@ async function imageFileToAvatarDataUrl(file: File): Promise<string> {
   }
 }
 
-type ProfileTab = "basic" | "bindings";
+type ProfileTab = "basic" | "bindings" | "storages";
 type BindingPlatform = "bilibili" | "netease" | "qq";
 
 interface QrSession {
@@ -201,7 +203,7 @@ const PLATFORMS: {
     descKey: "profile.bindings.bilibiliDesc",
     appKey: "profile.bindings.appBilibili",
     badge: "B",
-    badgeClass: "border-[#fb7299]/45 bg-[#fb7299]/15 text-[#ffb1c9]",
+    badgeClass: "border-bili/45 bg-bili/15 text-bili-ink",
   },
   {
     id: "netease",
@@ -209,7 +211,7 @@ const PLATFORMS: {
     descKey: "profile.bindings.neteaseDesc",
     appKey: "profile.bindings.appNetease",
     badge: "云",
-    badgeClass: "border-[#ff5d5d]/45 bg-[#ff5d5d]/15 text-[#ffb8b8]",
+    badgeClass: "border-netease/45 bg-netease/15 text-netease-ink",
   },
   {
     id: "qq",
@@ -231,7 +233,8 @@ export default function ProfilePage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const tab: ProfileTab = tabParam === "bindings" ? "bindings" : "basic";
+  const tab: ProfileTab =
+    tabParam === "bindings" ? "bindings" : tabParam === "storages" ? "storages" : "basic";
   function setTab(next: ProfileTab) {
     setSearchParams({ tab: next }, { replace: true });
   }
@@ -569,14 +572,19 @@ export default function ProfilePage() {
   const tabItems = [
     ["basic", "profile.section.basic", UserCog],
     ["bindings", "profile.section.bindings", Link2],
+    ["storages", "profile.section.storages", HardDrive],
   ] as const;
   const activeTabDescKey =
-    tab === "basic" ? "profile.desc" : "profile.bindings.desc";
+    tab === "basic"
+      ? "profile.desc"
+      : tab === "storages"
+        ? "profile.storages.desc"
+        : "profile.bindings.desc";
   const activeTabLabelKey = tabItems.find(([key]) => key === tab)?.[1] ?? "profile.section.basic";
 
   return (
     <div className="min-h-screen bg-night">
-      <header className="sticky top-0 z-30 border-b border-white/8 bg-night/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-border bg-night">
         <div className="page-container flex h-16 items-center gap-3">
           <Button
             variant="ghost"
@@ -650,7 +658,7 @@ export default function ProfilePage() {
             <div
               role="tablist"
               aria-label={t("profile.title")}
-              className="grid grid-cols-2 gap-1"
+              className="grid grid-cols-3 gap-1"
             >
               {tabItems.map(([key, labelKey, Icon]) => (
                 <button
@@ -689,13 +697,13 @@ export default function ProfilePage() {
               <div className="flex flex-col gap-4 px-6 py-5">
 
               {tab === "basic" && (
-                <div className="flex flex-col gap-4">
+                <div className="flex max-w-[720px] flex-col gap-4">
                   <div className="flex flex-col gap-1.5">
                     <p className="text-xs font-medium text-muted-foreground">
                       {t("profile.avatar")}
                       {user && (
                         <span className="ml-2 font-normal text-muted-foreground/80">
-                          @{user.username} · {t("profile.usernameHint")}
+                          @{user.username} {t("profile.usernameHint")}
                         </span>
                       )}
                     </p>
@@ -830,7 +838,7 @@ export default function ProfilePage() {
                     {passwordError && (
                       <p
                         role="alert"
-                        className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
+                        className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-danger-ink"
                       >
                         <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                         {passwordError}
@@ -839,6 +847,8 @@ export default function ProfilePage() {
                   </div>
                 </div>
               )}
+
+              {tab === "storages" && <StorageSettingsPanel />}
 
               {tab === "bindings" && (
                 <div className="flex flex-col gap-3" data-stf-bindings>
@@ -883,7 +893,7 @@ export default function ProfilePage() {
                               <img
                                 src={qrSession.verifyImage}
                                 alt="QR"
-                                className="h-52 w-52 rounded-xl border border-white/15 bg-[#ffffff] p-2"
+                                className="h-52 w-52 rounded-xl border border-white/15 bg-qr-paper p-2"
                                 data-stf-bind-qr
                               />
                               <p className="text-center text-xs text-muted-foreground">
@@ -905,7 +915,7 @@ export default function ProfilePage() {
                                 : qrSession.image
                             }
                             alt="QR"
-                            className="h-52 w-52 rounded-xl border border-white/15 bg-[#ffffff] p-2"
+                            className="h-52 w-52 rounded-xl border border-white/15 bg-qr-paper p-2"
                             data-stf-bind-qr
                           />
                           <p className="text-center text-xs text-muted-foreground">
@@ -1017,7 +1027,7 @@ export default function ProfilePage() {
                                   binding.status === "valid"
                                     ? "border border-mint/30 bg-mint/10 text-mint"
                                     : binding.status === "expired"
-                                      ? "binding-expired-text border border-destructive/40 bg-destructive/10 text-[#ffc3d2]"
+                                      ? "binding-expired-text border border-destructive/40 bg-destructive/10 text-danger-ink"
                                       : "border border-white/10 bg-white/[0.04] text-muted-foreground",
                                 )}
                               >
@@ -1035,7 +1045,7 @@ export default function ProfilePage() {
                             className={cn(
                               "mt-0.5 text-[11px]",
                               binding?.status === "expired"
-                                ? "binding-expired-text text-[#ffc3d2]"
+                                ? "binding-expired-text text-danger-ink"
                                 : "text-muted-foreground",
                             )}
                           >
@@ -1081,7 +1091,7 @@ export default function ProfilePage() {
                   {bindError && (
                     <p
                       role="alert"
-                      className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
+                      className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-danger-ink"
                     >
                       <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                       {bindError}
@@ -1090,10 +1100,10 @@ export default function ProfilePage() {
                 </div>
               )}
 
-              {tab !== "bindings" && profileError && (
+              {tab === "basic" && profileError && (
                 <p
                   role="alert"
-                  className="flex shrink-0 items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-[#ffc3d2]"
+                  className="flex shrink-0 items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-danger-ink"
                 >
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                   {profileError}
@@ -1102,7 +1112,7 @@ export default function ProfilePage() {
             </div>
 
               {/* Footer */}
-              {tab !== "bindings" && (
+              {tab === "basic" && (
                 <div className="flex shrink-0 items-center justify-end gap-3 border-t border-white/8 px-6 py-4">
                   <Button
                     type="button"

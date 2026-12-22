@@ -60,6 +60,87 @@ func (e BindingQrStatusResponseStatus) Valid() bool {
 	}
 }
 
+// Defines values for CloudStorageStatus.
+const (
+	CloudStorageStatusInvalid  CloudStorageStatus = "invalid"
+	CloudStorageStatusUntested CloudStorageStatus = "untested"
+	CloudStorageStatusValid    CloudStorageStatus = "valid"
+)
+
+// Valid indicates whether the value is a known member of the CloudStorageStatus enum.
+func (e CloudStorageStatus) Valid() bool {
+	switch e {
+	case CloudStorageStatusInvalid:
+		return true
+	case CloudStorageStatusUntested:
+		return true
+	case CloudStorageStatusValid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CloudStorageType.
+const (
+	CloudStorageTypeMinio    CloudStorageType = "minio"
+	CloudStorageTypeOpenlist CloudStorageType = "openlist"
+	CloudStorageTypeWebdav   CloudStorageType = "webdav"
+)
+
+// Valid indicates whether the value is a known member of the CloudStorageType enum.
+func (e CloudStorageType) Valid() bool {
+	switch e {
+	case CloudStorageTypeMinio:
+		return true
+	case CloudStorageTypeOpenlist:
+		return true
+	case CloudStorageTypeWebdav:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CloudStorageCreateRequestType.
+const (
+	CloudStorageCreateRequestTypeMinio    CloudStorageCreateRequestType = "minio"
+	CloudStorageCreateRequestTypeOpenlist CloudStorageCreateRequestType = "openlist"
+	CloudStorageCreateRequestTypeWebdav   CloudStorageCreateRequestType = "webdav"
+)
+
+// Valid indicates whether the value is a known member of the CloudStorageCreateRequestType enum.
+func (e CloudStorageCreateRequestType) Valid() bool {
+	switch e {
+	case CloudStorageCreateRequestTypeMinio:
+		return true
+	case CloudStorageCreateRequestTypeOpenlist:
+		return true
+	case CloudStorageCreateRequestTypeWebdav:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CloudStorageScanResponseCategory.
+const (
+	CloudStorageScanResponseCategoryListen CloudStorageScanResponseCategory = "listen"
+	CloudStorageScanResponseCategoryWatch  CloudStorageScanResponseCategory = "watch"
+)
+
+// Valid indicates whether the value is a known member of the CloudStorageScanResponseCategory enum.
+func (e CloudStorageScanResponseCategory) Valid() bool {
+	switch e {
+	case CloudStorageScanResponseCategoryListen:
+		return true
+	case CloudStorageScanResponseCategoryWatch:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MessageKind.
 const (
 	File   MessageKind = "file"
@@ -162,6 +243,24 @@ func (e RoomVisibility) Valid() bool {
 	case Private:
 		return true
 	case Public:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScanCloudStorageMediaParamsCategory.
+const (
+	ScanCloudStorageMediaParamsCategoryListen ScanCloudStorageMediaParamsCategory = "listen"
+	ScanCloudStorageMediaParamsCategoryWatch  ScanCloudStorageMediaParamsCategory = "watch"
+)
+
+// Valid indicates whether the value is a known member of the ScanCloudStorageMediaParamsCategory enum.
+func (e ScanCloudStorageMediaParamsCategory) Valid() bool {
+	switch e {
+	case ScanCloudStorageMediaParamsCategoryListen:
+		return true
+	case ScanCloudStorageMediaParamsCategoryWatch:
 		return true
 	default:
 		return false
@@ -357,6 +456,112 @@ type ChangePasswordRequest struct {
 	NewPassword     string `json:"newPassword"`
 }
 
+// CloudStorage defines model for CloudStorage.
+type CloudStorage struct {
+	// Bucket MinIO/S3 bucket (empty for WebDAV/OpenList)
+	Bucket    string    `json:"bucket"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Endpoint Storage service endpoint/base URL
+	Endpoint      string     `json:"endpoint"`
+	Id            string     `json:"id"`
+	LastCheckedAt *time.Time `json:"lastCheckedAt"`
+	Name          string     `json:"name"`
+
+	// PublicBaseUrl Optional public URL prefix used for direct playback on WebDAV/OpenList
+	PublicBaseUrl string `json:"publicBaseUrl"`
+
+	// ReferenceCount Number of room files currently referencing this connection
+	ReferenceCount int `json:"referenceCount"`
+
+	// RootPath Optional directory prefix/root inside the storage
+	RootPath      string             `json:"rootPath"`
+	Status        CloudStorageStatus `json:"status"`
+	StatusMessage string             `json:"statusMessage"`
+	Type          CloudStorageType   `json:"type"`
+	UpdatedAt     time.Time          `json:"updatedAt"`
+}
+
+// CloudStorageStatus defines model for CloudStorage.Status.
+type CloudStorageStatus string
+
+// CloudStorageType defines model for CloudStorage.Type.
+type CloudStorageType string
+
+// CloudStorageCreateRequest defines model for CloudStorageCreateRequest.
+type CloudStorageCreateRequest struct {
+	// AccessKey MinIO access key; omit/empty on update to keep the stored value
+	AccessKey *string `json:"accessKey,omitempty"`
+
+	// Bucket MinIO bucket name
+	Bucket *string `json:"bucket,omitempty"`
+
+	// Endpoint MinIO endpoint (scheme://host:port) or WebDAV/OpenList base URL
+	Endpoint string `json:"endpoint"`
+	Name     string `json:"name"`
+
+	// Password WebDAV/OpenList password; omit/empty on update to keep the stored value
+	Password *string `json:"password,omitempty"`
+
+	// PublicBaseUrl Optional public URL prefix for WebDAV/OpenList direct playback
+	PublicBaseUrl *string `json:"publicBaseUrl,omitempty"`
+
+	// Region Optional MinIO region
+	Region *string `json:"region,omitempty"`
+
+	// RootPath Optional root directory/prefix inside the storage
+	RootPath *string `json:"rootPath,omitempty"`
+
+	// SecretKey MinIO secret key; omit/empty on update to keep the stored value
+	SecretKey *string `json:"secretKey,omitempty"`
+
+	// Token OpenList API token (or omitted when using username/password)
+	Token *string                       `json:"token,omitempty"`
+	Type  CloudStorageCreateRequestType `json:"type"`
+
+	// Username WebDAV/OpenList username; omit/empty on update to keep the stored value
+	Username *string `json:"username,omitempty"`
+}
+
+// CloudStorageCreateRequestType defines model for CloudStorageCreateRequest.Type.
+type CloudStorageCreateRequestType string
+
+// CloudStorageEntry defines model for CloudStorageEntry.
+type CloudStorageEntry struct {
+	IsDir bool `json:"isDir"`
+
+	// MediaType vod, audio or lyric for scan results; empty otherwise
+	MediaType  *string    `json:"mediaType,omitempty"`
+	ModifiedAt *time.Time `json:"modifiedAt"`
+	Name       string     `json:"name"`
+
+	// Path Path relative to the storage connection root
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+}
+
+// CloudStorageEntryListResponse defines model for CloudStorageEntryListResponse.
+type CloudStorageEntryListResponse struct {
+	Items []CloudStorageEntry `json:"items"`
+	Path  string              `json:"path"`
+}
+
+// CloudStorageListResponse defines model for CloudStorageListResponse.
+type CloudStorageListResponse struct {
+	Items []CloudStorage `json:"items"`
+}
+
+// CloudStorageScanResponse defines model for CloudStorageScanResponse.
+type CloudStorageScanResponse struct {
+	Category  CloudStorageScanResponseCategory `json:"category"`
+	Items     []CloudStorageEntry              `json:"items"`
+	Path      string                           `json:"path"`
+	Truncated bool                             `json:"truncated"`
+}
+
+// CloudStorageScanResponseCategory defines model for CloudStorageScanResponse.Category.
+type CloudStorageScanResponseCategory string
+
 // CreateRoomRequest defines model for CreateRoomRequest.
 type CreateRoomRequest struct {
 	Description *string `json:"description,omitempty"`
@@ -550,7 +755,7 @@ type QqResolveResponse struct {
 	Cover   string `json:"cover"`
 	Creator string `json:"creator"`
 
-	// Kind Always song
+	// Kind song or playlist
 	//
 	// Example: song
 	Kind  string   `json:"kind"`
@@ -676,13 +881,22 @@ type RoomFile struct {
 	ParentId *string `json:"parentId"`
 
 	// QqMid QQ Music song mid when source is qq
-	QqMid  *string `json:"qqMid"`
-	RoomId string  `json:"roomId"`
+	QqMid *string `json:"qqMid"`
 
-	// Source url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId) or qq (resolved on demand from qqMid)
+	// RemotePath Path of the cloud object relative to the connection root
+	RemotePath *string `json:"remotePath"`
+	RoomId     string  `json:"roomId"`
+
+	// Source url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId), qq (resolved on demand from qqMid) or storage (remote cloud storage reference)
 	//
 	// Example: url
 	Source string `json:"source"`
+
+	// StorageId Cloud storage connection id when source is storage (null after the connection is deleted)
+	StorageId *string `json:"storageId"`
+
+	// StorageName Display name of the cloud storage connection
+	StorageName *string `json:"storageName"`
 
 	// Url Media URL (http/https or /api/v1/relay/...), empty for folders
 	Url string `json:"url"`
@@ -742,11 +956,17 @@ type RoomItemCreateRequest struct {
 	// QqMid QQ Music song mid (required when source is qq)
 	QqMid *string `json:"qqMid"`
 
-	// Source url (default), bilibili, netease or qq
+	// RemotePath Path relative to the connection root (required when source is storage; url is generated by the server)
+	RemotePath *string `json:"remotePath"`
+
+	// Source url (default), bilibili, netease, qq or storage
 	//
 	// Example: url
 	Source *string `json:"source,omitempty"`
-	Url    string  `json:"url"`
+
+	// StorageId Cloud storage connection id (required when source is storage)
+	StorageId *string `json:"storageId"`
+	Url       string  `json:"url"`
 }
 
 // RoomListResponse defines model for RoomListResponse.
@@ -857,6 +1077,22 @@ type AdminListUsersParams struct {
 	Offset *int    `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListCloudStorageEntriesParams defines parameters for ListCloudStorageEntries.
+type ListCloudStorageEntriesParams struct {
+	// Path Directory path relative to the connection root (empty for root)
+	Path *string `form:"path,omitempty" json:"path,omitempty"`
+}
+
+// ScanCloudStorageMediaParams defines parameters for ScanCloudStorageMedia.
+type ScanCloudStorageMediaParams struct {
+	Path     *string                              `form:"path,omitempty" json:"path,omitempty"`
+	Category *ScanCloudStorageMediaParamsCategory `form:"category,omitempty" json:"category,omitempty"`
+	Limit    *int                                 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ScanCloudStorageMediaParamsCategory defines parameters for ScanCloudStorageMedia.
+type ScanCloudStorageMediaParamsCategory string
+
 // GetBilibiliDanmakuParams defines parameters for GetBilibiliDanmaku.
 type GetBilibiliDanmakuParams struct {
 	Cid int64 `form:"cid" json:"cid"`
@@ -938,7 +1174,7 @@ type ResolveQqMusicPlayParams struct {
 
 // ResolveQqMusicParams defines parameters for ResolveQqMusic.
 type ResolveQqMusicParams struct {
-	// Input QQ Music song link (y.qq.com songDetail URL) or bare song mid
+	// Input QQ Music song/playlist link (songDetail or playlist URL), playlist id, or bare song mid
 	Input string `form:"input" json:"input"`
 }
 
@@ -955,6 +1191,12 @@ type ListPublicRoomsParams struct {
 type ListMyRoomsParams struct {
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// StreamCloudRoomFileParams defines parameters for StreamCloudRoomFile.
+type StreamCloudRoomFileParams struct {
+	// Token JWT for media elements that cannot attach Authorization headers
+	Token *string `form:"token,omitempty" json:"token,omitempty"`
 }
 
 // ListMessagesParams defines parameters for ListMessages.
@@ -983,6 +1225,12 @@ type UpdateProfileJSONRequestBody = UpdateProfileRequest
 
 // SubmitBindingCaptchaJSONRequestBody defines body for SubmitBindingCaptcha for application/json ContentType.
 type SubmitBindingCaptchaJSONRequestBody = BindingQrCaptchaRequest
+
+// CreateCloudStorageJSONRequestBody defines body for CreateCloudStorage for application/json ContentType.
+type CreateCloudStorageJSONRequestBody = CloudStorageCreateRequest
+
+// UpdateCloudStorageJSONRequestBody defines body for UpdateCloudStorage for application/json ContentType.
+type UpdateCloudStorageJSONRequestBody = CloudStorageCreateRequest
 
 // ChangePasswordJSONRequestBody defines body for ChangePassword for application/json ContentType.
 type ChangePasswordJSONRequestBody = ChangePasswordRequest

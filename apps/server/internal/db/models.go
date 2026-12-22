@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type CloudStorage struct {
+	ID            uuid.UUID          `json:"id"`
+	UserID        uuid.UUID          `json:"user_id"`
+	Name          string             `json:"name"`
+	Kind          string             `json:"kind"`
+	Endpoint      string             `json:"endpoint"`
+	Bucket        string             `json:"bucket"`
+	RootPath      string             `json:"root_path"`
+	PublicBaseUrl string             `json:"public_base_url"`
+	Credential    string             `json:"credential"`
+	Status        string             `json:"status"`
+	StatusMessage string             `json:"status_message"`
+	LastCheckedAt pgtype.Timestamptz `json:"last_checked_at"`
+	CreatedAt     time.Time          `json:"created_at"`
+	UpdatedAt     time.Time          `json:"updated_at"`
+}
+
 type File struct {
 	ID         uuid.UUID  `json:"id"`
 	RoomID     uuid.UUID  `json:"room_id"`
@@ -57,27 +74,30 @@ type Room struct {
 }
 
 type RoomFile struct {
-	ID         uuid.UUID  `json:"id"`
-	RoomID     uuid.UUID  `json:"room_id"`
-	ParentID   *uuid.UUID `json:"parent_id"`
-	Kind       string     `json:"kind"`
-	Name       string     `json:"name"`
-	MediaType  *string    `json:"media_type"`
-	Url        *string    `json:"url"`
-	Duration   float64    `json:"duration"`
-	CreatedBy  *uuid.UUID `json:"created_by"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
-	Category   string     `json:"category"`
-	Direct     bool       `json:"direct"`
-	Source     string     `json:"source"`
-	Bvid       *string    `json:"bvid"`
-	Cid        *int64     `json:"cid"`
-	NeteaseID  *int64     `json:"netease_id"`
-	Artist     *string    `json:"artist"`
-	Cover      *string    `json:"cover"`
-	LiveRoomID *int64     `json:"live_room_id"`
-	QqMid      *string    `json:"qq_mid"`
+	ID          uuid.UUID  `json:"id"`
+	RoomID      uuid.UUID  `json:"room_id"`
+	ParentID    *uuid.UUID `json:"parent_id"`
+	Kind        string     `json:"kind"`
+	Name        string     `json:"name"`
+	MediaType   *string    `json:"media_type"`
+	Url         *string    `json:"url"`
+	Duration    float64    `json:"duration"`
+	CreatedBy   *uuid.UUID `json:"created_by"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	Category    string     `json:"category"`
+	Direct      bool       `json:"direct"`
+	Source      string     `json:"source"`
+	Bvid        *string    `json:"bvid"`
+	Cid         *int64     `json:"cid"`
+	NeteaseID   *int64     `json:"netease_id"`
+	Artist      *string    `json:"artist"`
+	Cover       *string    `json:"cover"`
+	LiveRoomID  *int64     `json:"live_room_id"`
+	QqMid       *string    `json:"qq_mid"`
+	StorageID   *uuid.UUID `json:"storage_id"`
+	StorageName *string    `json:"storage_name"`
+	RemotePath  *string    `json:"remote_path"`
 }
 
 type RoomMember struct {
