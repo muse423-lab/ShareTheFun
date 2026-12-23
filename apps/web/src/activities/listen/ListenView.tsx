@@ -31,6 +31,7 @@ import { useRoomFiles } from "@/hooks/useRoomFiles";
 import { useServerNowTicker } from "@/hooks/useServerNow";
 import { t, type MessageKey } from "@/i18n";
 import { api } from "@/lib/api";
+import { compatibilityWarning } from "@/lib/media-compat";
 import type { ListenPlayMode, ListenState } from "@/lib/activity-types";
 import {
   DEMO_LYRICS,
@@ -405,6 +406,13 @@ export function ListenView({
   }
 
   const shownError = engine.error ?? error ?? resolveError;
+  const compatHint =
+    activeUrl && compatibilityWarning(activeUrl) ? t("media.compat.playbackHint") : "";
+  const displayError = shownError
+    ? compatHint && !shownError.includes(compatHint)
+      ? `${shownError} · ${compatHint}`
+      : shownError
+    : null;
   const percent = dur > 0 ? Math.min(100, (pos / dur) * 100) : 0;
   const showPlaylist = playlistOpen && queue.length > 0;
   const modeLabel = t(modeLabelKey(mode));
@@ -425,9 +433,9 @@ export function ListenView({
           <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
             {t("activity.listen.emptyDesc")}
           </p>
-          {shownError && (
+          {displayError && (
             <p role="alert" className="text-xs font-medium text-danger-ink">
-              {shownError}
+              {displayError}
             </p>
           )}
         </div>
@@ -643,13 +651,13 @@ export function ListenView({
             )}
           </div>
 
-          {shownError && (
+          {displayError && (
             <p
               role="alert"
               className="relative flex shrink-0 items-center justify-center gap-1.5 border-t border-white/8 px-4 py-2 text-xs font-medium text-danger-ink"
             >
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              {shownError}
+              {displayError}
             </p>
           )}
 

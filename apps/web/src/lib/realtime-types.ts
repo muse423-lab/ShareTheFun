@@ -159,6 +159,7 @@ export const WS_EVENT_TYPES = {
   chatRecalled: "chat.recalled",
   activityState: "activity.state",
   activityPrivate: "activity.private",
+  notificationNew: "notification.new",
   rtcSignal: "rtc.signal",
   ack: "ack",
   clockPong: "clock.pong",

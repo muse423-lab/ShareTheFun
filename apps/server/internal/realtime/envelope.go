@@ -37,6 +37,7 @@ const (
 	TypeRTCSignalEvent    = "rtc.signal"
 	TypeAck               = "ack"
 	TypeClockPong         = "clock.pong"
+	TypeNotification      = "notification.new"
 	TypeError             = "error"
 )
 

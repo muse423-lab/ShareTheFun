@@ -49,6 +49,9 @@ type Server struct {
 	bindingBox      *bindingbox.Box
 	bindingMu       sync.Mutex
 	bindingSessions map[string]*pendingBinding
+
+	searchMu    sync.Mutex
+	searchCache map[string]searchCacheEntry
 }
 
 func NewServer(
@@ -74,6 +77,7 @@ func NewServer(
 
 		bindingBox:      bindingbox.New(cfg.BindingSecret),
 		bindingSessions: make(map[string]*pendingBinding),
+		searchCache:     make(map[string]searchCacheEntry),
 	}
 }
 
@@ -120,15 +124,24 @@ func (s *Server) Router() *gin.Engine {
 			authed.POST("/auth/me/storages/:storageId/test", s.handleTestCloudStorage)
 			authed.GET("/auth/me/storages/:storageId/entries", s.handleListCloudStorageEntries)
 			authed.GET("/auth/me/storages/:storageId/scan", s.handleScanCloudStorageMedia)
+			authed.GET("/auth/me/storages/:storageId/search", s.rateLimit("cloud-search", 60, time.Minute), s.handleSearchCloudStorageMedia)
+			authed.POST("/invites/:token/open", s.handleOpenRoomInvite)
+			authed.GET("/notifications", s.handleListNotifications)
+			authed.POST("/notifications/read-all", s.handleMarkAllNotificationsRead)
+			authed.DELETE("/notifications/read", s.handleClearReadNotifications)
+			authed.POST("/notifications/:notificationId/read", s.handleMarkNotificationRead)
 			authed.GET("/proxy/media", s.handleMediaProxy)
 			authed.GET("/bilibili/resolve", s.handleBilibiliResolve)
+			authed.GET("/bilibili/search", s.rateLimit("search", 60, time.Minute), s.handleBilibiliSearch)
 			authed.GET("/bilibili/play", s.handleBilibiliPlay)
 			authed.GET("/bilibili/danmaku", s.handleBilibiliDanmaku)
 			authed.GET("/bilibili/live/play", s.handleBilibiliLivePlay)
 			authed.GET("/netease/resolve", s.handleNeteaseResolve)
+			authed.GET("/netease/search", s.rateLimit("search", 60, time.Minute), s.handleNeteaseSearch)
 			authed.GET("/netease/play", s.handleNeteasePlay)
 			authed.GET("/netease/lyric", s.handleNeteaseLyric)
 			authed.GET("/qqmusic/resolve", s.handleQQMusicResolve)
+			authed.GET("/qqmusic/search", s.rateLimit("search", 60, time.Minute), s.handleQQMusicSearch)
 			authed.GET("/qqmusic/play", s.handleQQMusicPlay)
 			authed.GET("/qqmusic/lyric", s.handleQQMusicLyric)
 			authed.GET("/iptv/channels", s.handleIptvChannels)
@@ -156,6 +169,7 @@ func (s *Server) Router() *gin.Engine {
 				rooms.PATCH("/:code", s.handleUpdateRoom)
 				rooms.DELETE("/:code", s.handleDeleteRoom)
 				rooms.POST("/:code/join", s.handleJoinRoom)
+				rooms.POST("/:code/invites", s.handleCreateRoomInvite)
 				rooms.POST("/:code/leave", s.handleLeaveRoom)
 				rooms.PATCH("/:code/members/:userId", s.handleUpdateRoomMemberRole)
 				rooms.DELETE("/:code/members/:userId", s.handleKickRoomMember)

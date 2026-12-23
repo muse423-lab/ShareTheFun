@@ -162,6 +162,8 @@ func (s *Server) handleAdminDeleteRoom(c *gin.Context) {
 		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
 		return
 	}
+	actor, _ := currentUser(c)
+	s.notifyRoomDissolved(c.Request.Context(), room.ID, room.Code, room.Name, actor.ID, actor.DisplayName)
 	if err := s.queries.DeleteRoom(c.Request.Context(), room.ID); err != nil {
 		s.log.Error("admin delete room", "error", err)
 		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
@@ -242,6 +244,7 @@ func (s *Server) handleAdminDeleteUser(c *gin.Context) {
 		abortError(c, http.StatusForbidden, "forbidden", "不能删除超级管理员")
 		return
 	}
+	actor, _ := currentUser(c)
 	rooms, err := s.queries.ListRoomsByOwner(ctx, id)
 	if err != nil {
 		s.log.Error("admin list owned rooms", "error", err)
@@ -257,6 +260,11 @@ func (s *Server) handleAdminDeleteUser(c *gin.Context) {
 	defer func() { _ = tx.Rollback(ctx) }()
 	qtx := s.queries.WithTx(tx)
 	for _, room := range rooms {
+		roomName := room.Code
+		if full, getErr := s.queries.GetRoomByID(ctx, room.ID); getErr == nil {
+			roomName = full.Name
+		}
+		s.notifyRoomDissolved(ctx, room.ID, room.Code, roomName, id, actor.DisplayName)
 		if err := qtx.DeleteRoom(ctx, room.ID); err != nil {
 			s.log.Error("admin delete owned room", "error", err)
 			abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")

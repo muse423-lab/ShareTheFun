@@ -95,6 +95,18 @@ func (s *Server) handleUpdateRoomMemberRole(c *gin.Context) {
 		return
 	}
 	s.publishMemberUpdated(ctx, r.ID, targetID, role)
+	actorID := user.ID
+	if _, err := s.createNotification(ctx, notificationInput{
+		UserID:    targetID,
+		Type:      "member_role_changed",
+		ActorID:   &actorID,
+		ActorName: user.DisplayName,
+		RoomCode:  r.Code,
+		RoomName:  r.Name,
+		Role:      role,
+	}); err != nil {
+		s.log.Warn("create member role notification", "error", err)
+	}
 	c.Status(http.StatusNoContent)
 }
 
@@ -151,6 +163,17 @@ func (s *Server) handleKickRoomMember(c *gin.Context) {
 	_, _ = s.hub.Publish(r.ID, realtime.TypeRoomMemberLeft, wsMemberLeftPayload{UserID: targetID.String()})
 	if updated, err := s.queries.GetRoomByID(ctx, r.ID); err == nil {
 		s.publishRoomUpdated(ctx, updated)
+	}
+	actorID := user.ID
+	if _, err := s.createNotification(ctx, notificationInput{
+		UserID:    targetID,
+		Type:      "kicked",
+		ActorID:   &actorID,
+		ActorName: user.DisplayName,
+		RoomCode:  r.Code,
+		RoomName:  r.Name,
+	}); err != nil {
+		s.log.Warn("create kicked notification", "error", err)
 	}
 	// Tell the removed user's live connections, then give the frame a moment
 	// to flush before forcibly disconnecting them.
@@ -229,6 +252,17 @@ func (s *Server) handleTransferRoomOwnership(c *gin.Context) {
 	}
 	s.publishMemberUpdated(ctx, r.ID, targetID, "owner")
 	s.publishMemberUpdated(ctx, r.ID, user.ID, "admin")
+	actorID := user.ID
+	if _, err := s.createNotification(ctx, notificationInput{
+		UserID:    targetID,
+		Type:      "owner_transferred",
+		ActorID:   &actorID,
+		ActorName: user.DisplayName,
+		RoomCode:  r.Code,
+		RoomName:  r.Name,
+	}); err != nil {
+		s.log.Warn("create owner transfer notification", "error", err)
+	}
 	if updated, err := s.queries.GetRoomByID(ctx, r.ID); err != nil {
 		s.log.Warn("reload transferred room", "error", err)
 	} else {

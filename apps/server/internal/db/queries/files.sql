@@ -58,3 +58,10 @@ RETURNING *;
 -- name: DeleteRoomFile :execrows
 DELETE FROM room_files
 WHERE id = sqlc.arg(id) AND room_id = sqlc.arg(room_id);
+
+-- name: CountRoomFileChildren :one
+SELECT COUNT(*)::int
+FROM room_files
+WHERE room_id = sqlc.arg(room_id)
+  AND category = sqlc.arg(category)
+  AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id);

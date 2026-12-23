@@ -15,6 +15,7 @@ import {
 
 import { BrandLogo } from "@/components/BrandLogo";
 import { CreateRoomDialog } from "@/components/CreateRoomDialog";
+import { NotificationBell } from "@/components/NotificationBell";
 import { UserAvatar } from "@/components/UserAvatar";
 import { RoomCard } from "@/components/RoomCard";
 import { Button } from "@/components/ui/button";
@@ -137,6 +138,7 @@ export default function HomePage() {
         <div className="page-container flex h-16 items-center justify-between">
           <BrandLogo />
           <div className="flex items-center gap-2 sm:gap-3">
+            <NotificationBell />
             <ThemeToggle />
             <button
               type="button"

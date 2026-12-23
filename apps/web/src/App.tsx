@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 
@@ -52,8 +52,17 @@ function Splash() {
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, hydrated } = useAuthStore();
+  const location = useLocation();
   if (!hydrated) return <Splash />;
-  if (!user) return <Navigate to="/auth" replace />;
+  if (!user) {
+    return (
+      <Navigate
+        to="/auth"
+        state={{ from: `${location.pathname}${location.search}` }}
+        replace
+      />
+    );
+  }
   return children;
 }
 

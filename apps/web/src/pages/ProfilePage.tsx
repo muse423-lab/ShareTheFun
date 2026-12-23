@@ -15,6 +15,7 @@ import {
   UserCog,
 } from "lucide-react";
 
+import { NotificationBell } from "@/components/NotificationBell";
 import { StorageSettingsPanel } from "@/components/storage/StorageSettingsPanel";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
@@ -602,6 +603,7 @@ export default function ProfilePage() {
               {t("profile.title")}
             </h1>
           </div>
+          <NotificationBell />
           <ThemeToggle />
         </div>
       </header>

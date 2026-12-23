@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { BrandLogo } from "@/components/BrandLogo";
+import { NotificationBell } from "@/components/NotificationBell";
 import { UserAvatar } from "@/components/UserAvatar";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -144,12 +145,15 @@ export default function AdminPage() {
               {t("admin.title")}
             </span>
           </div>
-          <Button asChild variant="ghost" size="sm" className="gap-1.5">
-            <Link to="/">
-              <ArrowLeft className="h-4 w-4" />
-              {t("admin.back")}
-            </Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <Button asChild variant="ghost" size="sm" className="gap-1.5">
+              <Link to="/">
+                <ArrowLeft className="h-4 w-4" />
+                {t("admin.back")}
+              </Link>
+            </Button>
+          </div>
         </div>
       </header>
 

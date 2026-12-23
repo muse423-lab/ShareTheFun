@@ -11,6 +11,27 @@ import (
 	"github.com/google/uuid"
 )
 
+const countRoomFileChildren = `-- name: CountRoomFileChildren :one
+SELECT COUNT(*)::int
+FROM room_files
+WHERE room_id = $1
+  AND category = $2
+  AND parent_id IS NOT DISTINCT FROM $3
+`
+
+type CountRoomFileChildrenParams struct {
+	RoomID   uuid.UUID  `json:"room_id"`
+	Category string     `json:"category"`
+	ParentID *uuid.UUID `json:"parent_id"`
+}
+
+func (q *Queries) CountRoomFileChildren(ctx context.Context, arg CountRoomFileChildrenParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countRoomFileChildren, arg.RoomID, arg.Category, arg.ParentID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createRoomFolder = `-- name: CreateRoomFolder :one
 INSERT INTO room_files (room_id, parent_id, kind, name, category, created_by)
 VALUES (

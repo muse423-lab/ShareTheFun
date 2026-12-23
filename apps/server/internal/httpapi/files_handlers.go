@@ -23,23 +23,24 @@ import (
 )
 
 const (
-	maxLibraryNameLen     = 80
-	maxLibraryURLBytes    = 2048
-	maxLibraryDuration    = 24 * 3600
-	libraryKindFolder     = "folder"
-	libraryKindItem       = "item"
-	libraryMediaVOD       = "vod"
-	libraryMediaLive      = "live"
-	libraryMediaAudio     = "audio"
-	libraryMediaLyric     = "lyric"
-	libraryCategoryWatch  = "watch"
-	libraryCategoryListen = "listen"
-	librarySourceURL      = "url"
-	librarySourceBilibili = "bilibili"
-	librarySourceNetease  = "netease"
-	librarySourceQQ       = "qq"
-	librarySourceStorage  = "storage"
-	relayURLPrefix        = "/api/v1/relay/"
+	maxLibraryNameLen         = 80
+	maxLibraryURLBytes        = 2048
+	maxLibraryDuration        = 24 * 3600
+	libraryKindFolder         = "folder"
+	libraryKindItem           = "item"
+	libraryMediaVOD           = "vod"
+	libraryMediaLive          = "live"
+	libraryMediaAudio         = "audio"
+	libraryMediaLyric         = "lyric"
+	libraryCategoryWatch      = "watch"
+	libraryCategoryListen     = "listen"
+	librarySourceURL          = "url"
+	librarySourceBilibili     = "bilibili"
+	librarySourceNetease      = "netease"
+	librarySourceQQ           = "qq"
+	librarySourceStorage      = "storage"
+	relayURLPrefix            = "/api/v1/relay/"
+	maxListenDirectoryEntries = 500
 )
 
 func cloudStreamURL(roomCode string, fileID uuid.UUID, fileName string) string {
@@ -231,6 +232,35 @@ func (s *Server) handleListRoomFiles(c *gin.Context) {
 	c.JSON(http.StatusOK, api.RoomFileListResponse{Items: items})
 }
 
+// listenDirectoryFull reports whether a music directory with `children`
+// direct entries (files and subfolders alike) has reached its capacity.
+func listenDirectoryFull(children int32) bool {
+	return int(children) >= maxListenDirectoryEntries
+}
+
+// ensureListenDirectoryCapacity enforces the 500-entry limit for a music
+// (listen) directory, counting both files and subfolders directly inside it.
+func (s *Server) ensureListenDirectoryCapacity(c *gin.Context, roomID uuid.UUID, category string, parentID *uuid.UUID) bool {
+	if category != libraryCategoryListen {
+		return true
+	}
+	count, err := s.queries.CountRoomFileChildren(c.Request.Context(), db.CountRoomFileChildrenParams{
+		RoomID:   roomID,
+		Category: category,
+		ParentID: parentID,
+	})
+	if err != nil {
+		s.log.Error("count listen directory children", "error", err)
+		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
+		return false
+	}
+	if listenDirectoryFull(count) {
+		abortError(c, http.StatusConflict, "directory_full", "当前目录最多只能包含 500 个文件或文件夹，请先清理后再添加")
+		return false
+	}
+	return true
+}
+
 func (s *Server) handleCreateRoomFolder(c *gin.Context) {
 	user, _ := currentUser(c)
 	r, ok := s.roomByCode(c)
@@ -260,6 +290,9 @@ func (s *Server) handleCreateRoomFolder(c *gin.Context) {
 	}
 	parentID, ok := s.resolveLibraryParent(c, r.ID, req.ParentId, category)
 	if !ok {
+		return
+	}
+	if !s.ensureListenDirectoryCapacity(c, r.ID, category, parentID) {
 		return
 	}
 	createdBy := user.ID
@@ -473,6 +506,9 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 	}
 	parentID, ok := s.resolveLibraryParent(c, r.ID, req.ParentId, category)
 	if !ok {
+		return
+	}
+	if !s.ensureListenDirectoryCapacity(c, r.ID, category, parentID) {
 		return
 	}
 	// Direct playback only applies to remote links; relay uploads are served

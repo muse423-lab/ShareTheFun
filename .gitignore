@@ -36,3 +36,5 @@ blob-report/
 
 # docker / local runtime data
 .run/
+
+.hallmark/

@@ -921,6 +921,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rooms/{code}/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a reusable 7-day room invite link (any room member) */
+        post: operations["createRoomInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{token}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve an invite token for the logged-in user and record an invite notification */
+        post: operations["openRoomInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the user's latest notifications and unread count */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark all notifications as read */
+        post: operations["markAllNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete all read notifications */
+        delete: operations["clearReadNotifications"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{notificationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark one notification as read */
+        post: operations["markNotificationRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bilibili/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Bilibili videos, bangumi and live rooms */
+        get: operations["searchBilibili"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/netease/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search NetEase Cloud Music songs or playlists */
+        get: operations["searchNetease"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qqmusic/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search QQ Music songs or playlists */
+        get: operations["searchQqMusic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/storages/{storageId}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recursively search playable media under a storage connection by filename/path */
+        get: operations["searchCloudStorage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1094,6 +1264,119 @@ export interface components {
             items: components["schemas"]["CloudStorageEntry"][];
             truncated: boolean;
         };
+        RoomInvite: {
+            id: string;
+            roomCode: string;
+            /** @description Random invite token to include as ?invite= in a room URL */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RoomInviteInfo: {
+            roomCode: string;
+            roomName: string;
+            visibility: components["schemas"]["RoomVisibility"];
+            inviterName: string;
+            inviterUsername: string;
+            inviterAvatarUrl?: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+            requiresPassword: boolean;
+            alreadyMember: boolean;
+        };
+        /** @enum {string} */
+        NotificationType: "room_invite" | "invite_accepted" | "member_role_changed" | "kicked" | "owner_transferred" | "room_dissolved";
+        Notification: {
+            id: string;
+            type: components["schemas"]["NotificationType"];
+            actorName: string;
+            roomCode: string;
+            roomName: string;
+            inviteId?: string | null;
+            /** @description New role for member_role_changed (admin or member) */
+            role?: string;
+            read: boolean;
+            roomActive: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            readAt?: string | null;
+        };
+        NotificationListResponse: {
+            items: components["schemas"]["Notification"][];
+            unreadCount: number;
+        };
+        BilibiliSearchItem: {
+            /** @enum {string} */
+            kind: "video" | "bangumi" | "live";
+            title: string;
+            cover: string;
+            author: string;
+            bvid?: string | null;
+            /** Format: int64 */
+            seasonId?: number | null;
+            /** Format: int64 */
+            liveRoomId?: number | null;
+            /** @description Duration in seconds when known */
+            duration?: number;
+            /** @description Live room online viewers when known */
+            online?: number;
+            /** @description Bangumi progress text when known */
+            indexShow?: string;
+        };
+        BilibiliSearchResponse: {
+            items: components["schemas"]["BilibiliSearchItem"][];
+            page: number;
+            hasMore: boolean;
+        };
+        NeteaseSearchPlaylist: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            cover: string;
+            creator: string;
+            trackCount: number;
+        };
+        NeteaseSearchItem: {
+            /** @enum {string} */
+            kind: "song" | "playlist";
+            song?: components["schemas"]["NeteaseSong"];
+            playlist?: components["schemas"]["NeteaseSearchPlaylist"];
+        };
+        NeteaseSearchResponse: {
+            items: components["schemas"]["NeteaseSearchItem"][];
+            page: number;
+            hasMore: boolean;
+        };
+        QqSearchPlaylist: {
+            id: string;
+            name: string;
+            cover: string;
+            creator: string;
+            songCount: number;
+        };
+        QqSearchItem: {
+            /** @enum {string} */
+            kind: "song" | "playlist";
+            song?: components["schemas"]["QqSong"];
+            playlist?: components["schemas"]["QqSearchPlaylist"];
+        };
+        QqSearchResponse: {
+            items: components["schemas"]["QqSearchItem"][];
+            page: number;
+            hasMore: boolean;
+        };
+        CloudStorageSearchResponse: {
+            query: string;
+            /** @enum {string} */
+            category: "watch" | "listen";
+            offset: number;
+            nextOffset: number;
+            hasMore: boolean;
+            items: components["schemas"]["CloudStorageEntry"][];
+        };
         UpdateProfileRequest: {
             displayName: string;
             email: string | null;
@@ -1184,6 +1467,8 @@ export interface components {
         };
         JoinRoomRequest: {
             password?: string | null;
+            /** @description Optional invite token when joining via an invitation link */
+            inviteToken?: string | null;
         };
         /** @enum {string} */
         MessageKind: "text" | "image" | "file" | "voice" | "system";
@@ -3300,6 +3585,297 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Storage upstream failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createRoomInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created invite token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomInvite"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not a room member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    openRoomInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invite details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomInviteInfo"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description Invite expired or inviter no longer in room */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notifications (newest first, at most 200) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    markAllNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    clearReadNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    markNotificationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    searchBilibili: {
+        parameters: {
+            query: {
+                q: string;
+                type?: "all" | "video" | "bangumi" | "live";
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BilibiliSearchResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream search failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    searchNetease: {
+        parameters: {
+            query: {
+                q: string;
+                type?: "song" | "playlist";
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NeteaseSearchResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream search failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    searchQqMusic: {
+        parameters: {
+            query: {
+                q: string;
+                type?: "song" | "playlist";
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QqSearchResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream search failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    searchCloudStorage: {
+        parameters: {
+            query: {
+                q: string;
+                category?: "watch" | "listen";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                storageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search results (at most 200 matching items per query, returned in batches) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudStorageSearchResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             /** @description Storage upstream failed */
             502: {
                 headers: {

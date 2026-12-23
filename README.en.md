@@ -12,7 +12,7 @@ Project: <https://github.com/muse423-lab/ShareTheFun>
 
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Status](https://img.shields.io/badge/status-MVP%20complete-ff7a59.svg)
-[![Release](https://img.shields.io/badge/release-v0.0.2-c4b5fd.svg)](https://github.com/muse423-lab/ShareTheFun/releases/tag/v0.0.2)
+[![Release](https://img.shields.io/badge/release-v0.0.3-c4b5fd.svg)](https://github.com/muse423-lab/ShareTheFun/releases/tag/v0.0.3)
 
 ## Screenshots
 
@@ -34,11 +34,11 @@ Project: <https://github.com/muse423-lab/ShareTheFun>
 
 ## Core Features
 
-- **Accounts & Rooms**: Register and sign in, public/private rooms, 6-character room codes, plaza search, my rooms and history; owner/admin/member permissions, ownership transfer/management/kick; profiles, Bilibili/NetEase/QQ Music account binding, MinIO/WebDAV/OpenList cloud storage connections, and the superadmin console.
+- **Accounts & Rooms**: Register and sign in, public/private rooms, 6-character room codes, plaza search, my rooms and history; owner/admin/member permissions, ownership transfer/management/kick; profiles, Bilibili/NetEase/QQ Music account binding, MinIO/WebDAV/OpenList cloud storage connections, room invite links, an in-app notification center, and the superadmin console.
 - **Synchronized Playback**: Watch and Listen playback progress, pause, and track switching are controlled by the room, with automatic drift correction and resume after reconnect.
 - **Watch Together**: Supports common video and live stream formats, resolves Bilibili videos/live streams and NetEase songs/playlists, and supports importing IPTV M3U playlists such as iptv-org; platform privileges bound by the room owner are shared in the room.
 - **Listen Together**: Vinyl record + scrolling lyrics stage; the active line is enlarged and highlighted, click a lyric line to seek, and drag the progress bar to highlight the matching lyric in real time. Supports audio links/local uploads, NetEase and QQ Music song/playlist resolution, `.lrc` lyric matching, list/single/shuffle playback modes, and batch adding multiple songs.
-- **File Manager**: Two independent folder trees for Watch and Listen with nested folders, rename/delete, and adding files while playing; video, audio, and lyric uploads all support multi-select. Listen playlists use the current folder directly — a folder can be played as a whole and updates automatically when files change. Audio, video and lyrics can also be browsed and picked from bound MinIO/S3, WebDAV or OpenList storage as read-only references (up to 200 items per import, no server storage consumed). Uploaded files persist without expiry.
+- **File Manager**: Two independent folder trees for Watch and Listen with nested folders, rename/delete, and adding files while playing; video, audio, and lyric uploads all support multi-select. Listen playlists use the current folder directly — a folder can be played as a whole and updates automatically when files change. Audio, video and lyrics can also be browsed and picked from bound MinIO/S3, WebDAV or OpenList storage as read-only references (up to 200 items per import, no server storage consumed). Each Listen directory holds at most 500 files/folders with live remaining-capacity calculation while adding; in-app keyword search covers Bilibili videos/bangumi/live, NetEase and QQ Music songs/playlists, plus cross-directory cloud storage search. Uploaded files persist without expiry.
 - **Play Together**: Gomoku, Draw & Guess, Chinese Chess, Go, and Dou Dizhu; includes synchronized canvas, scoring/rotation, side selection, and full game rules.
 - **Voice & Screen Share**: Multi-user voice (muted by default, speaking highlight), screen sharing with automatic quality adjustment.
 - **Chat & Files**: Text, emoji, image, voice, and arbitrary file messages; reactions and recall within 2 minutes. Files and images transfer peer-to-peer without consuming server storage.
@@ -94,8 +94,8 @@ On first start, required secrets are generated automatically and persisted; `SUP
 Download the bundle for your platform from [Releases](https://github.com/muse423-lab/ShareTheFun/releases) and extract it (Linux amd64 shown):
 
 ```bash
-tar -xzf ShareTheFun-v0.0.2-linux-amd64.tar.gz
-cd ShareTheFun-v0.0.2-linux-amd64
+tar -xzf ShareTheFun-v0.0.3-linux-amd64.tar.gz
+cd ShareTheFun-v0.0.3-linux-amd64
 cp deploy/.env.example deploy/.env
 sudo bash ./deploy/deploy.sh         # build and start directly from the prebuilt bundle
 ```
@@ -113,10 +113,10 @@ Release bundles already include the prebuilt server binary, built frontend asset
 
 ## Version
 
-Current version: **v0.0.2**. Prebuilt bundles are available on [Releases](https://github.com/muse423-lab/ShareTheFun/releases):
+Current version: **v0.0.3**. Prebuilt bundles are available on [Releases](https://github.com/muse423-lab/ShareTheFun/releases):
 
-- `ShareTheFun-v0.0.2-linux-amd64.tar.gz` / `ShareTheFun-v0.0.2-linux-arm64.tar.gz`
-- `ShareTheFun-v0.0.2-windows-amd64.zip`
+- `ShareTheFun-v0.0.3-linux-amd64.tar.gz` / `ShareTheFun-v0.0.3-linux-arm64.tar.gz`
+- `ShareTheFun-v0.0.3-windows-amd64.zip`
 - `SHA256SUMS` checksum file
 
 Each bundle contains the server binary, built frontend assets, and deploy scripts. GitHub also provides source archives (Source code zip / tar.gz).

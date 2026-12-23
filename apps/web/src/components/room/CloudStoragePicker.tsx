@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   CheckSquare,
   ChevronRight,
@@ -26,6 +27,7 @@ import {
   type CloudStorage,
   type CloudStorageEntry,
 } from "@/lib/api";
+import { compatibilityWarning } from "@/lib/media-compat";
 import type { FileCategory } from "@/lib/room-file-play";
 import { cn } from "@/lib/utils";
 import type { LinkPlaybackMode } from "./BilibiliParsePanel";
@@ -130,6 +132,14 @@ export function CloudStoragePicker({
   const [storageId, setStorageId] = useState("");
   const [path, setPath] = useState("");
   const [filter, setFilter] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchItems, setSearchItems] = useState<CloudStorageEntry[]>([]);
+  const [searchHasMore, setSearchHasMore] = useState(false);
+  const [searchNextOffset, setSearchNextOffset] = useState(0);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchLoadingMore, setSearchLoadingMore] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Record<string, CloudStorageEntry>>({});
   const [folderPreview, setFolderPreview] = useState<ScanPreview | null>(null);
   const [batchMode, setBatchMode] = useState<LinkPlaybackMode>("proxy");
@@ -153,6 +163,12 @@ export function CloudStoragePicker({
       setSelected({});
       setFolderPreview(null);
       setFilter("");
+      setSearchInput("");
+      setSearchQuery("");
+      setSearchItems([]);
+      setSearchHasMore(false);
+      setSearchNextOffset(0);
+      setSearchError(null);
     }
   }, [storages, storageId]);
 
@@ -223,6 +239,17 @@ export function CloudStoragePicker({
     });
   }, [activeStorage, batchMode, folderPreview, onSelectionChange, selectedEntries]);
 
+  function clearSearch() {
+    setSearchQuery("");
+    setSearchInput("");
+    setSearchItems([]);
+    setSearchHasMore(false);
+    setSearchNextOffset(0);
+    setSearchError(null);
+    setSearchLoading(false);
+    setSearchLoadingMore(false);
+  }
+
   function changeStorage(nextId: string) {
     setStorageId(nextId);
     setPath("");
@@ -230,12 +257,56 @@ export function CloudStoragePicker({
     setSelected({});
     setFolderPreview(null);
     setLocalError(null);
+    clearSearch();
   }
 
   function navigate(nextPath: string) {
     setPath(nextPath);
     setFilter("");
     setLocalError(null);
+    if (searchQuery) clearSearch();
+  }
+
+  async function runCloudSearch(
+    rawQuery: string,
+    offset: number,
+    append: boolean,
+  ) {
+    if (!activeStorage) return;
+    const q = rawQuery.trim();
+    if (!q) {
+      clearSearch();
+      return;
+    }
+    if (!append) {
+      setSearchQuery(q);
+      setSearchItems([]);
+      setSearchHasMore(false);
+      setSearchNextOffset(0);
+      setFolderPreview(null);
+      setSearchLoading(true);
+    } else {
+      setSearchLoadingMore(true);
+    }
+    setSearchError(null);
+    try {
+      const res = await api.storage.search(activeStorage.id, {
+        q,
+        category,
+        limit: 50,
+        offset,
+      });
+      setSearchItems((prev) =>
+        append ? [...prev, ...(res.items ?? [])] : (res.items ?? []),
+      );
+      setSearchHasMore(Boolean(res.hasMore));
+      setSearchNextOffset(res.nextOffset ?? offset + (res.items?.length ?? 0));
+    } catch (err) {
+      setSearchError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      setSearchLoading(false);
+      setSearchLoadingMore(false);
+    }
   }
 
   function toggleFile(entry: CloudStorageEntry) {
@@ -455,8 +526,54 @@ export function CloudStoragePicker({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-2">
         <div className="relative min-w-[160px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void runCloudSearch(searchInput, 0, false);
+              }
+            }}
+            placeholder={t("cloud.picker.searchPlaceholder")}
+            className="h-9 pl-9 text-[13px]"
+            maxLength={80}
+            data-stf-cloud-search-input
+          />
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="h-9 shrink-0 gap-1.5"
+          disabled={searchLoading || !searchInput.trim()}
+          onClick={() => void runCloudSearch(searchInput, 0, false)}
+        >
+          {searchLoading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Search className="h-3.5 w-3.5" />
+          )}
+          {t("cloud.picker.search")}
+        </Button>
+        {searchQuery && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-9 shrink-0"
+            onClick={clearSearch}
+          >
+            {t("cloud.picker.clearSearch")}
+          </Button>
+        )}
+      </div>
+
+      {!searchQuery && (
+        <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={filter}
@@ -466,6 +583,9 @@ export function CloudStoragePicker({
             maxLength={80}
           />
         </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground">
           {t("cloud.picker.batchMode")}
         </span>
@@ -535,7 +655,116 @@ export function CloudStoragePicker({
         className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]"
         data-stf-cloud-list
       >
-        {entriesQuery.isLoading ? (
+        {searchQuery ? (
+          searchLoading ? (
+            <div className="flex items-center justify-center gap-2 px-3 py-10 text-xs text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              {t("cloud.picker.searching")}
+            </div>
+          ) : searchError ? (
+            <div className="flex flex-col items-center gap-2 px-3 py-10 text-center">
+              <p className="text-xs font-medium text-danger-ink">{searchError}</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void runCloudSearch(searchQuery, 0, false)}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                {t("cloud.picker.retry")}
+              </Button>
+            </div>
+          ) : searchItems.length === 0 ? (
+            <p className="px-3 py-10 text-center text-xs text-muted-foreground">
+              {t("cloud.picker.searchEmpty", { query: searchQuery })}
+            </p>
+          ) : (
+            <>
+              {searchItems.map((entry) => {
+                const mediaType = guessMediaType(entry);
+                if (!mediaType) return null;
+                const isSelected = Boolean(selected[entry.path]);
+                const MediaIcon =
+                  mediaType === "audio"
+                    ? FileAudio
+                    : mediaType === "lyric"
+                      ? FileText
+                      : FileVideo;
+                const isDisabled = !isSelected && (limitReached || Boolean(folderPreview));
+                return (
+                  <label
+                    key={entry.path}
+                    data-stf-cloud-row={entry.path}
+                    className={cn(
+                      "flex items-center gap-2 border-b border-white/5 px-3 py-2 last:border-b-0",
+                      isDisabled
+                        ? "cursor-not-allowed opacity-55"
+                        : "cursor-pointer hover:bg-white/[0.025]",
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      disabled={isDisabled}
+                      onChange={() => toggleFile(entry)}
+                      className="h-4 w-4 shrink-0 accent-primary"
+                    />
+                    <MediaIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className="block truncate text-[13px] text-foreground"
+                        title={entry.path}
+                      >
+                        {entry.name}
+                      </span>
+                      <span
+                        className="block truncate text-[10px] text-muted-foreground"
+                        title={entry.path}
+                      >
+                        {entry.path}
+                      </span>
+                    </span>
+                    {compatibilityWarning(entry.name) && (
+                      <span
+                        data-stf-compat-warning
+                        title={`${t("media.compat.warning")}；${t("media.compat.hint")}`}
+                        className="inline-flex shrink-0 items-center text-honey"
+                      >
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                      {mediaType === "lyric"
+                        ? t("cloud.picker.kindLyric")
+                        : mediaType === "audio"
+                          ? t("cloud.picker.kindAudio")
+                          : t("cloud.picker.kindVideo")}
+                    </span>
+                  </label>
+                );
+              })}
+              {searchHasMore && searchNextOffset < 200 && (
+                <div className="flex justify-center p-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 gap-1.5"
+                    disabled={searchLoadingMore}
+                    onClick={() =>
+                      void runCloudSearch(searchQuery, searchNextOffset, true)
+                    }
+                  >
+                    {searchLoadingMore && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    {t("search.loadMore")}
+                  </Button>
+                </div>
+              )}
+            </>
+          )
+        ) : entriesQuery.isLoading ? (
           <div className="flex items-center justify-center gap-2 px-3 py-10 text-xs text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
             {t("cloud.picker.loadingEntries")}
@@ -627,7 +856,16 @@ export function CloudStoragePicker({
                 >
                   {stripExtension(entry.name)}
                 </span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">
+                {compatibilityWarning(entry.name) && (
+                      <span
+                        data-stf-compat-warning
+                        title={`${t("media.compat.warning")}；${t("media.compat.hint")}`}
+                        className="inline-flex shrink-0 items-center text-honey"
+                      >
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
                   {mediaType === "lyric"
                     ? t("cloud.picker.kindLyric")
                     : mediaType === "audio"

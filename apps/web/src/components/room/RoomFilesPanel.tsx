@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   Check,
   ChevronRight,
@@ -34,10 +35,13 @@ import {
   categoryLabelKey,
   isListenFile,
   isWatchFile,
+  listenDirectoryRemaining,
   playFileInListen,
   playFileInWatch,
+  MAX_LISTEN_DIRECTORY_ENTRIES,
   type FileCategory,
 } from "@/lib/room-file-play";
+import { compatibilityWarning } from "@/lib/media-compat";
 import { formatClock } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
 import { RoomFileAddDialog } from "@/components/room/RoomFileAddDialog";
@@ -166,6 +170,11 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
     [allChildren, category, showLyrics],
   );
 
+  const listenRemaining =
+    category === "listen"
+      ? listenDirectoryRemaining(allChildren.length)
+      : undefined;
+
   const counts = useMemo(() => {
     const result: Record<FileCategory, number> = { watch: 0, listen: 0 };
     for (const item of items) {
@@ -201,6 +210,26 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
       "success",
     );
     return true;
+  }
+
+  async function handlePlayCreated(file: RoomFile) {
+    const target = file.category === "watch" ? "watch" : "listen";
+    const res =
+      target === "watch"
+        ? await playFileInWatch(sendAction, stage.kind, file)
+        : await playFileInListen(sendAction, stage.kind, file);
+    if (!res.ok) {
+      const message = res.error ?? t("activity.error.generic");
+      setLocalError(message);
+      toast(message, "error");
+      return;
+    }
+    toast(
+      t(target === "watch" ? "room.files.playingWatch" : "room.files.playingListen", {
+        name: file.name,
+      }),
+      "success",
+    );
   }
 
   async function handleFolderListenPlay(folder: RoomFile) {
@@ -355,6 +384,20 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
           </span>
         ))}
         <div className="ml-auto flex items-center gap-1">
+          {listenRemaining !== undefined && (
+            <span
+              data-stf-listen-remaining={listenRemaining}
+              className={cn(
+                "mr-1 hidden text-[10px] tabular sm:inline",
+                listenRemaining > 0 ? "text-muted-foreground" : "text-danger-ink",
+              )}
+            >
+              {t("room.files.listenCapacityShort", {
+                remaining: listenRemaining,
+                max: MAX_LISTEN_DIRECTORY_ENTRIES,
+              })}
+            </span>
+          )}
           {canControl && (
             <>
               <button
@@ -575,6 +618,17 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                               {t("room.files.linkMode.direct")}
                             </span>
                           )}
+                          {entry.kind === "item" && compatibilityWarning(entry.name) && (
+                            <span
+                              data-stf-compat-warning
+                              role="img"
+                              aria-label={t("media.compat.warning")}
+                              title={`${t("media.compat.warning")}；${t("media.compat.hint")}`}
+                              className="ml-1.5 inline-flex align-middle text-honey"
+                            >
+                              <AlertTriangle className="h-3 w-3" />
+                            </span>
+                          )}
                         </p>
                       </div>
                     </div>
@@ -682,7 +736,9 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
         category={category}
         parentId={currentFolder?.id ?? null}
         parentName={currentFolder?.name}
+        listenRemaining={listenRemaining}
         onCreated={invalidate}
+        onPlayCreated={handlePlayCreated}
       />
       <ConfirmDialog
         open={Boolean(deleteTarget)}

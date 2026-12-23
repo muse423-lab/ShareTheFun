@@ -271,6 +271,35 @@ func (h *Hub) SendToUser(roomID, userID uuid.UUID, eventType string, payload any
 	rs.mu.Unlock()
 }
 
+// SendToUserEverywhere delivers an unsequenced envelope to every live
+// connection a user currently holds in any room. Used for account
+// notifications that are not scoped to one room's event stream.
+func (h *Hub) SendToUserEverywhere(userID uuid.UUID, eventType string, payload any) {
+	env, err := newEnvelope(eventType, payload)
+	if err != nil {
+		return
+	}
+	env.V = ProtocolVersion
+	env.TS = time.Now().UnixMilli()
+	frame, err := json.Marshal(env)
+	if err != nil {
+		return
+	}
+	h.mu.Lock()
+	rooms := make([]*roomState, 0, len(h.rooms))
+	for _, rs := range h.rooms {
+		rooms = append(rooms, rs)
+	}
+	h.mu.Unlock()
+	for _, rs := range rooms {
+		rs.mu.Lock()
+		for c := range rs.clients[userID] {
+			c.Send(frame)
+		}
+		rs.mu.Unlock()
+	}
+}
+
 // CurrentSeq returns the latest sequence number assigned in the room.
 func (h *Hub) CurrentSeq(roomID uuid.UUID) int64 {
 	rs := h.getRoom(roomID)

@@ -109,6 +109,10 @@ export function useRoomRealtime(code: string) {
         }
         return;
       }
+      case WS_EVENT_TYPES.notificationNew: {
+        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+        return;
+      }
       case WS_EVENT_TYPES.ack:
       case WS_EVENT_TYPES.error:
         return;
@@ -126,7 +130,7 @@ export function useRoomRealtime(code: string) {
         }
       }
     }
-  }, []);
+  }, [queryClient]);
 
   function applyClockPong(p: ClockPongPayload) {
     const t3 = Date.now();

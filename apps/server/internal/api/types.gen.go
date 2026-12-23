@@ -27,6 +27,27 @@ func (e AdminUserStatusRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for BilibiliSearchItemKind.
+const (
+	BilibiliSearchItemKindBangumi BilibiliSearchItemKind = "bangumi"
+	BilibiliSearchItemKindLive    BilibiliSearchItemKind = "live"
+	BilibiliSearchItemKindVideo   BilibiliSearchItemKind = "video"
+)
+
+// Valid indicates whether the value is a known member of the BilibiliSearchItemKind enum.
+func (e BilibiliSearchItemKind) Valid() bool {
+	switch e {
+	case BilibiliSearchItemKindBangumi:
+		return true
+	case BilibiliSearchItemKindLive:
+		return true
+	case BilibiliSearchItemKindVideo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BindingQrStatusResponseStatus.
 const (
 	BindingQrStatusResponseStatusCaptcha   BindingQrStatusResponseStatus = "captcha"
@@ -141,6 +162,24 @@ func (e CloudStorageScanResponseCategory) Valid() bool {
 	}
 }
 
+// Defines values for CloudStorageSearchResponseCategory.
+const (
+	CloudStorageSearchResponseCategoryListen CloudStorageSearchResponseCategory = "listen"
+	CloudStorageSearchResponseCategoryWatch  CloudStorageSearchResponseCategory = "watch"
+)
+
+// Valid indicates whether the value is a known member of the CloudStorageSearchResponseCategory enum.
+func (e CloudStorageSearchResponseCategory) Valid() bool {
+	switch e {
+	case CloudStorageSearchResponseCategoryListen:
+		return true
+	case CloudStorageSearchResponseCategoryWatch:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MessageKind.
 const (
 	File   MessageKind = "file"
@@ -162,6 +201,54 @@ func (e MessageKind) Valid() bool {
 	case Text:
 		return true
 	case Voice:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NeteaseSearchItemKind.
+const (
+	NeteaseSearchItemKindPlaylist NeteaseSearchItemKind = "playlist"
+	NeteaseSearchItemKindSong     NeteaseSearchItemKind = "song"
+)
+
+// Valid indicates whether the value is a known member of the NeteaseSearchItemKind enum.
+func (e NeteaseSearchItemKind) Valid() bool {
+	switch e {
+	case NeteaseSearchItemKindPlaylist:
+		return true
+	case NeteaseSearchItemKindSong:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationType.
+const (
+	NotificationTypeInviteAccepted    NotificationType = "invite_accepted"
+	NotificationTypeKicked            NotificationType = "kicked"
+	NotificationTypeMemberRoleChanged NotificationType = "member_role_changed"
+	NotificationTypeOwnerTransferred  NotificationType = "owner_transferred"
+	NotificationTypeRoomDissolved     NotificationType = "room_dissolved"
+	NotificationTypeRoomInvite        NotificationType = "room_invite"
+)
+
+// Valid indicates whether the value is a known member of the NotificationType enum.
+func (e NotificationType) Valid() bool {
+	switch e {
+	case NotificationTypeInviteAccepted:
+		return true
+	case NotificationTypeKicked:
+		return true
+	case NotificationTypeMemberRoleChanged:
+		return true
+	case NotificationTypeOwnerTransferred:
+		return true
+	case NotificationTypeRoomDissolved:
+		return true
+	case NotificationTypeRoomInvite:
 		return true
 	default:
 		return false
@@ -204,6 +291,24 @@ func (e PlatformBindingStatus) Valid() bool {
 	case PlatformBindingStatusUnknown:
 		return true
 	case PlatformBindingStatusValid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for QqSearchItemKind.
+const (
+	QqSearchItemKindPlaylist QqSearchItemKind = "playlist"
+	QqSearchItemKindSong     QqSearchItemKind = "song"
+)
+
+// Valid indicates whether the value is a known member of the QqSearchItemKind enum.
+func (e QqSearchItemKind) Valid() bool {
+	switch e {
+	case QqSearchItemKindPlaylist:
+		return true
+	case QqSearchItemKindSong:
 		return true
 	default:
 		return false
@@ -261,6 +366,84 @@ func (e ScanCloudStorageMediaParamsCategory) Valid() bool {
 	case ScanCloudStorageMediaParamsCategoryListen:
 		return true
 	case ScanCloudStorageMediaParamsCategoryWatch:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchCloudStorageParamsCategory.
+const (
+	SearchCloudStorageParamsCategoryListen SearchCloudStorageParamsCategory = "listen"
+	SearchCloudStorageParamsCategoryWatch  SearchCloudStorageParamsCategory = "watch"
+)
+
+// Valid indicates whether the value is a known member of the SearchCloudStorageParamsCategory enum.
+func (e SearchCloudStorageParamsCategory) Valid() bool {
+	switch e {
+	case SearchCloudStorageParamsCategoryListen:
+		return true
+	case SearchCloudStorageParamsCategoryWatch:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchBilibiliParamsType.
+const (
+	SearchBilibiliParamsTypeAll     SearchBilibiliParamsType = "all"
+	SearchBilibiliParamsTypeBangumi SearchBilibiliParamsType = "bangumi"
+	SearchBilibiliParamsTypeLive    SearchBilibiliParamsType = "live"
+	SearchBilibiliParamsTypeVideo   SearchBilibiliParamsType = "video"
+)
+
+// Valid indicates whether the value is a known member of the SearchBilibiliParamsType enum.
+func (e SearchBilibiliParamsType) Valid() bool {
+	switch e {
+	case SearchBilibiliParamsTypeAll:
+		return true
+	case SearchBilibiliParamsTypeBangumi:
+		return true
+	case SearchBilibiliParamsTypeLive:
+		return true
+	case SearchBilibiliParamsTypeVideo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchNeteaseParamsType.
+const (
+	SearchNeteaseParamsTypePlaylist SearchNeteaseParamsType = "playlist"
+	SearchNeteaseParamsTypeSong     SearchNeteaseParamsType = "song"
+)
+
+// Valid indicates whether the value is a known member of the SearchNeteaseParamsType enum.
+func (e SearchNeteaseParamsType) Valid() bool {
+	switch e {
+	case SearchNeteaseParamsTypePlaylist:
+		return true
+	case SearchNeteaseParamsTypeSong:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchQqMusicParamsType.
+const (
+	SearchQqMusicParamsTypePlaylist SearchQqMusicParamsType = "playlist"
+	SearchQqMusicParamsTypeSong     SearchQqMusicParamsType = "song"
+)
+
+// Valid indicates whether the value is a known member of the SearchQqMusicParamsType enum.
+func (e SearchQqMusicParamsType) Valid() bool {
+	switch e {
+	case SearchQqMusicParamsTypePlaylist:
+		return true
+	case SearchQqMusicParamsTypeSong:
 		return true
 	default:
 		return false
@@ -408,6 +591,36 @@ type BilibiliResolveResponse struct {
 	Pages  []BilibiliPage    `json:"pages"`
 	Season *BilibiliSeason   `json:"season,omitempty"`
 	Title  string            `json:"title"`
+}
+
+// BilibiliSearchItem defines model for BilibiliSearchItem.
+type BilibiliSearchItem struct {
+	Author string  `json:"author"`
+	Bvid   *string `json:"bvid"`
+	Cover  string  `json:"cover"`
+
+	// Duration Duration in seconds when known
+	Duration *float32 `json:"duration,omitempty"`
+
+	// IndexShow Bangumi progress text when known
+	IndexShow  *string                `json:"indexShow,omitempty"`
+	Kind       BilibiliSearchItemKind `json:"kind"`
+	LiveRoomId *int64                 `json:"liveRoomId"`
+
+	// Online Live room online viewers when known
+	Online   *int   `json:"online,omitempty"`
+	SeasonId *int64 `json:"seasonId"`
+	Title    string `json:"title"`
+}
+
+// BilibiliSearchItemKind defines model for BilibiliSearchItem.Kind.
+type BilibiliSearchItemKind string
+
+// BilibiliSearchResponse defines model for BilibiliSearchResponse.
+type BilibiliSearchResponse struct {
+	HasMore bool                 `json:"hasMore"`
+	Items   []BilibiliSearchItem `json:"items"`
+	Page    int                  `json:"page"`
 }
 
 // BilibiliSeason defines model for BilibiliSeason.
@@ -562,6 +775,19 @@ type CloudStorageScanResponse struct {
 // CloudStorageScanResponseCategory defines model for CloudStorageScanResponse.Category.
 type CloudStorageScanResponseCategory string
 
+// CloudStorageSearchResponse defines model for CloudStorageSearchResponse.
+type CloudStorageSearchResponse struct {
+	Category   CloudStorageSearchResponseCategory `json:"category"`
+	HasMore    bool                               `json:"hasMore"`
+	Items      []CloudStorageEntry                `json:"items"`
+	NextOffset int                                `json:"nextOffset"`
+	Offset     int                                `json:"offset"`
+	Query      string                             `json:"query"`
+}
+
+// CloudStorageSearchResponseCategory defines model for CloudStorageSearchResponse.Category.
+type CloudStorageSearchResponseCategory string
+
 // CreateRoomRequest defines model for CreateRoomRequest.
 type CreateRoomRequest struct {
 	Description *string `json:"description,omitempty"`
@@ -633,7 +859,9 @@ type IptvChannelListResponse struct {
 
 // JoinRoomRequest defines model for JoinRoomRequest.
 type JoinRoomRequest struct {
-	Password *string `json:"password"`
+	// InviteToken Optional invite token when joining via an invitation link
+	InviteToken *string `json:"inviteToken"`
+	Password    *string `json:"password"`
 }
 
 // LoginRequest defines model for LoginRequest.
@@ -696,6 +924,32 @@ type NeteaseResolveResponse struct {
 	Total int           `json:"total"`
 }
 
+// NeteaseSearchItem defines model for NeteaseSearchItem.
+type NeteaseSearchItem struct {
+	Kind     NeteaseSearchItemKind  `json:"kind"`
+	Playlist *NeteaseSearchPlaylist `json:"playlist,omitempty"`
+	Song     *NeteaseSong           `json:"song,omitempty"`
+}
+
+// NeteaseSearchItemKind defines model for NeteaseSearchItem.Kind.
+type NeteaseSearchItemKind string
+
+// NeteaseSearchPlaylist defines model for NeteaseSearchPlaylist.
+type NeteaseSearchPlaylist struct {
+	Cover      string `json:"cover"`
+	Creator    string `json:"creator"`
+	Id         int64  `json:"id"`
+	Name       string `json:"name"`
+	TrackCount int    `json:"trackCount"`
+}
+
+// NeteaseSearchResponse defines model for NeteaseSearchResponse.
+type NeteaseSearchResponse struct {
+	HasMore bool                `json:"hasMore"`
+	Items   []NeteaseSearchItem `json:"items"`
+	Page    int                 `json:"page"`
+}
+
 // NeteaseSong defines model for NeteaseSong.
 type NeteaseSong struct {
 	Album   string `json:"album"`
@@ -716,6 +970,32 @@ type NeteaseSong struct {
 	// Vip Whether the song requires a NetEase VIP membership or paid album
 	Vip bool `json:"vip"`
 }
+
+// Notification defines model for Notification.
+type Notification struct {
+	ActorName string     `json:"actorName"`
+	CreatedAt time.Time  `json:"createdAt"`
+	Id        string     `json:"id"`
+	InviteId  *string    `json:"inviteId"`
+	Read      bool       `json:"read"`
+	ReadAt    *time.Time `json:"readAt"`
+
+	// Role New role for member_role_changed (admin or member)
+	Role       *string          `json:"role,omitempty"`
+	RoomActive bool             `json:"roomActive"`
+	RoomCode   string           `json:"roomCode"`
+	RoomName   string           `json:"roomName"`
+	Type       NotificationType `json:"type"`
+}
+
+// NotificationListResponse defines model for NotificationListResponse.
+type NotificationListResponse struct {
+	Items       []Notification `json:"items"`
+	UnreadCount int            `json:"unreadCount"`
+}
+
+// NotificationType defines model for NotificationType.
+type NotificationType string
 
 // PlatformBinding defines model for PlatformBinding.
 type PlatformBinding struct {
@@ -762,6 +1042,32 @@ type QqResolveResponse struct {
 	Name  string   `json:"name"`
 	Songs []QqSong `json:"songs"`
 	Total int      `json:"total"`
+}
+
+// QqSearchItem defines model for QqSearchItem.
+type QqSearchItem struct {
+	Kind     QqSearchItemKind  `json:"kind"`
+	Playlist *QqSearchPlaylist `json:"playlist,omitempty"`
+	Song     *QqSong           `json:"song,omitempty"`
+}
+
+// QqSearchItemKind defines model for QqSearchItem.Kind.
+type QqSearchItemKind string
+
+// QqSearchPlaylist defines model for QqSearchPlaylist.
+type QqSearchPlaylist struct {
+	Cover     string `json:"cover"`
+	Creator   string `json:"creator"`
+	Id        string `json:"id"`
+	Name      string `json:"name"`
+	SongCount int    `json:"songCount"`
+}
+
+// QqSearchResponse defines model for QqSearchResponse.
+type QqSearchResponse struct {
+	HasMore bool           `json:"hasMore"`
+	Items   []QqSearchItem `json:"items"`
+	Page    int            `json:"page"`
 }
 
 // QqSong defines model for QqSong.
@@ -920,6 +1226,30 @@ type RoomFolderCreateRequest struct {
 	Category *string `json:"category,omitempty"`
 	Name     string  `json:"name"`
 	ParentId *string `json:"parentId"`
+}
+
+// RoomInvite defines model for RoomInvite.
+type RoomInvite struct {
+	CreatedAt time.Time `json:"createdAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Id        string    `json:"id"`
+	RoomCode  string    `json:"roomCode"`
+
+	// Token Random invite token to include as ?invite= in a room URL
+	Token string `json:"token"`
+}
+
+// RoomInviteInfo defines model for RoomInviteInfo.
+type RoomInviteInfo struct {
+	AlreadyMember    bool           `json:"alreadyMember"`
+	ExpiresAt        time.Time      `json:"expiresAt"`
+	InviterAvatarUrl *string        `json:"inviterAvatarUrl"`
+	InviterName      string         `json:"inviterName"`
+	InviterUsername  string         `json:"inviterUsername"`
+	RequiresPassword bool           `json:"requiresPassword"`
+	RoomCode         string         `json:"roomCode"`
+	RoomName         string         `json:"roomName"`
+	Visibility       RoomVisibility `json:"visibility"`
 }
 
 // RoomItemCreateRequest defines model for RoomItemCreateRequest.
@@ -1093,6 +1423,17 @@ type ScanCloudStorageMediaParams struct {
 // ScanCloudStorageMediaParamsCategory defines parameters for ScanCloudStorageMedia.
 type ScanCloudStorageMediaParamsCategory string
 
+// SearchCloudStorageParams defines parameters for SearchCloudStorage.
+type SearchCloudStorageParams struct {
+	Q        string                            `form:"q" json:"q"`
+	Category *SearchCloudStorageParamsCategory `form:"category,omitempty" json:"category,omitempty"`
+	Limit    *int                              `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset   *int                              `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// SearchCloudStorageParamsCategory defines parameters for SearchCloudStorage.
+type SearchCloudStorageParamsCategory string
+
 // GetBilibiliDanmakuParams defines parameters for GetBilibiliDanmaku.
 type GetBilibiliDanmakuParams struct {
 	Cid int64 `form:"cid" json:"cid"`
@@ -1120,6 +1461,16 @@ type ResolveBilibiliParams struct {
 	// Input BV id, bangumi ep/ss id, bilibili video/bangumi URL or b23.tv short link
 	Input string `form:"input" json:"input"`
 }
+
+// SearchBilibiliParams defines parameters for SearchBilibili.
+type SearchBilibiliParams struct {
+	Q    string                    `form:"q" json:"q"`
+	Type *SearchBilibiliParamsType `form:"type,omitempty" json:"type,omitempty"`
+	Page *int                      `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// SearchBilibiliParamsType defines parameters for SearchBilibili.
+type SearchBilibiliParamsType string
 
 // ListIptvChannelsParams defines parameters for ListIptvChannels.
 type ListIptvChannelsParams struct {
@@ -1157,6 +1508,16 @@ type ResolveNeteaseParams struct {
 	Room *string `form:"room,omitempty" json:"room,omitempty"`
 }
 
+// SearchNeteaseParams defines parameters for SearchNetease.
+type SearchNeteaseParams struct {
+	Q    string                   `form:"q" json:"q"`
+	Type *SearchNeteaseParamsType `form:"type,omitempty" json:"type,omitempty"`
+	Page *int                     `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// SearchNeteaseParamsType defines parameters for SearchNetease.
+type SearchNeteaseParamsType string
+
 // ProxyMediaParams defines parameters for ProxyMedia.
 type ProxyMediaParams struct {
 	Url string `form:"url" json:"url"`
@@ -1177,6 +1538,16 @@ type ResolveQqMusicParams struct {
 	// Input QQ Music song/playlist link (songDetail or playlist URL), playlist id, or bare song mid
 	Input string `form:"input" json:"input"`
 }
+
+// SearchQqMusicParams defines parameters for SearchQqMusic.
+type SearchQqMusicParams struct {
+	Q    string                   `form:"q" json:"q"`
+	Type *SearchQqMusicParamsType `form:"type,omitempty" json:"type,omitempty"`
+	Page *int                     `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// SearchQqMusicParamsType defines parameters for SearchQqMusic.
+type SearchQqMusicParamsType string
 
 // ListPublicRoomsParams defines parameters for ListPublicRooms.
 type ListPublicRoomsParams struct {

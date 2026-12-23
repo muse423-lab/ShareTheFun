@@ -2,6 +2,24 @@ package httpapi
 
 import "testing"
 
+func TestListenDirectoryFull(t *testing.T) {
+	cases := []struct {
+		children int32
+		full     bool
+	}{
+		{0, false},
+		{1, false},
+		{499, false},
+		{500, true},
+		{501, true},
+	}
+	for _, tc := range cases {
+		if got := listenDirectoryFull(tc.children); got != tc.full {
+			t.Errorf("listenDirectoryFull(%d) = %v, want %v", tc.children, got, tc.full)
+		}
+	}
+}
+
 func TestRelayFileID(t *testing.T) {
 	cases := []struct {
 		url string

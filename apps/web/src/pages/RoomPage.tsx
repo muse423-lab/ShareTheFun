@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -14,12 +14,16 @@ import {
   MonitorPlay,
   RefreshCw,
   Settings2,
+  UserPlus,
   Users,
 } from "lucide-react";
 
 import { BrandLogo } from "@/components/BrandLogo";
+import { NotificationBell } from "@/components/NotificationBell";
+import { UserAvatar } from "@/components/UserAvatar";
 import { ChatPanel, StatusPill } from "@/components/room/ChatPanel";
 import { MembersPanel } from "@/components/room/MembersPanel";
+import { RoomInviteDialog } from "@/components/room/RoomInviteDialog";
 import { RoomManagePanel } from "@/components/room/RoomManagePanel";
 import { StagePanel } from "@/components/room/StagePanel";
 import { Button } from "@/components/ui/button";
@@ -32,7 +36,14 @@ import { FileMeshProvider } from "@/hooks/useFileMesh";
 import { MediaMeshProvider, useMediaMesh } from "@/hooks/useMediaMesh";
 import { useRoomRealtime } from "@/hooks/useRoomRealtime";
 import { t } from "@/i18n";
-import { api, ApiError, type Room, type RoomDetail, type RoomMember } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  type Room,
+  type RoomDetail,
+  type RoomInviteInfo,
+  type RoomMember,
+} from "@/lib/api";
 import { applyThemeColor, resetThemeColor } from "@/lib/material-theme";
 import { WS_EVENT_TYPES } from "@/lib/realtime-types";
 import { useAuthStore } from "@/stores/auth";
@@ -71,13 +82,48 @@ export default function RoomPage() {
 
   const [copied, setCopied] = useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const inviteToken = (searchParams.get("invite") ?? "").trim();
+  const [inviteInfo, setInviteInfo] = useState<RoomInviteInfo | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteResolvedToken, setInviteResolvedToken] = useState("");
+
+  useEffect(() => {
+    if (!inviteToken || !user || inviteResolvedToken === inviteToken) return;
+    let cancelled = false;
+    setInviteError(null);
+    api.invites
+      .open(inviteToken)
+      .then((info) => {
+        if (cancelled) return;
+        setInviteInfo(info);
+        setInviteResolvedToken(inviteToken);
+        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+        if (info.alreadyMember) {
+          setSearchParams({}, { replace: true });
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setInviteInfo(null);
+        setInviteResolvedToken(inviteToken);
+        setInviteError(err instanceof ApiError ? err.message : t("invite.invalid"));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inviteToken, user, inviteResolvedToken, setSearchParams, queryClient]);
+
+  const validInviteToken = inviteInfo && !inviteError ? inviteToken : undefined;
 
   const joinMutation = useMutation<RoomDetail, Error, string | undefined>({
-    mutationFn: (password) => api.rooms.join(code, password),
+    mutationFn: (password) => api.rooms.join(code, password, validInviteToken),
     onSuccess: (data) => {
       queryClient.setQueryData(["room", code], data);
       void queryClient.invalidateQueries({ queryKey: ["room-messages", code] });
       void queryClient.invalidateQueries({ queryKey: ["rooms"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      if (inviteToken) setSearchParams({}, { replace: true });
     },
   });
 
@@ -95,6 +141,7 @@ export default function RoomPage() {
     if (!state.deleted) return;
     toast(t("room.deleted"), "info");
     void queryClient.invalidateQueries({ queryKey: ["rooms"] });
+    void queryClient.invalidateQueries({ queryKey: ["notifications"] });
     queryClient.removeQueries({ queryKey: ["room", code] });
     queryClient.removeQueries({ queryKey: ["room-messages", code] });
     navigate("/", { replace: true });
@@ -106,6 +153,7 @@ export default function RoomPage() {
       if (env.type !== WS_EVENT_TYPES.roomKicked) return;
       toast(t("room.kicked"), "info");
       void queryClient.invalidateQueries({ queryKey: ["rooms"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       queryClient.removeQueries({ queryKey: ["room", code] });
       queryClient.removeQueries({ queryKey: ["room-messages", code] });
       navigate("/", { replace: true });
@@ -163,6 +211,8 @@ export default function RoomPage() {
         <RoomEntryCard
           title={t("room.privateGate.title")}
           desc={t("room.privateGate.desc")}
+          inviteInfo={inviteInfo}
+          inviteError={inviteError}
           pending={joinMutation.isPending}
           error={joinError}
           onSubmit={(password) => joinMutation.mutate(password)}
@@ -198,6 +248,8 @@ export default function RoomPage() {
         room={detail.room}
         title={t("room.preview.title")}
         desc={t("room.preview.desc")}
+        inviteInfo={inviteInfo}
+        inviteError={inviteError}
         pending={joinMutation.isPending}
         error={joinError}
         onSubmit={(password) => joinMutation.mutate(password)}
@@ -363,6 +415,7 @@ function MemberRoomView({
   );
   const [chatDot, setChatDot] = useState(false);
   const [membersDot, setMembersDot] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   // Stop local screen capture when the stage transitions away from "screen".
   const prevStageKindRef = useRef(stage.kind);
@@ -482,7 +535,19 @@ function MemberRoomView({
               )}
               {code}
             </button>
+            <NotificationBell />
             <ThemeToggle className="h-8 w-8" />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setInviteOpen(true)}
+              className="h-8 gap-1.5 px-2.5"
+              title={t("invite.open")}
+              aria-label={t("invite.open")}
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t("invite.open")}</span>
+            </Button>
             <StatusPill status={status} />
             <Button
               variant="ghost"
@@ -654,6 +719,12 @@ function MemberRoomView({
           </nav>
         )}
       </main>
+      <RoomInviteDialog
+        open={inviteOpen}
+        onOpenChange={setInviteOpen}
+        code={code}
+        roomName={room.name}
+      />
     </div>
   );
 }
@@ -671,14 +742,25 @@ interface RoomEntryCardProps {
   room?: Room;
   title: string;
   desc: string;
+  inviteInfo?: RoomInviteInfo | null;
+  inviteError?: string | null;
   pending: boolean;
   error: string | null;
   onSubmit: (password: string | undefined) => void;
 }
 
-function RoomEntryCard({ room, title, desc, pending, error, onSubmit }: RoomEntryCardProps) {
+function RoomEntryCard({
+  room,
+  title,
+  desc,
+  inviteInfo,
+  inviteError,
+  pending,
+  error,
+  onSubmit,
+}: RoomEntryCardProps) {
   const [password, setPassword] = useState("");
-  const needsPassword = room ? room.hasPassword : true;
+  const needsPassword = room ? room.hasPassword : inviteInfo ? inviteInfo.requiresPassword : true;
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -696,6 +778,38 @@ function RoomEntryCard({ room, title, desc, pending, error, onSubmit }: RoomEntr
           <p className="mt-1.5 text-sm text-muted-foreground">{desc}</p>
         </div>
 
+        {inviteInfo && (
+          <div
+            data-stf-invite-banner
+            className="mt-5 flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/[0.07] px-3.5 py-3"
+          >
+            <UserAvatar
+              name={inviteInfo.inviterName || inviteInfo.inviterUsername}
+              avatarUrl={inviteInfo.inviterAvatarUrl}
+              size="md"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-foreground">
+                {t("invite.landingTitle", {
+                  actor: inviteInfo.inviterName || inviteInfo.inviterUsername,
+                })}
+              </p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+                {t("invite.landingDesc", { room: inviteInfo.roomName })}
+              </p>
+            </div>
+          </div>
+        )}
+        {inviteError && (
+          <p
+            role="alert"
+            data-stf-invite-error
+            className="mt-4 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-center text-xs font-medium text-danger-ink"
+          >
+            {inviteError}
+          </p>
+        )}
+
         {room && (
           <div className="mt-5 rounded-xl border border-white/8 bg-white/[0.03] px-4 py-3.5 text-center">
             <p className="text-base font-bold">{room.name}</p>
@@ -712,6 +826,14 @@ function RoomEntryCard({ room, title, desc, pending, error, onSubmit }: RoomEntr
               </span>
               <span>{t("rooms.card.owner", { name: room.ownerName })}</span>
             </div>
+          </div>
+        )}
+        {!room && inviteInfo && (
+          <div className="mt-5 rounded-xl border border-white/8 bg-white/[0.03] px-4 py-3.5 text-center">
+            <p className="text-base font-bold">{inviteInfo.roomName}</p>
+            <p className="room-accent-text tabular mt-1 font-mono text-lg font-semibold">
+              {inviteInfo.roomCode}
+            </p>
           </div>
         )}
 

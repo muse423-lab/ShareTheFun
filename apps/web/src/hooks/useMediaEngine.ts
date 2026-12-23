@@ -364,7 +364,19 @@ export function useMediaEngine<T extends HTMLMediaElement>({
 
     tick();
     const id = window.setInterval(tick, SYNC_TICK_MS);
-    return () => window.clearInterval(id);
+    const resync = () => tick();
+    const onVisibility = () => {
+      if (!document.hidden) resync();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", resync);
+    window.addEventListener("focus", resync);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", resync);
+      window.removeEventListener("focus", resync);
+    };
   }, [status, anchorSig, live, mediaRef, applySeek, restoreRate, tryPlay]);
 
   // ---- Live streams: just start at the scheduled time and keep playing ----

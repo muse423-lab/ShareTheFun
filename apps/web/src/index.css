@@ -785,3 +785,36 @@ html[data-mode="light"] .force-dark {
     padding-inline: 2rem;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Mobile player & safe-area polish                                    */
+/* ------------------------------------------------------------------ */
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  overscroll-behavior-y: none;
+}
+
+@media (max-width: 767px) {
+  .page-container {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+
+  /* Keep player controls comfortably tappable and clear of notches. */
+  .art-video-player .art-control {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .art-video-player .art-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .listen-bottom-bar {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   Cloud,
   Disc3,
@@ -25,11 +26,23 @@ import {
   ApiError,
   type BilibiliResolveResponse,
   type IptvChannel,
+  type BilibiliSearchItem,
   type NeteaseResolveResponse,
+  type NeteaseSearchItem,
+  type NeteaseSong,
   type QqResolveResponse,
+  type QqSearchItem,
+  type QqSong,
+  type RoomFile,
 } from "@/lib/api";
+import { compatibilityWarning } from "@/lib/media-compat";
 import { readMediaDuration } from "@/lib/media-meta";
-import { categoryLabelKey, type FileCategory } from "@/lib/room-file-play";
+import {
+  categoryLabelKey,
+  clampToListenCapacity,
+  MAX_LISTEN_DIRECTORY_ENTRIES,
+  type FileCategory,
+} from "@/lib/room-file-play";
 import { cn } from "@/lib/utils";
 import {
   BilibiliParsePanel,
@@ -54,6 +67,13 @@ import {
   qqMusicSelectionKey,
   type QQMusicSelection,
 } from "./QQMusicParsePanel";
+import {
+  BilibiliSearchPanel,
+  NeteaseSearchPanel,
+  QqSearchPanel,
+  type BilibiliSearchType,
+  type MusicSearchType,
+} from "./SearchResultPanels";
 
 type AddMode = "link" | "upload" | "folder" | "bilibili" | "netease" | "iptv" | "qqmusic" | "cloud";
 type LinkMediaType = "vod" | "live" | "audio";
@@ -91,6 +111,37 @@ function looksLikeQQMusic(raw: string): boolean {
   return /^[0-9A-Za-z]{8,24}$/.test(trimmed) && /[A-Za-z]/.test(trimmed);
 }
 
+function isBilibiliParseInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (looksLikeBilibili(trimmed)) return true;
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  if (/^(?:av|BV|ep|ss)[0-9A-Za-z]+$/i.test(trimmed)) return true;
+  return false;
+}
+
+function isNeteaseParseInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  return looksLikeNetease(trimmed) || /^https?:\/\//i.test(trimmed);
+}
+
+function isQqParseInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  if (/(?:y\.qq\.com|qqmusic\.qq\.com)/i.test(trimmed)) return true;
+  if (/^\d{5,20}$/.test(trimmed)) return true;
+  // QQ Music song mids are short alphanumeric ids containing digits; plain
+  // English words should stay keyword searches.
+  return /^[0-9A-Za-z]{10,20}$/.test(trimmed) && /\d/.test(trimmed);
+}
+
+function biliSearchKey(item: BilibiliSearchItem): string {
+  if (item.kind === "video") return `video:${item.bvid ?? ""}`;
+  if (item.kind === "live") return `live:${item.liveRoomId ?? ""}`;
+  return `bangumi:${item.seasonId ?? ""}`;
+}
+
 function pageHint(raw: string): number {
   const m = raw.match(/[?&]p=(\d+)/i);
   const n = m ? Number(m[1]) : 1;
@@ -109,9 +160,13 @@ interface RoomFileAddDialogProps {
   /** Folder the new node is created in; null means the category root. */
   parentId: string | null;
   parentName?: string;
+  /** Remaining direct children allowed in a music (listen) directory. */
+  listenRemaining?: number;
   /** Mode selected when the dialog opens (link / upload / folder). */
   initialMode?: AddMode;
   onCreated: () => void;
+  /** Optional add-and-play callback for single search results. */
+  onPlayCreated?: (file: RoomFile) => void | Promise<void>;
 }
 
 /**
@@ -127,8 +182,10 @@ export function RoomFileAddDialog({
   category,
   parentId,
   parentName,
+  listenRemaining,
   initialMode = "link",
   onCreated,
+  onPlayCreated,
 }: RoomFileAddDialogProps) {
   const [mode, setMode] = useState<AddMode>(initialMode);
   const [name, setName] = useState("");
@@ -179,6 +236,39 @@ export function RoomFileAddDialog({
   const iptvReqRef = useRef(0);
 
   const [cloudSelection, setCloudSelection] = useState<CloudPickerSelection | null>(null);
+
+  const [biliSearch, setBiliSearch] = useState<{
+    query: string;
+    type: BilibiliSearchType;
+    page: number;
+    items: BilibiliSearchItem[];
+    hasMore: boolean;
+  } | null>(null);
+  const [biliSearchSelections, setBiliSearchSelections] = useState<Record<string, boolean>>({});
+  const [biliSearchLoadingMore, setBiliSearchLoadingMore] = useState(false);
+  const [biliAddingKey, setBiliAddingKey] = useState<string | null>(null);
+
+  const [neteaseSearch, setNeteaseSearch] = useState<{
+    query: string;
+    type: MusicSearchType;
+    page: number;
+    items: NeteaseSearchItem[];
+    hasMore: boolean;
+  } | null>(null);
+  const [neteaseSearchType, setNeteaseSearchType] = useState<MusicSearchType>("song");
+  const [neteaseSearchLoadingMore, setNeteaseSearchLoadingMore] = useState(false);
+  const [neteaseAddingKey, setNeteaseAddingKey] = useState<string | null>(null);
+
+  const [qqSearch, setQqSearch] = useState<{
+    query: string;
+    type: MusicSearchType;
+    page: number;
+    items: QqSearchItem[];
+    hasMore: boolean;
+  } | null>(null);
+  const [qqSearchType, setQqSearchType] = useState<MusicSearchType>("song");
+  const [qqSearchLoadingMore, setQqSearchLoadingMore] = useState(false);
+  const [qqAddingKey, setQqAddingKey] = useState<string | null>(null);
 
   const [duration, setDuration] = useState("");
   const [watchFiles, setWatchFiles] = useState<File[]>([]);
@@ -233,6 +323,18 @@ export function RoomFileAddDialog({
       setIptvBatchMode("proxy");
       setIptvReload(0);
       setCloudSelection(null);
+      setBiliSearch(null);
+      setBiliSearchSelections({});
+      setBiliSearchLoadingMore(false);
+      setBiliAddingKey(null);
+      setNeteaseSearch(null);
+      setNeteaseSearchType("song");
+      setNeteaseSearchLoadingMore(false);
+      setNeteaseAddingKey(null);
+      setQqSearch(null);
+      setQqSearchType("song");
+      setQqSearchLoadingMore(false);
+      setQqAddingKey(null);
       setDuration("");
       setWatchFiles([]);
       setAudioFiles([]);
@@ -243,6 +345,19 @@ export function RoomFileAddDialog({
       setError(null);
     }
   }, [open, category, initialMode]);
+
+  const listenDirFull =
+    category === "listen" &&
+    listenRemaining !== undefined &&
+    listenRemaining <= 0;
+
+  function ensureListenSlot(): boolean {
+    if (category === "listen" && listenRemaining !== undefined && listenRemaining < 1) {
+      setError(t("room.files.capacityFull"));
+      return false;
+    }
+    return true;
+  }
 
   // ---- Media-link detection (hint only; parsing lives in dedicated tabs) ----
   const detectedLinkTarget: "bilibili" | "netease" | "qqmusic" | null =
@@ -257,17 +372,74 @@ export function RoomFileAddDialog({
       : null;
 
   // ---- Bilibili parse ----
-  async function parseBilibili(raw?: string) {
-    const input = (raw ?? biliInput).trim();
+  async function searchBilibili(
+    query: string,
+    type: BilibiliSearchType,
+    page: number,
+    append = false,
+  ) {
+    const q = query.trim();
+    if (!q) {
+      setBiliError(t("room.files.parse.empty"));
+      return;
+    }
     const reqId = ++biliReqRef.current;
-    setBiliInfo(null);
-    setBiliSelections({});
+    if (append) {
+      setBiliSearchLoadingMore(true);
+    } else {
+      setBiliLoading(true);
+      setBiliInfo(null);
+      setBiliSelections({});
+      setBiliSearch(null);
+      setBiliSearchSelections({});
+    }
     setBiliError(null);
+    try {
+      const res = await api.bilibili.search(q, type, page);
+      if (reqId !== biliReqRef.current) return;
+      setBiliSearch((prev) => ({
+        query: q,
+        type,
+        page,
+        items:
+          append && prev
+            ? [...prev.items, ...(res.items ?? [])]
+            : (res.items ?? []),
+        hasMore: Boolean(res.hasMore),
+      }));
+    } catch (err) {
+      if (reqId !== biliReqRef.current) return;
+      setBiliError(err instanceof ApiError ? err.message : t("common.error"));
+      if (append && biliSearch) {
+        setBiliSearch({ ...biliSearch });
+      }
+    } finally {
+      if (reqId === biliReqRef.current) {
+        setBiliLoading(false);
+        setBiliSearchLoadingMore(false);
+      }
+    }
+  }
+
+  async function parseBilibili(raw?: string, keepSearch = false) {
+    const input = (raw ?? biliInput).trim();
     if (!input) {
       setBiliLoading(false);
       setBiliError(t("room.files.parse.empty"));
       return;
     }
+    if (!keepSearch && !isBilibiliParseInput(input)) {
+      await searchBilibili(input, "all", 1, false);
+      return;
+    }
+    const reqId = ++biliReqRef.current;
+    if (!keepSearch) {
+      setBiliSearch(null);
+      setBiliSearchSelections({});
+    }
+    setBiliInfo(null);
+    setBiliSelections({});
+    setBiliError(null);
     setBiliLoading(true);
     try {
       const info = await api.bilibili.resolve(input);
@@ -292,9 +464,12 @@ export function RoomFileAddDialog({
     setBiliInput(value);
     biliReqRef.current++;
     setBiliLoading(false);
+    setBiliSearchLoadingMore(false);
     setBiliError(null);
     setBiliInfo(null);
     setBiliSelections({});
+    setBiliSearch(null);
+    setBiliSearchSelections({});
   }
 
   // ---- IPTV playlist ----
@@ -406,17 +581,67 @@ export function RoomFileAddDialog({
   }
 
   // ---- QQ Music parse ----
-  async function parseQQMusic(raw?: string) {
-    const input = (raw ?? qqInput).trim();
+  async function searchQQMusic(
+    query: string,
+    type: MusicSearchType,
+    page: number,
+    append = false,
+  ) {
+    const q = query.trim();
+    if (!q) {
+      setQqError(t("room.files.parse.empty"));
+      return;
+    }
     const reqId = ++qqReqRef.current;
-    setQqInfo(null);
-    setQqSelections({});
+    if (append) {
+      setQqSearchLoadingMore(true);
+    } else {
+      setQqLoading(true);
+      setQqInfo(null);
+      setQqSelections({});
+      setQqSearch(null);
+    }
     setQqError(null);
+    try {
+      const res = await api.qqmusic.search(q, type, page);
+      if (reqId !== qqReqRef.current) return;
+      setQqSearch((prev) => ({
+        query: q,
+        type,
+        page,
+        items:
+          append && prev
+            ? [...prev.items, ...(res.items ?? [])]
+            : (res.items ?? []),
+        hasMore: Boolean(res.hasMore),
+      }));
+    } catch (err) {
+      if (reqId !== qqReqRef.current) return;
+      setQqError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      if (reqId === qqReqRef.current) {
+        setQqLoading(false);
+        setQqSearchLoadingMore(false);
+      }
+    }
+  }
+
+  async function parseQQMusic(raw?: string, keepSearch = false) {
+    const input = (raw ?? qqInput).trim();
     if (!input) {
       setQqLoading(false);
       setQqError(t("room.files.parse.empty"));
       return;
     }
+    if (!keepSearch && !isQqParseInput(input)) {
+      await searchQQMusic(input, qqSearchType, 1, false);
+      return;
+    }
+    const reqId = ++qqReqRef.current;
+    if (!keepSearch) setQqSearch(null);
+    setQqInfo(null);
+    setQqSelections({});
+    setQqError(null);
     setQqLoading(true);
     try {
       const info = await api.qqmusic.resolve(input);
@@ -439,23 +664,76 @@ export function RoomFileAddDialog({
     setQqInput(value);
     qqReqRef.current++;
     setQqLoading(false);
+    setQqSearchLoadingMore(false);
     setQqError(null);
     setQqInfo(null);
     setQqSelections({});
+    setQqSearch(null);
   }
 
   // ---- NetEase parse ----
-  async function parseNetease(raw?: string) {
-    const input = (raw ?? neteaseInput).trim();
+  async function searchNetease(
+    query: string,
+    type: MusicSearchType,
+    page: number,
+    append = false,
+  ) {
+    const q = query.trim();
+    if (!q) {
+      setNeteaseError(t("room.files.parse.empty"));
+      return;
+    }
     const reqId = ++neteaseReqRef.current;
-    setNeteaseInfo(null);
-    setNeteaseSelections({});
+    setNeteaseSearchType(type);
+    if (append) {
+      setNeteaseSearchLoadingMore(true);
+    } else {
+      setNeteaseLoading(true);
+      setNeteaseInfo(null);
+      setNeteaseSelections({});
+      setNeteaseSearch(null);
+    }
     setNeteaseError(null);
+    try {
+      const res = await api.netease.search(q, type, page);
+      if (reqId !== neteaseReqRef.current) return;
+      setNeteaseSearch((prev) => ({
+        query: q,
+        type,
+        page,
+        items:
+          append && prev
+            ? [...prev.items, ...(res.items ?? [])]
+            : (res.items ?? []),
+        hasMore: Boolean(res.hasMore),
+      }));
+    } catch (err) {
+      if (reqId !== neteaseReqRef.current) return;
+      setNeteaseError(err instanceof ApiError ? err.message : t("common.error"));
+    } finally {
+      if (reqId === neteaseReqRef.current) {
+        setNeteaseLoading(false);
+        setNeteaseSearchLoadingMore(false);
+      }
+    }
+  }
+
+  async function parseNetease(raw?: string, keepSearch = false) {
+    const input = (raw ?? neteaseInput).trim();
     if (!input) {
       setNeteaseLoading(false);
       setNeteaseError(t("room.files.parse.empty"));
       return;
     }
+    if (!keepSearch && !isNeteaseParseInput(input)) {
+      await searchNetease(input, neteaseSearchType, 1, false);
+      return;
+    }
+    const reqId = ++neteaseReqRef.current;
+    if (!keepSearch) setNeteaseSearch(null);
+    setNeteaseInfo(null);
+    setNeteaseSelections({});
+    setNeteaseError(null);
     setNeteaseLoading(true);
     try {
       const info = await api.netease.resolve(input, code);
@@ -476,9 +754,11 @@ export function RoomFileAddDialog({
     setNeteaseInput(value);
     neteaseReqRef.current++;
     setNeteaseLoading(false);
+    setNeteaseSearchLoadingMore(false);
     setNeteaseError(null);
     setNeteaseInfo(null);
     setNeteaseSelections({});
+    setNeteaseSearch(null);
   }
 
   function goToParse(target: "bilibili" | "netease" | "qqmusic") {
@@ -541,8 +821,112 @@ export function RoomFileAddDialog({
     });
   }
 
+  function toggleBiliSearch(item: BilibiliSearchItem) {
+    const key = biliSearchKey(item);
+    setBiliSearchSelections((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
+  async function addBilibiliSearchItem(
+    item: BilibiliSearchItem,
+    targetParent: string | null,
+  ): Promise<RoomFile> {
+    if (item.kind === "live" && item.liveRoomId) {
+      return api.rooms.createItem(code, {
+        name: (item.title || "Bilibili 直播").slice(0, 80),
+        url: `https://live.bilibili.com/${item.liveRoomId}`,
+        mediaType: "live",
+        duration: 0,
+        direct: false,
+        parentId: targetParent,
+        source: "bilibili",
+        liveRoomId: item.liveRoomId,
+      });
+    }
+    if (item.kind !== "video" || !item.bvid) {
+      throw new Error(t("search.error.add"));
+    }
+    const info = await api.bilibili.resolve(item.bvid);
+    const page = info.pages?.[0];
+    if (!page) throw new Error(t("search.error.add"));
+    return api.rooms.createItem(code, {
+      name: (item.title || info.title || "Bilibili").slice(0, 80),
+      url: `https://www.bilibili.com/video/${info.bvid}`,
+      mediaType: "vod",
+      duration: info.duration > 0 ? info.duration : 0,
+      direct: false,
+      parentId: targetParent,
+      source: "bilibili",
+      bvid: info.bvid,
+      cid: page.cid,
+    });
+  }
+
+  async function handleBilibiliSearchAddPlay(item: BilibiliSearchItem) {
+    if (biliAddingKey) return;
+    if (!ensureListenSlot()) return;
+    setBiliAddingKey(`bili:${biliSearchKey(item)}`);
+    setPending(true);
+    setError(null);
+    try {
+      const created = await addBilibiliSearchItem(item, parentId);
+      onCreated();
+      if (onPlayCreated) await onPlayCreated(created);
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("search.error.add"));
+    } finally {
+      setPending(false);
+      setBiliAddingKey(null);
+    }
+  }
+
+  async function handleBilibiliSearchAdd() {
+    if (!biliSearch) return;
+    const selected = biliSearch.items.filter(
+      (item) => item.kind !== "bangumi" && biliSearchSelections[biliSearchKey(item)],
+    );
+    if (selected.length === 0) {
+      setError(t("bilibili.parse.noneSelected"));
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const multi = selected.length > 1;
+      let targetParent = parentId;
+      if (multi) {
+        const folderName = (biliSearch.query || "B站搜索").slice(0, 80);
+        const folder = await api.rooms.createFolder(code, {
+          name: folderName,
+          parentId,
+          category: "watch",
+        });
+        targetParent = folder.id;
+      }
+      const width = Math.max(2, String(selected.length).length);
+      for (let i = 0; i < selected.length; i++) {
+        const item = selected[i];
+        const created = await addBilibiliSearchItem(item, targetParent);
+        if (multi) {
+          const base = created.name;
+          const prefixed = `${String(i + 1).padStart(width, "0")} ${base}`.slice(0, 80);
+          await api.rooms.renameFile(code, created.id, { name: prefixed });
+        }
+      }
+      onCreated();
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("search.error.add"));
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function handleBilibiliAdd() {
-    if (!biliInfo) return;
+    if (!biliInfo) {
+      await handleBilibiliSearchAdd();
+      return;
+    }
     if (selectedBili.length === 0) {
       setError(t("bilibili.parse.noneSelected"));
       return;
@@ -657,8 +1041,95 @@ export function RoomFileAddDialog({
     });
   }
 
+  async function addQqSearchSong(
+    song: QqSong,
+    targetParent: string | null,
+  ): Promise<RoomFile> {
+    const sel = qqSelections[qqMusicSelectionKey(song.mid)];
+    const mode: LinkPlaybackMode = sel?.mode ?? qqBatchMode;
+    const baseTitle = song.artists ? `${song.name} - ${song.artists}` : song.name;
+    return api.rooms.createItem(code, {
+      name: baseTitle.slice(0, 80),
+      url: `https://y.qq.com/n/ryqq_v2/songDetail/${song.mid}`,
+      mediaType: "audio",
+      duration: song.duration > 0 ? song.duration : 0,
+      direct: mode === "direct",
+      parentId: targetParent,
+      source: "qq",
+      qqMid: song.mid,
+      artist: song.artists || null,
+      cover: song.cover || null,
+    });
+  }
+
+  async function handleQqSearchAddPlay(song: QqSong) {
+    if (qqAddingKey) return;
+    if (!ensureListenSlot()) return;
+    setQqAddingKey(`qq:${song.mid}`);
+    setPending(true);
+    setError(null);
+    try {
+      const created = await addQqSearchSong(song, parentId);
+      onCreated();
+      if (onPlayCreated) await onPlayCreated(created);
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("search.error.add"));
+    } finally {
+      setPending(false);
+      setQqAddingKey(null);
+    }
+  }
+
+  async function handleQQMusicSearchAdd() {
+    if (!qqSearch) return;
+    if (!ensureListenSlot()) return;
+    const selected = qqSearch.items
+      .flatMap((item) => (item.kind === "song" && item.song ? [item.song] : []))
+      .filter((song) => qqSelections[qqMusicSelectionKey(song.mid)]?.selected)
+      .slice(0, MAX_QQ_PLAYLIST_SELECTION);
+    if (selected.length === 0) {
+      setError(t("qqmusic.parse.noneSelected"));
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const multi = selected.length > 1;
+      let targetParent = parentId;
+      if (multi) {
+        const folderName = (qqSearch.query || "QQ 音乐搜索").slice(0, 80);
+        const folder = await api.rooms.createFolder(code, {
+          name: folderName,
+          parentId,
+          category: "listen",
+        });
+        targetParent = folder.id;
+      }
+      const width = Math.max(2, String(selected.length).length);
+      for (let i = 0; i < selected.length; i++) {
+        const created = await addQqSearchSong(selected[i], targetParent);
+        if (multi) {
+          await api.rooms.renameFile(code, created.id, {
+            name: `${String(i + 1).padStart(width, "0")} ${created.name}`.slice(0, 80),
+          });
+        }
+      }
+      onCreated();
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("search.error.add"));
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function handleQQMusicAdd() {
-    if (!qqInfo) return;
+    if (!qqInfo) {
+      await handleQQMusicSearchAdd();
+      return;
+    }
+    if (!ensureListenSlot()) return;
     if (selectedQQ.length === 0) {
       setError(t("qqmusic.parse.noneSelected"));
       return;
@@ -746,16 +1217,104 @@ export function RoomFileAddDialog({
     });
   }
 
-  async function handleNeteaseAdd() {
-    if (!neteaseInfo) return;
-    if (selectedNetease.length === 0) {
+  async function addNeteaseSearchSong(
+    song: NeteaseSong,
+    targetParent: string | null,
+  ): Promise<RoomFile> {
+    const sel = neteaseSelections[neteaseSelectionKey(song.id)];
+    const mode: LinkPlaybackMode = sel?.mode ?? neteaseBatchMode;
+    const baseTitle = song.artists ? `${song.name} - ${song.artists}` : song.name;
+    return api.rooms.createItem(code, {
+      name: baseTitle.slice(0, 80),
+      url: `https://music.163.com/song?id=${song.id}`,
+      mediaType: "audio",
+      duration: song.duration > 0 ? song.duration : 0,
+      direct: mode === "direct",
+      parentId: targetParent,
+      source: "netease",
+      neteaseId: song.id,
+      artist: song.artists || null,
+      cover: song.cover || null,
+    });
+  }
+
+  async function handleNeteaseSearchAddPlay(song: NeteaseSong) {
+    if (neteaseAddingKey) return;
+    if (!ensureListenSlot()) return;
+    setNeteaseAddingKey(`netease:${song.id}`);
+    setPending(true);
+    setError(null);
+    try {
+      const created = await addNeteaseSearchSong(song, parentId);
+      onCreated();
+      if (onPlayCreated) await onPlayCreated(created);
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("search.error.add"));
+    } finally {
+      setPending(false);
+      setNeteaseAddingKey(null);
+    }
+  }
+
+  async function handleNeteaseSearchAdd() {
+    if (!neteaseSearch) return;
+    if (!ensureListenSlot()) return;
+    const selected = neteaseSearch.items
+      .flatMap((item) => (item.kind === "song" && item.song ? [item.song] : []))
+      .filter((song) => neteaseSelections[neteaseSelectionKey(song.id)]?.selected)
+      .slice(0, MAX_LISTEN_DIRECTORY_ENTRIES);
+    if (selected.length === 0) {
       setError(t("netease.parse.noneSelected"));
       return;
     }
     setPending(true);
     setError(null);
     try {
-      const multi = selectedNetease.length > 1;
+      const multi = selected.length > 1;
+      let targetParent = parentId;
+      if (multi) {
+        const folderName = (neteaseSearch.query || "网易云搜索").slice(0, 80);
+        const folder = await api.rooms.createFolder(code, {
+          name: folderName,
+          parentId,
+          category: "listen",
+        });
+        targetParent = folder.id;
+      }
+      const width = Math.max(2, String(selected.length).length);
+      for (let i = 0; i < selected.length; i++) {
+        const created = await addNeteaseSearchSong(selected[i], targetParent);
+        if (multi) {
+          await api.rooms.renameFile(code, created.id, {
+            name: `${String(i + 1).padStart(width, "0")} ${created.name}`.slice(0, 80),
+          });
+        }
+      }
+      onCreated();
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("search.error.add"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleNeteaseAdd() {
+    if (!neteaseInfo) {
+      await handleNeteaseSearchAdd();
+      return;
+    }
+    if (selectedNetease.length === 0) {
+      setError(t("netease.parse.noneSelected"));
+      return;
+    }
+    if (!ensureListenSlot()) return;
+    const neteaseToAdd = selectedNetease.slice(0, MAX_LISTEN_DIRECTORY_ENTRIES);
+    setPending(true);
+    setError(null);
+    try {
+      const multi = neteaseToAdd.length > 1;
       let targetParent = parentId;
       if (multi) {
         const folderName = (neteaseInfo.name || "网易云歌单").slice(0, 80);
@@ -766,9 +1325,9 @@ export function RoomFileAddDialog({
         });
         targetParent = folder.id;
       }
-      const width = Math.max(2, String(selectedNetease.length).length);
-      for (let i = 0; i < selectedNetease.length; i++) {
-        const song = selectedNetease[i];
+      const width = Math.max(2, String(neteaseToAdd.length).length);
+      for (let i = 0; i < neteaseToAdd.length; i++) {
+        const song = neteaseToAdd[i];
         const sel = neteaseSelections[neteaseSelectionKey(song.id)];
         const mode: LinkPlaybackMode = sel?.mode ?? neteaseBatchMode;
         const baseTitle = song.artists ? `${song.name} - ${song.artists}` : song.name;
@@ -803,6 +1362,15 @@ export function RoomFileAddDialog({
       setError(t("cloud.picker.noneSelected"));
       return;
     }
+    if (!ensureListenSlot()) return;
+    const cloudFilesToAdd =
+      category === "listen" && cloudSelection.kind === "files"
+        ? clampToListenCapacity(cloudSelection.files, listenRemaining)
+        : cloudSelection.files;
+    if (cloudFilesToAdd.length === 0) {
+      setError(t("room.files.capacityFull"));
+      return;
+    }
     setPending(true);
     setError(null);
     let created = false;
@@ -818,7 +1386,7 @@ export function RoomFileAddDialog({
         targetParent = folder.id;
         created = true;
       }
-      for (const file of cloudSelection.files.slice(0, MAX_CLOUD_PICKER_FILES)) {
+      for (const file of cloudFilesToAdd.slice(0, MAX_CLOUD_PICKER_FILES)) {
         await api.rooms.createItem(code, {
           name: file.name.slice(0, 80),
           url: "",
@@ -889,6 +1457,7 @@ export function RoomFileAddDialog({
     e.preventDefault();
     if (pending || uploading) return;
     setError(null);
+    if (!ensureListenSlot()) return;
 
     if (mode === "bilibili") {
       await handleBilibiliAdd();
@@ -1024,24 +1593,40 @@ export function RoomFileAddDialog({
       return;
     }
     const singleName = name.trim();
+    const uploadAudio =
+      category === "listen"
+        ? clampToListenCapacity(audioFiles, listenRemaining)
+        : audioFiles;
+    const lyricSlots =
+      category === "listen" && listenRemaining !== undefined
+        ? Math.max(0, listenRemaining - uploadAudio.length)
+        : undefined;
+    const uploadLyrics =
+      category === "listen"
+        ? clampToListenCapacity(lyricFiles, lyricSlots)
+        : lyricFiles;
+    if (uploadAudio.length === 0 && uploadLyrics.length === 0) {
+      setError(t("room.files.capacityFull"));
+      return;
+    }
     const displayName = (
       singleName ||
-      (audioFiles.length > 0
-        ? stripExt(audioFiles[0].name)
-        : stripExt(lyricFiles[0]?.name ?? ""))
+      (uploadAudio.length > 0
+        ? stripExt(uploadAudio[0].name)
+        : stripExt(uploadLyrics[0]?.name ?? ""))
     ).slice(0, 80);
     setPending(true);
     setUploading(true);
     setProgress(0);
     let created = 0;
     try {
-      for (const audio of audioFiles) {
+      for (const audio of uploadAudio) {
         setProgress(0);
         const audioRelay = await api.rooms.uploadRelay(code, audio, setProgress);
         const durationSec = await readMediaDuration(audioRelay.url, "audio");
         const fallbackName = stripExt(audio.name);
         const itemName = (
-          audioFiles.length === 1 ? singleName || fallbackName : fallbackName
+          uploadAudio.length === 1 ? singleName || fallbackName : fallbackName
         ) || "未命名";
         await api.rooms.createItem(code, {
           name: itemName.slice(0, 80),
@@ -1052,10 +1637,10 @@ export function RoomFileAddDialog({
         });
         created += 1;
       }
-      for (const lyric of lyricFiles) {
+      for (const lyric of uploadLyrics) {
         setProgress(0);
         const lyricRelay = await api.rooms.uploadRelay(code, lyric, setProgress);
-        const sharedName = audioFiles.length <= 1 && lyricFiles.length === 1;
+        const sharedName = uploadAudio.length <= 1 && uploadLyrics.length === 1;
         const itemName = (
           sharedName
             ? displayName || stripExt(lyric.name)
@@ -1100,26 +1685,49 @@ export function RoomFileAddDialog({
         ];
 
   let submitLabel = t("room.files.add.submit.link");
-  let submitDisabled = busy;
+  let submitDisabled = busy || listenDirFull;
   if (mode === "folder") {
     submitLabel = t("room.files.add.submit.folder");
   } else if (mode === "upload") {
     submitLabel = t("room.files.add.submit.upload");
   } else if (mode === "bilibili") {
-    submitLabel = t("bilibili.parse.addSelected", { count: selectedBili.length });
-    submitDisabled = busy || !biliInfo || selectedBili.length === 0;
+    const count = biliInfo
+      ? selectedBili.length
+      : (biliSearch?.items ?? []).filter(
+          (item) => item.kind !== "bangumi" && biliSearchSelections[biliSearchKey(item)],
+        ).length;
+    submitLabel = t("bilibili.parse.addSelected", { count });
+    submitDisabled = busy || biliLoading || count === 0 || (!biliInfo && !biliSearch);
   } else if (mode === "netease") {
-    submitLabel = t("netease.parse.addSelected", { count: selectedNetease.length });
-    submitDisabled = busy || !neteaseInfo || selectedNetease.length === 0;
+    const searchCount = (neteaseSearch?.items ?? []).filter(
+      (item) =>
+        item.kind === "song" &&
+        item.song &&
+        neteaseSelections[neteaseSelectionKey(item.song.id)]?.selected,
+    ).length;
+    const count = neteaseInfo ? selectedNetease.length : searchCount;
+    submitLabel = t("netease.parse.addSelected", { count });
+    submitDisabled = busy || neteaseLoading || count === 0 || (!neteaseInfo && !neteaseSearch);
   } else if (mode === "iptv") {
     submitLabel = t("iptv.addSelected", { count: selectedIptv.length });
     submitDisabled = busy || iptvLoading || selectedIptv.length === 0;
   } else if (mode === "qqmusic") {
-    submitLabel =
-      qqInfo?.kind === "playlist"
-        ? t("qqmusic.parse.addSelected", { count: selectedQQ.length })
-        : t("qqmusic.parse.add");
-    submitDisabled = busy || qqLoading || !qqInfo || selectedQQ.length === 0;
+    const searchCount = (qqSearch?.items ?? []).filter(
+      (item) =>
+        item.kind === "song" &&
+        item.song &&
+        qqSelections[qqMusicSelectionKey(item.song.mid)]?.selected,
+    ).length;
+    if (!qqInfo && qqSearch) {
+      submitLabel = t("qqmusic.parse.addSelected", { count: searchCount });
+      submitDisabled = busy || qqLoading || searchCount === 0;
+    } else {
+      submitLabel =
+        qqInfo?.kind === "playlist"
+          ? t("qqmusic.parse.addSelected", { count: selectedQQ.length })
+          : t("qqmusic.parse.add");
+      submitDisabled = busy || qqLoading || !qqInfo || selectedQQ.length === 0;
+    }
   } else if (mode === "cloud") {
     const count = cloudSelection?.files.length ?? 0;
     submitLabel =
@@ -1130,6 +1738,9 @@ export function RoomFileAddDialog({
   } else if (mode === "link" && detectedLinkTarget) {
     submitDisabled = true;
   }
+  // A full music directory blocks every add mode, including tabs that
+  // otherwise manage their own disabled state.
+  submitDisabled = submitDisabled || listenDirFull;
 
   const multiUpload =
     mode === "upload" &&
@@ -1137,22 +1748,50 @@ export function RoomFileAddDialog({
       ? watchFiles.length > 1
       : audioFiles.length > 1 || lyricFiles.length > 1);
 
+  const biliSearchSelectedCount = (biliSearch?.items ?? []).filter(
+    (item) => item.kind !== "bangumi" && biliSearchSelections[biliSearchKey(item)],
+  ).length;
+  const neteaseSearchSelectedCount = (neteaseSearch?.items ?? []).filter(
+    (item) =>
+      item.kind === "song" &&
+      item.song &&
+      neteaseSelections[neteaseSelectionKey(item.song.id)]?.selected,
+  ).length;
+  const qqSearchSelectedCount = (qqSearch?.items ?? []).filter(
+    (item) =>
+      item.kind === "song" &&
+      item.song &&
+      qqSelections[qqMusicSelectionKey(item.song.mid)]?.selected,
+  ).length;
   const showSelectedCount =
-    (mode === "bilibili" && biliInfo) ||
-    (mode === "netease" && neteaseInfo) ||
-    (mode === "qqmusic" && qqInfo?.kind === "playlist") ||
+    (mode === "bilibili" && (biliInfo || biliSearch)) ||
+    (mode === "netease" && (neteaseInfo || neteaseSearch)) ||
+    (mode === "qqmusic" && (qqInfo?.kind === "playlist" || (!qqInfo && qqSearch))) ||
     (mode === "cloud" && Boolean(cloudSelection)) ||
     mode === "iptv";
   const selectedCount =
     mode === "bilibili"
-      ? selectedBili.length
+      ? (biliInfo ? selectedBili.length : biliSearchSelectedCount)
       : mode === "iptv"
         ? selectedIptv.length
         : mode === "qqmusic"
-          ? selectedQQ.length
+          ? (qqInfo ? selectedQQ.length : qqSearchSelectedCount)
           : mode === "cloud"
             ? (cloudSelection?.files.length ?? 0)
-            : selectedNetease.length;
+            : (neteaseInfo ? selectedNetease.length : neteaseSearchSelectedCount);
+
+  // Pending selection that will land directly in the current music
+  // directory (rather than inside a new subfolder) can exceed its capacity.
+  const pendingListenAddCount =
+    category === "listen"
+      ? mode === "upload"
+        ? audioFiles.length + lyricFiles.length
+        : mode === "cloud" && cloudSelection?.kind === "files"
+          ? cloudSelection.files.length
+          : 0
+      : 0;
+  const listenCapacityExceeded =
+    listenRemaining !== undefined && pendingListenAddCount > listenRemaining;
 
   const typeOptions: [LinkMediaType, MessageKey][] =
     category === "watch"
@@ -1208,6 +1847,36 @@ export function RoomFileAddDialog({
                 cloudMode ? "overflow-hidden" : "overflow-y-auto",
               )}
             >
+              {category === "listen" && listenRemaining !== undefined && (
+                <p
+                  data-stf-listen-capacity
+                  role={listenDirFull ? "alert" : undefined}
+                  className={cn(
+                    "rounded-lg border px-3 py-2 text-[11px] leading-relaxed",
+                    listenDirFull
+                      ? "border-destructive/35 bg-destructive/10 font-medium text-danger-ink"
+                      : "border-primary/25 bg-primary/[0.06] text-muted-foreground",
+                  )}
+                >
+                  {listenDirFull
+                    ? t("room.files.capacityFull")
+                    : t("room.files.capacityRemaining", {
+                        remaining: listenRemaining,
+                        max: MAX_LISTEN_DIRECTORY_ENTRIES,
+                      })}
+                  {listenCapacityExceeded && !listenDirFull && (
+                    <span
+                      data-stf-listen-truncated
+                      className="mt-1 block font-medium text-honey"
+                    >
+                      {t("room.files.capacityTruncated", {
+                        selected: pendingListenAddCount,
+                        remaining: listenRemaining ?? 0,
+                      })}
+                    </span>
+                  )}
+                </p>
+              )}
               {initialMode !== "folder" && (
                 <div className="flex flex-wrap items-center gap-2">
                   {modeTabs.map(([value, key, Icon]) => (
@@ -1273,6 +1942,12 @@ export function RoomFileAddDialog({
                       maxLength={2048}
                     />
                   </div>
+                  {compatibilityWarning(url) && (
+                    <p data-stf-compat-warning className="flex items-start gap-1.5 rounded-lg border border-honey/30 bg-honey/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-honey">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{t("media.compat.warning")}；{t("media.compat.hint")}</span>
+                        </p>
+                  )}
 
                   {detectedLinkTarget && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-2.5">
@@ -1554,20 +2229,96 @@ export function RoomFileAddDialog({
                       </Button>
                     </div>
                   </div>
-                  <BilibiliParsePanel
-                    info={biliInfo}
-                    loading={biliLoading}
-                    error={biliError}
-                    batchMode={biliBatchMode}
-                    onBatchModeChange={setBiliBatchMode}
-                    selections={biliSelections}
-                    current={biliLists.current}
-                    season={biliLists.season}
-                    onToggle={toggleBili}
-                    onToggleAll={toggleBiliAll}
-                    onToggleMode={toggleBiliMode}
-                    onRetry={() => void parseBilibili()}
-                  />
+                  {compatibilityWarning(biliInput) && (
+                    <p data-stf-compat-warning className="flex items-start gap-1.5 rounded-lg border border-honey/30 bg-honey/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-honey">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{t("media.compat.warning")}；{t("media.compat.hint")}</span>
+                        </p>
+                  )}
+                  {biliInfo ? (
+                    <>
+                      {biliSearch && (
+                        <div className="flex justify-start">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1.5"
+                            onClick={() => {
+                              setBiliInfo(null);
+                              setBiliSelections({});
+                              setBiliError(null);
+                              setBiliInput(biliSearch.query);
+                            }}
+                          >
+                            {t("search.backToResults")}
+                          </Button>
+                        </div>
+                      )}
+                      <BilibiliParsePanel
+                        info={biliInfo}
+                        loading={biliLoading}
+                        error={biliError}
+                        batchMode={biliBatchMode}
+                        onBatchModeChange={setBiliBatchMode}
+                        selections={biliSelections}
+                        current={biliLists.current}
+                        season={biliLists.season}
+                        onToggle={toggleBili}
+                        onToggleAll={toggleBiliAll}
+                        onToggleMode={toggleBiliMode}
+                        onRetry={() => void parseBilibili()}
+                      />
+                    </>
+                  ) : biliSearch ? (
+                    <BilibiliSearchPanel
+                      query={biliSearch.query}
+                      type={biliSearch.type}
+                      items={biliSearch.items}
+                      hasMore={biliSearch.hasMore}
+                      loading={biliLoading}
+                      loadingMore={biliSearchLoadingMore}
+                      error={biliError}
+                      selected={biliSearchSelections}
+                      addingKey={biliAddingKey}
+                      onTypeChange={(next) =>
+                        void searchBilibili(biliSearch.query, next, 1, false)
+                      }
+                      onToggle={toggleBiliSearch}
+                      onAddPlay={(item) => void handleBilibiliSearchAddPlay(item)}
+                      onOpenBangumi={(item) => {
+                        if (!item.seasonId) return;
+                        setBiliInput(`ss${item.seasonId}`);
+                        void parseBilibili(`ss${item.seasonId}`, true);
+                      }}
+                      onLoadMore={() => {
+                        if (!biliSearchLoadingMore) {
+                          void searchBilibili(
+                            biliSearch.query,
+                            biliSearch.type,
+                            biliSearch.page + 1,
+                            true,
+                          );
+                        }
+                      }}
+                      onRetry={() => void parseBilibili()}
+                    />
+                  ) : (
+                    <BilibiliParsePanel
+                      info={null}
+                      loading={biliLoading}
+                      error={biliError}
+                      batchMode={biliBatchMode}
+                      onBatchModeChange={setBiliBatchMode}
+                      selections={biliSelections}
+                      current={[]}
+                      season={[]}
+                      onToggle={toggleBili}
+                      onToggleAll={toggleBiliAll}
+                      onToggleMode={toggleBiliMode}
+                      onRetry={() => void parseBilibili()}
+                    />
+                  )}
                 </div>
               )}
 
@@ -1781,19 +2532,99 @@ export function RoomFileAddDialog({
                       </Button>
                     </div>
                   </div>
-                  <QQMusicParsePanel
-                    info={qqInfo}
-                    loading={qqLoading}
-                    error={qqError}
-                    batchMode={qqBatchMode}
-                    onBatchModeChange={setQqBatchMode}
-                    selections={qqSelections}
-                    songs={qqSongs}
-                    onToggle={toggleQQMusic}
-                    onToggleAll={toggleQQMusicAll}
-                    onToggleMode={toggleQQMusicMode}
-                    onRetry={() => void parseQQMusic()}
-                  />
+                  {compatibilityWarning(qqInput) && (
+                    <p data-stf-compat-warning className="flex items-start gap-1.5 rounded-lg border border-honey/30 bg-honey/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-honey">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{t("media.compat.warning")}；{t("media.compat.hint")}</span>
+                        </p>
+                  )}
+                  {qqInfo ? (
+                    <>
+                      {qqSearch && (
+                        <div className="flex justify-start">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1.5"
+                            onClick={() => {
+                              setQqInfo(null);
+                              setQqSelections({});
+                              setQqError(null);
+                              setQqInput(qqSearch.query);
+                            }}
+                          >
+                            {t("search.backToResults")}
+                          </Button>
+                        </div>
+                      )}
+                      <QQMusicParsePanel
+                        info={qqInfo}
+                        loading={qqLoading}
+                        error={qqError}
+                        batchMode={qqBatchMode}
+                        onBatchModeChange={setQqBatchMode}
+                        selections={qqSelections}
+                        songs={qqSongs}
+                        onToggle={toggleQQMusic}
+                        onToggleAll={toggleQQMusicAll}
+                        onToggleMode={toggleQQMusicMode}
+                        onRetry={() => void parseQQMusic()}
+                      />
+                    </>
+                  ) : qqSearch ? (
+                    <QqSearchPanel
+                      query={qqSearch.query}
+                      type={qqSearch.type}
+                      items={qqSearch.items}
+                      hasMore={qqSearch.hasMore}
+                      loading={qqLoading}
+                      loadingMore={qqSearchLoadingMore}
+                      error={qqError}
+                      selections={qqSelections}
+                      addingKey={qqAddingKey}
+                      onTypeChange={(next) => {
+                        setQqSearchType(next);
+                        void searchQQMusic(qqSearch.query, next, 1, false);
+                      }}
+                      onToggleSong={(song) =>
+                        toggleQQMusic(qqMusicSelectionKey(song.mid))
+                      }
+                      onToggleMode={(song) =>
+                        toggleQQMusicMode(qqMusicSelectionKey(song.mid))
+                      }
+                      onOpenPlaylist={(id) => {
+                        setQqInput(id);
+                        void parseQQMusic(id, true);
+                      }}
+                      onAddPlay={(song) => void handleQqSearchAddPlay(song)}
+                      onLoadMore={() => {
+                        if (!qqSearchLoadingMore) {
+                          void searchQQMusic(
+                            qqSearch.query,
+                            qqSearch.type,
+                            qqSearch.page + 1,
+                            true,
+                          );
+                        }
+                      }}
+                      onRetry={() => void parseQQMusic()}
+                    />
+                  ) : (
+                    <QQMusicParsePanel
+                      info={null}
+                      loading={qqLoading}
+                      error={qqError}
+                      batchMode={qqBatchMode}
+                      onBatchModeChange={setQqBatchMode}
+                      selections={qqSelections}
+                      songs={[]}
+                      onToggle={toggleQQMusic}
+                      onToggleAll={toggleQQMusicAll}
+                      onToggleMode={toggleQQMusicMode}
+                      onRetry={() => void parseQQMusic()}
+                    />
+                  )}
                 </div>
               )}
 
@@ -1833,19 +2664,104 @@ export function RoomFileAddDialog({
                       </Button>
                     </div>
                   </div>
-                  <NeteaseParsePanel
-                    info={neteaseInfo}
-                    loading={neteaseLoading}
-                    error={neteaseError}
-                    batchMode={neteaseBatchMode}
-                    onBatchModeChange={setNeteaseBatchMode}
-                    selections={neteaseSelections}
-                    songs={neteaseSongs}
-                    onToggle={toggleNetease}
-                    onToggleAll={toggleNeteaseAll}
-                    onToggleMode={toggleNeteaseMode}
-                    onRetry={() => void parseNetease()}
-                  />
+                  {compatibilityWarning(neteaseInput) && (
+                    <p data-stf-compat-warning className="flex items-start gap-1.5 rounded-lg border border-honey/30 bg-honey/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-honey">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{t("media.compat.warning")}；{t("media.compat.hint")}</span>
+                        </p>
+                  )}
+                  {neteaseInfo ? (
+                    <>
+                      {neteaseSearch && (
+                        <div className="flex justify-start">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1.5"
+                            onClick={() => {
+                              setNeteaseInfo(null);
+                              setNeteaseSelections({});
+                              setNeteaseError(null);
+                              setNeteaseInput(neteaseSearch.query);
+                            }}
+                          >
+                            {t("search.backToResults")}
+                          </Button>
+                        </div>
+                      )}
+                      <NeteaseParsePanel
+                        info={neteaseInfo}
+                        loading={neteaseLoading}
+                        error={neteaseError}
+                        batchMode={neteaseBatchMode}
+                        onBatchModeChange={setNeteaseBatchMode}
+                        selections={neteaseSelections}
+                        songs={neteaseSongs}
+                        onToggle={toggleNetease}
+                        onToggleAll={toggleNeteaseAll}
+                        onToggleMode={toggleNeteaseMode}
+                        onRetry={() => void parseNetease()}
+                      />
+                    </>
+                  ) : neteaseSearch ? (
+                    <NeteaseSearchPanel
+                      query={neteaseSearch.query}
+                      type={neteaseSearch.type}
+                      items={neteaseSearch.items}
+                      hasMore={neteaseSearch.hasMore}
+                      loading={neteaseLoading}
+                      loadingMore={neteaseSearchLoadingMore}
+                      error={neteaseError}
+                      selections={neteaseSelections}
+                      addingKey={neteaseAddingKey}
+                      onTypeChange={(next) => {
+                        setNeteaseSearchType(next);
+                        void searchNetease(
+                          neteaseSearch.query || neteaseInput,
+                          next,
+                          1,
+                          false,
+                        );
+                      }}
+                      onToggleSong={(song) =>
+                        toggleNetease(neteaseSelectionKey(song.id))
+                      }
+                      onToggleMode={(song) =>
+                        toggleNeteaseMode(neteaseSelectionKey(song.id))
+                      }
+                      onOpenPlaylist={(id) => {
+                        setNeteaseInput(String(id));
+                        void parseNetease(String(id), true);
+                      }}
+                      onAddPlay={(song) => void handleNeteaseSearchAddPlay(song)}
+                      onLoadMore={() => {
+                        if (!neteaseSearchLoadingMore) {
+                          void searchNetease(
+                            neteaseSearch.query,
+                            neteaseSearch.type,
+                            neteaseSearch.page + 1,
+                            true,
+                          );
+                        }
+                      }}
+                      onRetry={() => void parseNetease()}
+                    />
+                  ) : (
+                    <NeteaseParsePanel
+                      info={null}
+                      loading={neteaseLoading}
+                      error={neteaseError}
+                      batchMode={neteaseBatchMode}
+                      onBatchModeChange={setNeteaseBatchMode}
+                      selections={neteaseSelections}
+                      songs={[]}
+                      onToggle={toggleNetease}
+                      onToggleAll={toggleNeteaseAll}
+                      onToggleMode={toggleNeteaseMode}
+                      onRetry={() => void parseNetease()}
+                    />
+                  )}
                 </div>
               )}
             </div>

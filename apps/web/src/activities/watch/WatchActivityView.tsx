@@ -20,6 +20,7 @@ import { useMediaSourceUrl } from "@/hooks/useMediaSourceUrl";
 import { useServerNowTicker } from "@/hooks/useServerNow";
 import { t } from "@/i18n";
 import type { WatchState } from "@/lib/activity-types";
+import { compatibilityWarning } from "@/lib/media-compat";
 import { detectMediaFormat } from "@/lib/media-source";
 import { playbackPosition } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
@@ -338,7 +339,7 @@ export function WatchActivityView({
       gesture: false,
       fastForward: false,
       autoPlayback: false,
-      autoOrientation: false,
+      autoOrientation: true,
       customType: {
         m3u8: (media: HTMLVideoElement, url: string) => {
           if (disposed) return;
@@ -505,9 +506,16 @@ export function WatchActivityView({
   }, [mediaUrl, format, isLive, canControl, bilibiliCid]);
 
   const shownError = playerError ?? error ?? resolveError;
+  const compatHint =
+    activeUrl && compatibilityWarning(activeUrl) ? t("media.compat.playbackHint") : "";
+  const displayError = shownError
+    ? compatHint && !shownError.includes(compatHint)
+      ? `${shownError} · ${compatHint}`
+      : shownError
+    : null;
 
   return (
-    <div className="relative flex h-full min-h-[360px] flex-col overflow-hidden">
+    <div className="relative flex h-full min-h-[360px] flex-col overflow-hidden max-sm:min-h-0">
       {!hasSource ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4 py-12 text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/8 bg-white/[0.04] text-primary">
@@ -586,13 +594,13 @@ export function WatchActivityView({
               </div>
             )}
 
-            {shownError && (
+            {displayError && (
               <p
                 role="alert"
                 className="pointer-events-none absolute bottom-20 left-1/2 z-20 flex max-w-[90%] -translate-x-1/2 items-center gap-1.5 rounded-full border border-destructive/35 bg-black/70 px-3 py-1 text-xs font-medium text-danger-ink"
               >
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                {shownError}
+                {displayError}
               </p>
             )}
         </div>

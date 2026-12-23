@@ -3,6 +3,30 @@ import type { RoomFile } from "@/lib/api";
 
 export type FileCategory = "watch" | "listen";
 
+/** Maximum direct children (files + folders) allowed in a music directory. */
+export const MAX_LISTEN_DIRECTORY_ENTRIES = 500;
+
+/** Remaining entry slots in a music directory given its current child count. */
+export function listenDirectoryRemaining(
+  used: number,
+  max = MAX_LISTEN_DIRECTORY_ENTRIES,
+): number {
+  const safeUsed = Number.isFinite(used) ? Math.max(0, Math.floor(used)) : 0;
+  return Math.max(0, max - safeUsed);
+}
+
+/**
+ * Limit a pending selection to the remaining capacity of a music directory.
+ * `remaining === undefined` means the directory has no capacity limit.
+ */
+export function clampToListenCapacity<T>(
+  items: readonly T[],
+  remaining: number | undefined,
+): T[] {
+  if (remaining === undefined) return [...items];
+  return items.slice(0, Math.max(0, remaining));
+}
+
 export function categoryLabelKey(category: FileCategory): "feature.watch" | "feature.listen" {
   return category === "watch" ? "feature.watch" : "feature.listen";
 }

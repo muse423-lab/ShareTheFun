@@ -553,6 +553,7 @@ func (s *Server) handleDeleteRoom(c *gin.Context) {
 		abortError(c, http.StatusForbidden, "forbidden", "只有房主可以删除房间")
 		return
 	}
+	s.notifyRoomDissolved(ctx, r.ID, r.Code, r.Name, user.ID, user.DisplayName)
 	if err := s.queries.DeleteRoom(ctx, r.ID); err != nil {
 		s.log.Error("delete room", "error", err)
 		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
@@ -587,6 +588,22 @@ func (s *Server) handleJoinRoom(c *gin.Context) {
 				return
 			}
 		}
+		inviteToken := ""
+		if req.InviteToken != nil {
+			inviteToken = strings.TrimSpace(*req.InviteToken)
+		}
+		var joinedInvite *db.GetRoomInviteByTokenHashRow
+		if inviteToken != "" {
+			invite, inviteRoom, valid := s.resolveInvite(c, inviteToken)
+			if !valid {
+				return
+			}
+			if inviteRoom.ID != r.ID {
+				abortError(c, http.StatusGone, "invite_invalid", "邀请链接与当前房间不匹配")
+				return
+			}
+			joinedInvite = &invite
+		}
 
 		count, err := s.queries.CountRoomMembers(ctx, r.ID)
 		if err != nil {
@@ -618,6 +635,24 @@ func (s *Server) handleJoinRoom(c *gin.Context) {
 		}
 		_ = s.queries.TouchRoomActivity(ctx, r.ID)
 
+		if joinedInvite != nil {
+			s.markInviteNotificationsRead(ctx, user.ID, joinedInvite.ID)
+			if joinedInvite.InviterID != user.ID {
+				actorID := user.ID
+				inviteID := joinedInvite.ID
+				if _, err := s.createNotification(ctx, notificationInput{
+					UserID:    joinedInvite.InviterID,
+					Type:      "invite_accepted",
+					ActorID:   &actorID,
+					ActorName: user.DisplayName,
+					RoomCode:  r.Code,
+					RoomName:  r.Name,
+					InviteID:  &inviteID,
+				}); err != nil {
+					s.log.Warn("create invite accepted notification", "error", err)
+				}
+			}
+		}
 		member := api.RoomMember{
 			UserId:      user.ID.String(),
 			Username:    user.Username,
@@ -700,6 +735,17 @@ func (s *Server) handleLeaveRoom(c *gin.Context) {
 			s.log.Error("remove leaving owner", "error", err)
 			abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
 			return
+		}
+		actorID := user.ID
+		if _, err := s.createNotification(ctx, notificationInput{
+			UserID:    successor.UserID,
+			Type:      "owner_transferred",
+			ActorID:   &actorID,
+			ActorName: user.DisplayName,
+			RoomCode:  r.Code,
+			RoomName:  r.Name,
+		}); err != nil {
+			s.log.Warn("create auto owner transfer notification", "error", err)
 		}
 		_, _ = s.hub.Publish(r.ID, realtime.TypeRoomMemberLeft, wsMemberLeftPayload{UserID: user.ID.String()})
 		if updated, err := s.queries.GetRoomByID(ctx, r.ID); err == nil {

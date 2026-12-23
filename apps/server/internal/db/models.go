@@ -57,6 +57,20 @@ type MessageReaction struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type Notification struct {
+	ID        uuid.UUID          `json:"id"`
+	UserID    uuid.UUID          `json:"user_id"`
+	Type      string             `json:"type"`
+	ActorID   *uuid.UUID         `json:"actor_id"`
+	ActorName string             `json:"actor_name"`
+	RoomCode  string             `json:"room_code"`
+	RoomName  string             `json:"room_name"`
+	InviteID  *uuid.UUID         `json:"invite_id"`
+	Role      string             `json:"role"`
+	ReadAt    pgtype.Timestamptz `json:"read_at"`
+	CreatedAt time.Time          `json:"created_at"`
+}
+
 type Room struct {
 	ID           uuid.UUID `json:"id"`
 	Code         string    `json:"code"`
@@ -98,6 +112,15 @@ type RoomFile struct {
 	StorageID   *uuid.UUID `json:"storage_id"`
 	StorageName *string    `json:"storage_name"`
 	RemotePath  *string    `json:"remote_path"`
+}
+
+type RoomInvite struct {
+	ID        uuid.UUID `json:"id"`
+	RoomID    uuid.UUID `json:"room_id"`
+	InviterID uuid.UUID `json:"inviter_id"`
+	TokenHash string    `json:"token_hash"`
+	ExpiresAt time.Time `json:"expires_at"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type RoomMember struct {

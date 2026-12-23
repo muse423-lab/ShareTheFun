@@ -67,6 +67,22 @@ export type CloudStorageEntryListResponse =
 export type CloudStorageScanResponse = components["schemas"]["CloudStorageScanResponse"];
 export type CloudStorageType = components["schemas"]["CloudStorage"]["type"];
 export type CloudStorageStatus = components["schemas"]["CloudStorage"]["status"];
+export type CloudStorageSearchResponse =
+  components["schemas"]["CloudStorageSearchResponse"];
+export type BilibiliSearchItem = components["schemas"]["BilibiliSearchItem"];
+export type BilibiliSearchResponse = components["schemas"]["BilibiliSearchResponse"];
+export type NeteaseSearchItem = components["schemas"]["NeteaseSearchItem"];
+export type NeteaseSearchPlaylist = components["schemas"]["NeteaseSearchPlaylist"];
+export type NeteaseSearchResponse = components["schemas"]["NeteaseSearchResponse"];
+export type QqSearchItem = components["schemas"]["QqSearchItem"];
+export type QqSearchPlaylist = components["schemas"]["QqSearchPlaylist"];
+export type QqSearchResponse = components["schemas"]["QqSearchResponse"];
+export type RoomInvite = components["schemas"]["RoomInvite"];
+export type RoomInviteInfo = components["schemas"]["RoomInviteInfo"];
+export type Notification = components["schemas"]["Notification"];
+export type NotificationType = components["schemas"]["NotificationType"];
+export type NotificationListResponse =
+  components["schemas"]["NotificationListResponse"];
 
 /** Error thrown for non-2xx API responses, carrying the server error envelope. */
 export class ApiError extends Error {
@@ -227,6 +243,38 @@ export const api = {
         `/auth/me/storages/${encodeURIComponent(storageId)}/scan`,
         { query: opts },
       ),
+    search: (
+      storageId: string,
+      opts: {
+        q: string;
+        category: "watch" | "listen";
+        limit?: number;
+        offset?: number;
+      },
+    ) =>
+      request<CloudStorageSearchResponse>(
+        `/auth/me/storages/${encodeURIComponent(storageId)}/search`,
+        { query: opts },
+      ),
+  },
+
+  notifications: {
+    list: () => request<NotificationListResponse>("/notifications"),
+    markRead: (id: string) =>
+      request<void>(`/notifications/${encodeURIComponent(id)}/read`, {
+        method: "POST",
+      }),
+    markAllRead: () =>
+      request<void>("/notifications/read-all", { method: "POST" }),
+    clearRead: () =>
+      request<void>("/notifications/read", { method: "DELETE" }),
+  },
+
+  invites: {
+    open: (token: string) =>
+      request<RoomInviteInfo>(`/invites/${encodeURIComponent(token)}/open`, {
+        method: "POST",
+      }),
   },
 
   rtc: {
@@ -257,6 +305,14 @@ export const api = {
   bilibili: {
     resolve: (input: string) =>
       request<BilibiliResolveResponse>("/bilibili/resolve", { query: { input } }),
+    search: (
+      q: string,
+      type: "all" | "video" | "bangumi" | "live" = "all",
+      page = 1,
+    ) =>
+      request<BilibiliSearchResponse>("/bilibili/search", {
+        query: { q, type, page },
+      }),
     play: (bvid: string, cid: number, room?: string) =>
       request<BilibiliPlayResponse>("/bilibili/play", {
         query: { bvid, cid, ...(room ? { room } : {}) },
@@ -273,6 +329,14 @@ export const api = {
     resolve: (input: string, room?: string) =>
       request<NeteaseResolveResponse>("/netease/resolve", {
         query: { input, ...(room ? { room } : {}) },
+      }),
+    search: (
+      q: string,
+      type: "song" | "playlist" = "song",
+      page = 1,
+    ) =>
+      request<NeteaseSearchResponse>("/netease/search", {
+        query: { q, type, page },
       }),
     play: (id: number, room?: string) =>
       request<NeteasePlayResponse>("/netease/play", {
@@ -291,6 +355,14 @@ export const api = {
   qqmusic: {
     resolve: (input: string) =>
       request<QqResolveResponse>("/qqmusic/resolve", { query: { input } }),
+    search: (
+      q: string,
+      type: "song" | "playlist" = "song",
+      page = 1,
+    ) =>
+      request<QqSearchResponse>("/qqmusic/search", {
+        query: { q, type, page },
+      }),
     play: (mid: string, room?: string) =>
       request<QqPlayResponse>("/qqmusic/play", {
         query: { mid, ...(room ? { room } : {}) },
@@ -314,10 +386,18 @@ export const api = {
       }),
     remove: (code: string) =>
       request<void>(`/rooms/${encodeURIComponent(code)}`, { method: "DELETE" }),
-    join: (code: string, password?: string) =>
-      request<RoomDetail>(`/rooms/${encodeURIComponent(code)}/join`, {
+    join: (code: string, password?: string, inviteToken?: string) => {
+      const body: { password?: string; inviteToken?: string } = {};
+      if (password) body.password = password;
+      if (inviteToken) body.inviteToken = inviteToken;
+      return request<RoomDetail>(`/rooms/${encodeURIComponent(code)}/join`, {
         method: "POST",
-        ...(password ? { body: JSON.stringify({ password }) } : {}),
+        ...(Object.keys(body).length ? { body: JSON.stringify(body) } : {}),
+      });
+    },
+    createInvite: (code: string) =>
+      request<RoomInvite>(`/rooms/${encodeURIComponent(code)}/invites`, {
+        method: "POST",
       }),
     leave: (code: string) =>
       request<void>(`/rooms/${encodeURIComponent(code)}/leave`, { method: "POST" }),

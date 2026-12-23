@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -37,6 +37,7 @@ const FEATURES: { icon: LucideIcon; title: MessageKey; desc: MessageKey }[] = [
 
 export default function AuthPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const setUser = useAuthStore((s) => s.setUser);
 
@@ -63,7 +64,11 @@ export default function AuthPage() {
     onSuccess: (data) => {
       setUser(data.user);
       queryClient.setQueryData(["session"], data.user);
-      navigate("/", { replace: true });
+      const state = location.state as { from?: string } | null;
+      const from = typeof state?.from === "string" && state.from.startsWith("/") && !state.from.startsWith("//")
+        ? state.from
+        : "/";
+      navigate(from, { replace: true });
     },
     onError: (err) => {
       setFormError(err instanceof ApiError ? err.message : t("auth.error.generic"));
@@ -101,9 +106,9 @@ export default function AuthPage() {
 
         <div className="relative max-w-xl">
           <h1 className="mt-4 text-4xl font-extrabold leading-[1.18] tracking-tight text-white xl:text-[3.1rem]">
-            把无聊的晚上，
+            快乐越分享越多，
             <br />
-            变成大家的派对。
+            烦恼越分担越少。
           </h1>
           <p className="mt-4 max-w-md text-sm leading-relaxed text-white/65">
             {t("brand.tagline")}

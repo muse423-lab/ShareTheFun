@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"sharethefun/server/internal/netproxy"
 )
 
 const (
@@ -162,6 +164,10 @@ type Client struct {
 	cacheMu      sync.Mutex
 	cache        map[string]cachedPlay
 	danmakuCache map[int64]cachedDanmaku
+
+	wbiMu      sync.Mutex
+	wbiKey     string
+	wbiExpires time.Time
 }
 
 type cachedPlay struct {
@@ -171,8 +177,10 @@ type cachedPlay struct {
 
 // NewClient returns a client with sane timeouts and a plenty-sized transport.
 func NewClient() *Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = netproxy.ProxyFunc()
 	return &Client{
-		http: &http.Client{Timeout: 15 * time.Second},
+		http: &http.Client{Transport: transport, Timeout: 15 * time.Second},
 		// Direct media streaming is handled by mediaproxy; this client only
 		// calls small JSON APIs.
 		apiBase:      defaultAPIBase,
