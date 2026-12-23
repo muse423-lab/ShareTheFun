@@ -12,7 +12,7 @@ ShareTheFun 是一个可自托管的多人实时共享房间平台：无论相�
 
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Status](https://img.shields.io/badge/status-MVP%20complete-ff7a59.svg)
-[![Release](https://img.shields.io/badge/release-v0.0.1-c4b5fd.svg)](https://github.com/muse423-lab/ShareTheFun/releases/tag/v0.0.1)
+[![Release](https://img.shields.io/badge/release-v0.0.2-c4b5fd.svg)](https://github.com/muse423-lab/ShareTheFun/releases/tag/v0.0.2)
 
 ## 界面预览
 
@@ -94,8 +94,8 @@ deploy\deploy.bat
 从 [Releases](https://github.com/muse423-lab/ShareTheFun/releases) 下载对应平台的发布包并解压（以 `linux-amd64` 为例）：
 
 ```bash
-tar -xzf ShareTheFun-v0.0.1-linux-amd64.tar.gz
-cd ShareTheFun-v0.0.1-linux-amd64
+tar -xzf ShareTheFun-v0.0.2-linux-amd64.tar.gz
+cd ShareTheFun-v0.0.2-linux-amd64
 cp deploy/.env.example deploy/.env
 sudo bash ./deploy/deploy.sh         # 使用发布包内预编译程序直接构建并启动
 ```
@@ -113,10 +113,10 @@ sudo bash ./deploy/deploy.sh         # 使用发布包内预编译程序直接�
 
 ## 版本
 
-当前版本 **v0.0.1**：在 [Releases](https://github.com/muse423-lab/ShareTheFun/releases) 提供预编译发布包：
+当前版本 **v0.0.2**：在 [Releases](https://github.com/muse423-lab/ShareTheFun/releases) 提供预编译发布包：
 
-- `ShareTheFun-v0.0.1-linux-amd64.tar.gz` / `ShareTheFun-v0.0.1-linux-arm64.tar.gz`
-- `ShareTheFun-v0.0.1-windows-amd64.zip`
+- `ShareTheFun-v0.0.2-linux-amd64.tar.gz` / `ShareTheFun-v0.0.2-linux-arm64.tar.gz`
+- `ShareTheFun-v0.0.2-windows-amd64.zip`
 - `SHA256SUMS` 校验文件
 
 每个发布包内包含服务端程序、前端构建产物与部署脚本；同时 GitHub 自动提供源代码归档（Source code zip / tar.gz）。

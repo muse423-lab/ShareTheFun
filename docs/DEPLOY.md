@@ -45,8 +45,8 @@ Compose 只包含一个服务 `sharethefun`：
 从 [Releases](https://github.com/muse423-lab/ShareTheFun/releases) 下载对应平台的发布包并解压（以 `linux-amd64` 为例）：
 
 ```bash
-tar -xzf ShareTheFun-v0.0.1-linux-amd64.tar.gz
-cd ShareTheFun-v0.0.1-linux-amd64
+tar -xzf ShareTheFun-v0.0.2-linux-amd64.tar.gz
+cd ShareTheFun-v0.0.2-linux-amd64
 cp deploy/.env.example deploy/.env   # 修改 HTTP_PORT / TURN_EXTERNAL_IP 等（密钥留空自动生成）
 sudo bash ./deploy/deploy.sh         # 自动识别发布包，使用 Dockerfile.release（内含预编译二进制与 web/）
 ```
