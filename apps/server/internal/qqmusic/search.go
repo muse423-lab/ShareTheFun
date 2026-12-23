@@ -98,19 +98,28 @@ func parseInt64Loose(raw string) int64 {
 	return n
 }
 
-func (c *Client) searchMusicu(ctx context.Context, keyword, kind string, page int) ([]SearchItem, bool, error) {
+func (c *Client) searchMusicu(ctx context.Context, keyword, kind string, page int, cookie string) ([]SearchItem, bool, error) {
 	searchType := 0
 	if kind == "playlist" {
 		searchType = 3
+	}
+	cookies := parseCookieMap(cookie)
+	uinVal := digitsOnly(cookieUin(cookies))
+	if uinVal == "" {
+		uinVal = "0"
+	}
+	gTk := 5381
+	if key := cookieMusicKey(cookies); key != "" {
+		gTk = getGTK(key)
 	}
 	payload := map[string]any{
 		"comm": map[string]any{
 			"ct":                24,
 			"cv":                4747474,
 			"platform":          "yqq.json",
-			"uin":               "0",
-			"g_tk":              5381,
-			"g_tk_new_20200303": 5381,
+			"uin":               uinVal,
+			"g_tk":              gTk,
+			"g_tk_new_20200303": gTk,
 			"format":            "json",
 			"inCharset":         "utf-8",
 			"outCharset":        "utf-8",
@@ -129,11 +138,15 @@ func (c *Client) searchMusicu(ctx context.Context, keyword, kind string, page in
 			},
 		},
 	}
-	body, _, _, err := c.postJSON(ctx, c.musicuBase+"/cgi-bin/musicu.fcg", payload, map[string]string{
+	headers := map[string]string{
 		"Origin":  "https://y.qq.com",
 		"Referer": referer,
 		"Accept":  "application/json",
-	})
+	}
+	if strings.TrimSpace(cookie) != "" {
+		headers["Cookie"] = strings.TrimSpace(cookie)
+	}
+	body, _, _, err := c.postJSON(ctx, c.musicuBase+"/cgi-bin/musicu.fcg", payload, headers)
 	if err != nil {
 		return nil, false, err
 	}
@@ -206,7 +219,8 @@ func (c *Client) searchMusicu(ctx context.Context, keyword, kind string, page in
 	return items, hasMore, nil
 }
 
-func (c *Client) searchSmartbox(ctx context.Context, keyword string) ([]SearchItem, bool, error) {
+func (c *Client) searchSmartbox(ctx context.Context, keyword, cookie string) ([]SearchItem, bool, error) {
+	_ = cookie
 	path := "/splcloud/fcgi-bin/smartbox_new.fcg?key=" + url.QueryEscape(keyword) + "&format=json"
 	var resp qqSmartboxResponse
 	if err := c.apiGet(ctx, c.apiBase, path, &resp); err != nil {
@@ -235,6 +249,12 @@ func (c *Client) searchSmartbox(ctx context.Context, keyword string) ([]SearchIt
 // first; when it returns no rows for songs, the lightweight smartbox endpoint
 // supplies a small fallback result set.
 func (c *Client) Search(ctx context.Context, keyword, kind string, page int) ([]SearchItem, bool, error) {
+	return c.SearchWithCookie(ctx, keyword, kind, page, "")
+}
+
+// SearchWithCookie searches with an optional bound QQ Music cookie so
+// authenticated accounts receive full search results (including playlists).
+func (c *Client) SearchWithCookie(ctx context.Context, keyword, kind string, page int, cookie string) ([]SearchItem, bool, error) {
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
 		return nil, false, fmt.Errorf("%w: 请输入搜索关键词", ErrInvalidInput)
@@ -248,12 +268,12 @@ func (c *Client) Search(ctx context.Context, keyword, kind string, page int) ([]
 	if kind != "song" && kind != "playlist" {
 		return nil, false, fmt.Errorf("%w: 搜索类型只能是 song 或 playlist", ErrInvalidInput)
 	}
-	items, hasMore, err := c.searchMusicu(ctx, keyword, kind, page)
+	items, hasMore, err := c.searchMusicu(ctx, keyword, kind, page, cookie)
 	if err == nil && (len(items) > 0 || kind == "playlist") {
 		return items, hasMore, nil
 	}
 	if kind == "song" && page == 1 {
-		if fallback, _, fallbackErr := c.searchSmartbox(ctx, keyword); fallbackErr == nil && len(fallback) > 0 {
+		if fallback, _, fallbackErr := c.searchSmartbox(ctx, keyword, cookie); fallbackErr == nil && len(fallback) > 0 {
 			return fallback, false, nil
 		}
 	}

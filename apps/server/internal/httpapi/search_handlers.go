@@ -240,9 +240,14 @@ func (s *Server) handleQQMusicSearch(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_type", "搜索类型只能是 song 或 playlist")
 		return
 	}
+	user, _ := currentUser(c)
+	cookie := s.bindingCookie(c.Request.Context(), user.ID, "qq")
 	cacheKey := "qqmusic:" + kind + ":" + strings.ToLower(q) + ":" + strconvItoa(page)
+	if cookie != "" {
+		cacheKey += ":bound:" + user.ID.String()
+	}
 	s.serveCachedSearch(c, cacheKey, func() (any, error) {
-		items, hasMore, err := s.qqmusic.Search(c.Request.Context(), q, kind, page)
+		items, hasMore, err := s.qqmusic.SearchWithCookie(c.Request.Context(), q, kind, page, cookie)
 		if err != nil {
 			return nil, err
 		}
