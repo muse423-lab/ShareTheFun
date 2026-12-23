@@ -194,7 +194,7 @@ export function WeiqiView({ envelope, canControl, sendAction, currentUserId }: A
                   if (!cell) return null;
                   const isBlack = cell === 1;
                   return (
-                    <g key={`stone-${r}-${c}`} pointerEvents="none">
+                    <g key={`stone-${r}-${c}`} className="stone-in" pointerEvents="none">
                       <circle cx={px(c) + 1.2} cy={py(r) + 2} r={CELL * 0.46} fill="var(--color-black)" fillOpacity="0.2" />
                       <circle
                         cx={px(c)}

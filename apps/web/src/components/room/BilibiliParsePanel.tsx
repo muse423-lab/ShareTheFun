@@ -164,7 +164,7 @@ function CandidateList({
           </button>
         </div>
       )}
-      <div className="max-h-56 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]">
+      <div className="max-h-[min(46vh,480px)] overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]">
         {filtered.length === 0 ? (
           <p className="px-3 py-4 text-center text-[11px] text-muted-foreground">
             {t("bilibili.parse.noMatch")}

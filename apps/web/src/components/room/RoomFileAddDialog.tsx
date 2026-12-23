@@ -98,7 +98,7 @@ function pageHint(raw: string): number {
 }
 
 const uploadCardClass =
-  "flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-3 text-center transition-colors hover:border-primary/30 hover:bg-white/[0.05]";
+  "flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-6 text-center transition-colors hover:border-primary/30 hover:bg-white/[0.05]";
 
 interface RoomFileAddDialogProps {
   open: boolean;
@@ -1162,6 +1162,8 @@ export function RoomFileAddDialog({
         ]
       : [["audio", "room.files.add.type.audio"]];
 
+  const cloudMode = mode === "cloud";
+
   return (
     <Dialog.Root
       open={open}
@@ -1170,8 +1172,8 @@ export function RoomFileAddDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[80vh] w-[90vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden acrylic rounded-2xl focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:max-h-[85vh] max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
+        <Dialog.Overlay className="stf-overlay fixed inset-0 z-50 bg-black/55" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex h-[86dvh] max-h-[880px] w-[90vw] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden acrylic rounded-2xl focus:outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:h-[88dvh] max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl">
           {/* Fixed header */}
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/8 px-6 pb-4 pt-6">
             <div className="min-w-0">
@@ -1200,7 +1202,12 @@ export function RoomFileAddDialog({
 
           <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
             {/* Scrollable body */}
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
+            <div
+              className={cn(
+                "flex min-h-0 flex-1 flex-col gap-4 px-6 py-4",
+                cloudMode ? "overflow-hidden" : "overflow-y-auto",
+              )}
+            >
               {initialMode !== "folder" && (
                 <div className="flex flex-wrap items-center gap-2">
                   {modeTabs.map(([value, key, Icon]) => (
@@ -1375,11 +1382,11 @@ export function RoomFileAddDialog({
               )}
 
               {mode === "upload" && (
-                <div className="rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-4">
+                <div className="flex flex-1 flex-col rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-4">
                   {category === "watch" ? (
                     <label
                       className={cn(
-                        "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg py-3 text-center transition-colors hover:bg-white/[0.03]",
+                        "flex flex-1 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg py-10 text-center transition-colors hover:bg-white/[0.03]",
                         busy && "pointer-events-none opacity-60",
                       )}
                     >
@@ -1420,8 +1427,8 @@ export function RoomFileAddDialog({
                       />
                     </label>
                   ) : (
-                    <div className="flex flex-col gap-3">
-                      <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="flex flex-1 flex-col gap-3">
+                      <div className="grid flex-1 gap-2 sm:grid-cols-2">
                         <label
                           className={cn(
                             uploadCardClass,
@@ -1609,13 +1616,13 @@ export function RoomFileAddDialog({
                       value={iptvQuery}
                       onChange={(e) => setIptvQuery(e.target.value)}
                       placeholder={t("iptv.search")}
-                      className="h-8 min-w-[160px] flex-1 text-xs"
+                      className="h-9 min-w-[160px] flex-1 text-[13px]"
                     />
                     <select
                       value={iptvGroup}
                       onChange={(e) => setIptvGroup(e.target.value)}
                       aria-label={t("iptv.groupLabel")}
-                      className="h-8 max-w-[180px] cursor-pointer rounded-lg border border-white/10 bg-white/[0.03] px-2 text-xs text-foreground outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/30"
+                      className="h-9 max-w-[180px] cursor-pointer rounded-lg border border-white/10 bg-white/[0.03] px-2.5 text-[13px] text-foreground outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/30"
                     >
                       <option value="">{t("iptv.allGroups")}</option>
                       {iptvGroups.map((g) => (
@@ -1677,23 +1684,23 @@ export function RoomFileAddDialog({
                   ) : (
                     <>
                       <div
-                        className="max-h-56 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]"
+                        className="max-h-[min(46vh,480px)] overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]"
                         data-stf-iptv-list
                       >
                         {iptvItems.map((channel, idx) => (
                           <label
                             key={`${channel.url}-${idx}`}
                             data-stf-iptv-row="true"
-                            className="flex cursor-pointer items-center gap-2 border-b border-white/5 px-2.5 py-1.5 last:border-b-0"
+                            className="flex cursor-pointer items-center gap-2 border-b border-white/5 px-3 py-2 last:border-b-0"
                           >
                             <input
                               type="checkbox"
                               checked={Boolean(iptvSelected[channel.url])}
                               onChange={() => toggleIptv(channel)}
-                              className="h-3.5 w-3.5 shrink-0 accent-primary"
+                              className="h-4 w-4 shrink-0 accent-primary"
                             />
                             <span
-                              className="min-w-0 flex-1 truncate text-xs text-foreground"
+                              className="min-w-0 flex-1 truncate text-[13px] text-foreground"
                               title={channel.name}
                             >
                               {channel.name}

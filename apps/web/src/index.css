@@ -134,6 +134,11 @@
   --stf-accent-rgb: 26, 127, 55;
   --stf-accent-2-rgb: 9, 105, 218;
   --stf-accent-3-rgb: 130, 80, 223;
+
+  /* Motion scale: fast, eased, compositor-friendly. */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
 }
 
 @layer base {
@@ -214,7 +219,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle animation used for panels/toasts. */
+/* ------------------------------------------------------------------ */
+/* Motion: quick, eased, state-driven; transform/opacity/scale only    */
+/* ------------------------------------------------------------------ */
+
+/* Cards and messages arriving in a list. */
 @keyframes fade-up {
   from {
     opacity: 0;
@@ -227,7 +236,38 @@
 }
 
 .animate-fade-up {
-  animation: fade-up 0.18s ease-out both;
+  animation: fade-up 200ms var(--ease-out) both;
+}
+
+/* Sidebar / settings panel swapping on tab change. */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-panel-in {
+  animation: panel-in 160ms var(--ease-out) both;
+}
+
+/* Active tab underline draws in from the left. */
+@keyframes underline-in {
+  from {
+    scale: 0 1;
+  }
+  to {
+    scale: 1 1;
+  }
+}
+
+.animate-underline-in {
+  transform-origin: left center;
+  animation: underline-in 200ms var(--ease-out) both;
 }
 
 @keyframes toast-in {
@@ -241,8 +281,21 @@
   }
 }
 
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
 .toast-in {
-  animation: toast-in 0.18s ease-out both;
+  animation:
+    toast-in 200ms var(--ease-out) both,
+    toast-out 200ms ease-in 2600ms forwards;
 }
 
 @keyframes sheet-up {
@@ -257,7 +310,96 @@
 }
 
 .animate-sheet-up {
-  animation: sheet-up 0.2s ease-out both;
+  animation: sheet-up 220ms var(--ease-out) both;
+}
+
+/* Dialog overlay + panel (Radix sets data-state on open and closed). */
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes overlay-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes dialog-out {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+.stf-overlay[data-state="open"] {
+  animation: overlay-in 160ms var(--ease-out) both;
+}
+
+.stf-overlay[data-state="closed"] {
+  animation: overlay-out 130ms ease-in both;
+}
+
+[role="dialog"][data-state="open"] {
+  animation: dialog-in 200ms var(--ease-out) both;
+}
+
+[role="dialog"][data-state="closed"] {
+  animation: dialog-out 140ms ease-in both;
+}
+
+/* Board stones dropping onto the grid. */
+@keyframes stone-in {
+  from {
+    opacity: 0;
+    scale: 0.55;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.stone-in {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stone-in 160ms var(--ease-out) both;
+}
+
+/* Tactile press for Button controls (paired with the global active dim). */
+.press {
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out),
+    scale var(--dur-fast) var(--ease-out);
+}
+
+.press:active:not(:disabled) {
+  scale: 0.98;
 }
 
 @keyframes soft-pulse {
@@ -597,12 +739,24 @@ html[data-mode="light"] .force-dark {
   }
 
   .animate-fade-up,
+  .animate-panel-in,
+  .animate-underline-in,
   .animate-sheet-up,
   .toast-in,
   .animate-soft-pulse,
   .animate-vinyl-spin,
-  .animate-spin {
+  .animate-spin,
+  .animate-pulse,
+  .stone-in,
+  .stf-overlay[data-state],
+  [role="dialog"][data-state] {
     animation: none;
+  }
+
+  .press,
+  .press:active:not(:disabled) {
+    transition: none;
+    scale: none;
   }
 
   .lyrics-track,

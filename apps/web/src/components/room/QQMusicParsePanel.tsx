@@ -256,7 +256,7 @@ export function QQMusicParsePanel({
       </div>
 
       <div
-        className="max-h-56 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]"
+        className="max-h-[min(46vh,480px)] overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]"
         data-stf-qqmusic-list
       >
         {filtered.length === 0 ? (

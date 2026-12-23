@@ -382,6 +382,7 @@ export default function HomePage() {
             </div>
           ) : (
             <div
+              key={tab}
               className={cn(
                 "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
                 !(rooms.length % 4 === 1 && rooms.length % 3 !== 1) && "xl:grid-cols-4",
@@ -392,6 +393,7 @@ export default function HomePage() {
                   key={room.id}
                   room={room}
                   showMineBadge={tab === "mine"}
+                  enterDelay={Math.min(index, 8) * 28}
                   featured={
                     tab === "plaza" &&
                     index === 0 &&

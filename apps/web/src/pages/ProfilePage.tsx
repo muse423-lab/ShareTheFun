@@ -697,7 +697,7 @@ export default function ProfilePage() {
               <div className="flex flex-col gap-4 px-6 py-5">
 
               {tab === "basic" && (
-                <div className="flex max-w-[720px] flex-col gap-4">
+                <div className="animate-panel-in flex max-w-[720px] flex-col gap-4">
                   <div className="flex flex-col gap-1.5">
                     <p className="text-xs font-medium text-muted-foreground">
                       {t("profile.avatar")}
@@ -848,10 +848,14 @@ export default function ProfilePage() {
                 </div>
               )}
 
-              {tab === "storages" && <StorageSettingsPanel />}
+              {tab === "storages" && (
+                <div className="animate-panel-in">
+                  <StorageSettingsPanel />
+                </div>
+              )}
 
               {tab === "bindings" && (
-                <div className="flex flex-col gap-3" data-stf-bindings>
+                <div className="animate-panel-in flex flex-col gap-3" data-stf-bindings>
                   <p className="text-[11px] leading-relaxed text-muted-foreground/85">
                     {t("profile.bindings.hint")}
                   </p>

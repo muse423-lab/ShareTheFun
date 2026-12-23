@@ -572,7 +572,7 @@ function MemberRoomView({
                   {tab.label}
                   {tab.dot && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
                   {panelTab === tab.key && (
-                    <span className="room-accent-bg absolute inset-x-2 bottom-0 h-0.5 rounded-full" />
+                    <span className="room-accent-bg animate-underline-in absolute inset-x-2 bottom-0 h-0.5 rounded-full" />
                   )}
                 </button>
               ))}
@@ -591,7 +591,7 @@ function MemberRoomView({
                 />
               )}
               {panelTab === "members" && (
-                <div className="h-full overflow-y-auto p-4">
+                <div className="animate-panel-in h-full overflow-y-auto p-4">
                   <MembersPanel
                     code={code}
                     members={members}
@@ -602,7 +602,7 @@ function MemberRoomView({
                 </div>
               )}
               {panelTab === "manage" && (
-                <div className="h-full overflow-y-auto p-4">
+                <div className="animate-panel-in h-full overflow-y-auto p-4">
                   <RoomManagePanel
                     code={code}
                     room={room}
@@ -637,6 +637,9 @@ function MemberRoomView({
                       active ? "text-primary" : "text-muted-foreground",
                     )}
                   >
+                    {active && (
+                      <span className="animate-underline-in absolute inset-x-4 top-0 h-0.5 rounded-full bg-primary" aria-hidden />
+                    )}
                     <span className="relative">
                       <Icon className="h-[18px] w-[18px]" />
                       {dot && (

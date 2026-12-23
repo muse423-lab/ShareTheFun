@@ -191,7 +191,7 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
             {board.map((row, r) =>
               (row ?? []).map((cell, c) =>
                 cell ? (
-                  <g key={`stone-${r}-${c}`}>
+                  <g key={`stone-${r}-${c}`} className="stone-in">
                     <circle
                       cx={coord(c) + 1.5}
                       cy={coord(r) + 2}
@@ -314,7 +314,7 @@ export function GomokuView({ envelope, canControl, sendAction, currentUserId }: 
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/55" />
+          <Dialog.Overlay className="stf-overlay fixed inset-0 z-[60] bg-black/55" />
           <Dialog.Content
             className="fixed left-1/2 top-1/2 z-[60] max-h-[80vh] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto acrylic rounded-2xl p-6 focus:outline-none"
             data-stf-gomoku-end-dialog

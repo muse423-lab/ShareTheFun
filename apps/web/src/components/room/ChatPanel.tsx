@@ -97,7 +97,7 @@ export function StatusPill({ status }: { status: ConnectionStatus }) {
       ? "bg-mint"
       : effective === "closed"
         ? "bg-destructive"
-        : "animate-pulse bg-primary";
+        : "animate-soft-pulse bg-primary";
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-medium text-muted-foreground">
       <span className={cn("h-2 w-2 rounded-full", color)} />
@@ -298,7 +298,7 @@ export function ChatPanel({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="animate-panel-in flex h-full min-h-0 flex-col">
       {/* Voice channel controls live inside the chat panel. */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/8 bg-white/[0.02] px-4 py-2">
         <span className="text-[11px] font-medium text-muted-foreground">{t("voice.title")}</span>
@@ -326,7 +326,7 @@ export function ChatPanel({
               <div
                 key={msg.id}
                 data-stf-message-id={msg.id}
-                className={cn("flex items-end gap-2", mine && "flex-row-reverse")}
+                className={cn("animate-fade-up flex items-end gap-2", mine && "flex-row-reverse")}
               >
                 {!mine && (
                   <UserAvatar name={name} avatarUrl={msg.avatarUrl} size="sm" />

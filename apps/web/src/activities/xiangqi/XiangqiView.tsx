@@ -288,7 +288,7 @@ export function XiangqiView({ envelope, canControl, sendAction, currentUserId }:
                   const isRed = piece > 0;
                   const label = LABELS[piece] ?? "";
                   return (
-                    <g key={`piece-${r}-${c}`} pointerEvents="none">
+                    <g key={`piece-${r}-${c}`} className="stone-in" pointerEvents="none">
                       <circle cx={cx(c) + 1.5} cy={cy(r) + 2.5} r="19" fill="var(--color-black)" fillOpacity="0.2" />
                       <circle
                         cx={cx(c)}

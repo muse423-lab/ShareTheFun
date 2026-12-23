@@ -26,6 +26,8 @@ interface RoomCardProps {
   showMineBadge?: boolean;
   /** Featured Bento tile: spans two columns with a larger title. */
   featured?: boolean;
+  /** Stagger delay (ms) for the card's entrance animation. */
+  enterDelay?: number;
 }
 
 const ACTIVITY_META: Record<string, { icon: typeof MonitorPlay; labelKey: MessageKey }> = {
@@ -44,7 +46,12 @@ const ACTIVITY_META: Record<string, { icon: typeof MonitorPlay; labelKey: Messag
  * Uses the room's own theme color (scoped CSS variables) for the top gradient
  * ribbon, activity badge and hover border/Reveal highlight.
  */
-export function RoomCard({ room, showMineBadge = false, featured = false }: RoomCardProps) {
+export function RoomCard({
+  room,
+  showMineBadge = false,
+  featured = false,
+  enterDelay = 0,
+}: RoomCardProps) {
   const isPublic = room.visibility === "public";
   const isOwner = room.myRole === "owner";
   const activityKind = room.currentActivity ?? "";
@@ -56,8 +63,9 @@ export function RoomCard({ room, showMineBadge = false, featured = false }: Room
     const { vars } = buildThemeTokens(room.themeColor, mode);
     return {
       "--color-room-accent": vars["--color-room-accent"],
+      ...(enterDelay ? { animationDelay: `${enterDelay}ms` } : null),
     } as CSSProperties;
-  }, [room.themeColor, mode]);
+  }, [room.themeColor, mode, enterDelay]);
 
   return (
     <article
@@ -65,7 +73,7 @@ export function RoomCard({ room, showMineBadge = false, featured = false }: Room
       style={themeStyle}
       data-stf-room-card={room.code}
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-panel p-4 transition-colors hover:border-muted-foreground/60",
+        "animate-fade-up group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-panel p-4 transition-colors hover:border-muted-foreground/60",
         featured && "sm:p-5",
       )}
     >

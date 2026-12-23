@@ -298,7 +298,7 @@ export function CloudStoragePicker({
   if (storagesQuery.isLoading) {
     return (
       <div
-        className="flex items-center justify-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-4 py-6 text-xs text-muted-foreground"
+        className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-4 py-10 text-xs text-muted-foreground"
         data-stf-cloud-picker
       >
         <Loader2 className="h-4 w-4 animate-spin text-primary" />
@@ -310,7 +310,7 @@ export function CloudStoragePicker({
   if (storagesQuery.isError) {
     return (
       <div
-        className="flex flex-col items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-5 text-center"
+        className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-10 text-center"
         data-stf-cloud-picker
       >
         <p className="text-xs font-medium text-danger-ink">
@@ -334,7 +334,7 @@ export function CloudStoragePicker({
   if (storages.length === 0) {
     return (
       <div
-        className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-white/12 bg-white/[0.02] px-4 py-6 text-center"
+        className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/12 bg-white/[0.02] px-4 py-10 text-center"
         data-stf-cloud-picker
       >
         <Cloud className="h-6 w-6 text-muted-foreground/60" />
@@ -362,13 +362,13 @@ export function CloudStoragePicker({
         : null;
 
   return (
-    <div className="flex flex-col gap-3" data-stf-cloud-picker>
+    <div className="flex min-h-0 flex-1 flex-col gap-3" data-stf-cloud-picker>
       <div className="flex flex-wrap items-center gap-2">
         <select
           value={storageId}
           onChange={(e) => changeStorage(e.target.value)}
           aria-label={t("cloud.picker.connection")}
-          className="h-8 min-w-0 max-w-full flex-1 cursor-pointer rounded-lg border border-white/10 bg-white/[0.03] px-2 text-xs text-foreground outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/30"
+          className="h-9 min-w-0 max-w-full flex-1 cursor-pointer rounded-lg border border-white/10 bg-white/[0.03] px-2.5 text-[13px] text-foreground outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/30"
         >
           {storages.map((item) => (
             <option key={item.id} value={item.id}>
@@ -380,7 +380,7 @@ export function CloudStoragePicker({
           type="button"
           size="sm"
           variant="outline"
-          className="h-8 gap-1.5"
+          className="h-9 gap-1.5"
           disabled={entriesQuery.isFetching}
           onClick={() => void entriesQuery.refetch()}
         >
@@ -398,7 +398,7 @@ export function CloudStoragePicker({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/8 bg-white/[0.03] px-2 py-1.5 text-[11px]">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2 text-xs">
         <Folder className="mr-1 h-3.5 w-3.5 shrink-0 text-primary" />
         <button
           type="button"
@@ -420,7 +420,7 @@ export function CloudStoragePicker({
                 type="button"
                 onClick={() => navigate(next)}
                 className={cn(
-                  "max-w-[140px] cursor-pointer truncate rounded px-1.5 py-0.5 font-medium hover:bg-white/[0.06]",
+                  "max-w-[200px] cursor-pointer truncate rounded px-1.5 py-0.5 font-medium hover:bg-white/[0.06]",
                   isLast ? "text-foreground" : "text-muted-foreground",
                 )}
               >
@@ -437,7 +437,7 @@ export function CloudStoragePicker({
                 const parent = segments.slice(0, -1).join("/");
                 navigate(parent);
               }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
+              className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
             >
               <ArrowLeft className="h-3 w-3" />
               {t("cloud.picker.up")}
@@ -447,7 +447,7 @@ export function CloudStoragePicker({
             <button
               type="button"
               onClick={clearSelection}
-              className="cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-semibold text-primary hover:bg-primary/10"
+              className="cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/10"
             >
               {t("cloud.picker.clearSelection")}
             </button>
@@ -457,16 +457,16 @@ export function CloudStoragePicker({
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[160px] flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t("cloud.picker.filterPlaceholder")}
-            className="h-8 pl-8 text-xs"
+            className="h-9 pl-9 text-[13px]"
             maxLength={80}
           />
         </div>
-        <span className="text-[11px] font-medium text-muted-foreground">
+        <span className="text-xs font-medium text-muted-foreground">
           {t("cloud.picker.batchMode")}
         </span>
         {(
@@ -481,7 +481,7 @@ export function CloudStoragePicker({
             aria-pressed={batchMode === value}
             onClick={() => setBatchMode(value)}
             className={cn(
-              "h-7 cursor-pointer rounded-lg border px-2.5 text-[11px] font-semibold transition-colors",
+              "h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors",
               batchMode === value
                 ? "border-primary/60 bg-primary/20 text-primary"
                 : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
@@ -532,16 +532,16 @@ export function CloudStoragePicker({
       )}
 
       <div
-        className="max-h-64 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]"
+        className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]"
         data-stf-cloud-list
       >
         {entriesQuery.isLoading ? (
-          <div className="flex items-center justify-center gap-2 px-3 py-6 text-xs text-muted-foreground">
+          <div className="flex items-center justify-center gap-2 px-3 py-10 text-xs text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
             {t("cloud.picker.loadingEntries")}
           </div>
         ) : entriesError ? (
-          <div className="flex flex-col items-center gap-2 px-3 py-5 text-center">
+          <div className="flex flex-col items-center gap-2 px-3 py-10 text-center">
             <p className="text-xs font-medium text-danger-ink">{entriesError}</p>
             <Button
               type="button"
@@ -554,7 +554,7 @@ export function CloudStoragePicker({
             </Button>
           </div>
         ) : visibleEntries.length === 0 ? (
-          <p className="px-3 py-5 text-center text-[11px] text-muted-foreground">
+          <p className="px-3 py-10 text-center text-xs text-muted-foreground">
             {t("cloud.picker.emptyDir")}
           </p>
         ) : (
@@ -565,15 +565,15 @@ export function CloudStoragePicker({
                 <div
                   key={entry.path}
                   data-stf-cloud-row={entry.path}
-                  className="flex items-center gap-2 border-b border-white/5 px-2.5 py-1.5 last:border-b-0 hover:bg-white/[0.025]"
+                  className="flex items-center gap-2 border-b border-white/5 px-3 py-2 transition-colors last:border-b-0 hover:bg-white/[0.025]"
                 >
                   <button
                     type="button"
                     onClick={() => navigate(entry.path)}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
                   >
-                    <Folder className="h-3.5 w-3.5 shrink-0 text-primary" />
-                    <span className="truncate text-xs text-foreground" title={entry.name}>
+                    <Folder className="h-4 w-4 shrink-0 text-primary" />
+                    <span className="truncate text-[13px] text-foreground" title={entry.name}>
                       {entry.name}
                     </span>
                   </button>
@@ -582,7 +582,7 @@ export function CloudStoragePicker({
                     disabled={Boolean(scanning)}
                     onClick={() => void importFolder(entry)}
                     title={t("cloud.picker.importFolderHint")}
-                    className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-1.5 text-[10px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-default disabled:opacity-50"
+                    className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-default disabled:opacity-50"
                   >
                     {isScanning ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -609,7 +609,7 @@ export function CloudStoragePicker({
                 key={entry.path}
                 data-stf-cloud-row={entry.path}
                 className={cn(
-                  "flex items-center gap-2 border-b border-white/5 px-2.5 py-1.5 last:border-b-0",
+                  "flex items-center gap-2 border-b border-white/5 px-3 py-2 last:border-b-0",
                   isDisabled ? "cursor-not-allowed opacity-55" : "cursor-pointer hover:bg-white/[0.025]",
                 )}
               >
@@ -618,16 +618,16 @@ export function CloudStoragePicker({
                   checked={isSelected}
                   disabled={isDisabled}
                   onChange={() => toggleFile(entry)}
-                  className="h-3.5 w-3.5 shrink-0 accent-primary"
+                  className="h-4 w-4 shrink-0 accent-primary"
                 />
-                <MediaIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                <MediaIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <span
-                  className="min-w-0 flex-1 truncate text-xs text-foreground"
+                  className="min-w-0 flex-1 truncate text-[13px] text-foreground"
                   title={entry.name}
                 >
                   {stripExtension(entry.name)}
                 </span>
-                <span className="shrink-0 text-[10px] text-muted-foreground">
+                <span className="shrink-0 text-[11px] text-muted-foreground">
                   {mediaType === "lyric"
                     ? t("cloud.picker.kindLyric")
                     : mediaType === "audio"
@@ -635,7 +635,7 @@ export function CloudStoragePicker({
                       : t("cloud.picker.kindVideo")}
                 </span>
                 {entry.size > 0 && (
-                  <span className="tabular shrink-0 font-mono text-[10px] text-muted-foreground">
+                  <span className="tabular shrink-0 font-mono text-[11px] text-muted-foreground">
                     {formatSize(entry.size)}
                   </span>
                 )}
