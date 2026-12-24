@@ -131,7 +131,6 @@ export function CloudStoragePicker({
   const storages = storagesQuery.data?.items ?? [];
   const [storageId, setStorageId] = useState("");
   const [path, setPath] = useState("");
-  const [filter, setFilter] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchItems, setSearchItems] = useState<CloudStorageEntry[]>([]);
@@ -162,7 +161,6 @@ export function CloudStoragePicker({
       setPath("");
       setSelected({});
       setFolderPreview(null);
-      setFilter("");
       setSearchInput("");
       setSearchQuery("");
       setSearchItems([]);
@@ -180,7 +178,7 @@ export function CloudStoragePicker({
   });
 
   const visibleEntries = useMemo(() => {
-    const q = filter.trim().toLowerCase();
+    const q = searchQuery ? "" : searchInput.trim().toLowerCase();
     const raw = entriesQuery.data?.items ?? [];
     return raw
       .map((entry) => ({ entry, mediaType: guessMediaType(entry) }))
@@ -194,7 +192,7 @@ export function CloudStoragePicker({
         if (a.entry.isDir !== b.entry.isDir) return a.entry.isDir ? -1 : 1;
         return a.entry.name.localeCompare(b.entry.name, undefined, { sensitivity: "base" });
       });
-  }, [entriesQuery.data, filter, category]);
+  }, [entriesQuery.data, searchInput, searchQuery, category]);
 
   const selectedEntries = useMemo(() => Object.values(selected), [selected]);
   const selectedCount = selectedEntries.length;
@@ -253,7 +251,6 @@ export function CloudStoragePicker({
   function changeStorage(nextId: string) {
     setStorageId(nextId);
     setPath("");
-    setFilter("");
     setSelected({});
     setFolderPreview(null);
     setLocalError(null);
@@ -262,9 +259,8 @@ export function CloudStoragePicker({
 
   function navigate(nextPath: string) {
     setPath(nextPath);
-    setFilter("");
     setLocalError(null);
-    if (searchQuery) clearSearch();
+    if (searchQuery || searchInput) clearSearch();
   }
 
   async function runCloudSearch(
@@ -531,7 +527,19 @@ export function CloudStoragePicker({
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setSearchInput(next);
+              if (searchQuery) {
+                // Editing the shared box returns to live directory filtering;
+                // pressing Enter/Search starts a new cross-directory search.
+                setSearchQuery("");
+                setSearchItems([]);
+                setSearchHasMore(false);
+                setSearchNextOffset(0);
+                setSearchError(null);
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -559,7 +567,7 @@ export function CloudStoragePicker({
           )}
           {t("cloud.picker.search")}
         </Button>
-        {searchQuery && (
+        {(searchQuery || searchInput) && (
           <Button
             type="button"
             size="sm"
@@ -571,19 +579,6 @@ export function CloudStoragePicker({
           </Button>
         )}
       </div>
-
-      {!searchQuery && (
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={t("cloud.picker.filterPlaceholder")}
-            className="h-9 pl-9 text-[13px]"
-            maxLength={80}
-          />
-        </div>
-      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground">
