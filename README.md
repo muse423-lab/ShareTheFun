@@ -33,18 +33,14 @@ cd apps/server && go run ./cmd/server
 npm run dev:web
 ```
 
-预期结果：
-
-- 后端终端显示服务已监听 `:8080`；
-- 前端终端显示本地访问地址；
-- 浏览器打开 <http://localhost:5173>（或局域网内 `http://<本机IP>:5173`），注册账号并创建房间即可使用。
+浏览器打开 <http://localhost:5173>（或局域网内 `http://<本机IP>:5173`），注册账号并创建房间即可使用。
 
 ## 功能特性
 
 - **账号与房间**：注册登录、公开/私密房间、6 位房间码、房间广场搜索、我的房间与历史记录；房主/管理员/成员权限、成员转让、任免管理员与踢出；个人资料与密码修改；B 站 / 网易云 / QQ 音乐账号绑定、MinIO / WebDAV / OpenList 云存储连接。
 - **邀请与通知**：任一成员可生成 7 天有效、可复用的房间邀请链接（复制、二维码、系统分享），通过有效邀请链接加入私密房间无需输入密码；站内通知中心覆盖收到邀请、邀请被接受、角色变化、被移出、房主转让、房间解散，支持未读角标与实时更新。
 - **同步播放**：一起看与一起听由房间统一控制进度、暂停、切歌与播放模式，自动校正延迟；断线重连或刷新后恢复当前内容。
-- **一起看**：支持常见视频与直播格式、B 站视频/番剧/直播解析与关键词搜索、iptv-org 等 IPTV M3U 直播列表导入；房主绑定的平台账号权益在房间内共享。
+- **一起看**：支持常见视频与直播格式、B 站视频/番剧/直播解析与关键词搜索（兼容 BV/av 号与分享文案，搜索结果显示封面并可按条选择直连或代理播放）、iptv-org 等 IPTV M3U 直播列表导入；房主绑定的平台账号权益在房间内共享。
 - **一起听**：黑胶唱片 + 滚动歌词舞台；支持音频链接、本地上传、云存储、网易云与 QQ 音乐歌曲/歌单解析与关键词搜索（歌单可展开挑选）；外语歌自动获取并显示中文翻译双语歌词；支持列表/单曲/随机播放与批量添加。
 - **文件管理**：一起看/一起听两棵独立目录树，支持多级文件夹、重命名、删除、播放中继续添加与多文件上传；支持从已绑定的 MinIO / WebDAV / OpenList 云存储浏览、跨目录搜索并选取音视频与歌词（只读引用，不占服务器空间）；一起听单个目录最多 **500** 个文件或文件夹，添加时实时计算并提示剩余容量。
 - **一起玩**：五子棋、你画我猜、中国象棋、围棋、斗地主，包含同步画布、计分轮换、选边落子与完整游戏规则。
@@ -54,22 +50,7 @@ npm run dev:web
 
 ### 界面预览
 
-| 登录 | 注册 |
-|---|---|
-| ![登录页](docs/screenshots/auth.png) | ![注册](docs/screenshots/register.png) |
-
-| 房间大厅 | 房间管理 |
-|---|---|
-| ![房间大厅](docs/screenshots/lobby.png) | ![房间管理](docs/screenshots/room-manage.png) |
-
-| 一起听 | 添加到文件管理 |
-|---|---|
-| ![一起听](docs/screenshots/listen-stage.png) | ![添加到文件管理](docs/screenshots/listen-dialog.png) |
-
-| 一起看 | 添加到文件管理 |
-|---|---|
-| ![一起看](docs/screenshots/watch-stage.png) | ![添加到文件管理](docs/screenshots/watch-dialog.png) |
-
+体验：<https://www.metaani.xyz>
 完整功能说明见 [`docs/FEATURES.md`](docs/FEATURES.md)。
 
 ## 安装与依赖
@@ -88,11 +69,11 @@ npm run dev:web
 ### 安装依赖
 
 ```bash
-# 安装前端依赖并生成前端类型
+# 前端依赖与类型生成
 npm ci
 npm run gen:ts
 
-# 安装 Go 模块依赖
+# Go 模块依赖（首次运行自动下载，也可手动预下载）
 cd apps/server && go mod download
 ```
 
@@ -100,7 +81,7 @@ cd apps/server && go mod download
 
 ### 生产部署（单 Docker 镜像）
 
-所有服务组件打包在一个 Docker 镜像内，只需暴露 Web 端口与语音中继端口：
+所有组件打包在一个镜像内，只需暴露 Web 端口与语音中继端口：
 
 ```bash
 cp deploy/.env.example deploy/.env   # 按需修改 HTTP_PORT、TURN_EXTERNAL_IP 等
@@ -113,6 +94,7 @@ Windows（Docker Desktop）等价命令：
 copy deploy\.env.example deploy\.env
 deploy\deploy.bat
 ```
+浏览器打开 <http://localhost:8080>（或局域网内 `http://<本机IP>:8080`），注册账号并创建房间即可使用。
 
 预编译发布包可从 [Releases](https://github.com/muse423-lab/ShareTheFun/releases) 下载（`ShareTheFun-v0.0.3-linux-amd64.tar.gz`、`ShareTheFun-v0.0.3-linux-arm64.tar.gz`、`ShareTheFun-v0.0.3-windows-amd64.zip`、`SHA256SUMS`）。解压后无需安装 Go 或 Node.js，直接执行包内 `deploy/deploy.sh` 或 `deploy/deploy.bat` 即可。部署、HTTPS、备份与排障详见 [`docs/DEPLOY.md`](docs/DEPLOY.md)。
 
@@ -120,7 +102,7 @@ deploy\deploy.bat
 
 ### Web 界面使用流程
 
-1. **注册并登录**：打开 <http://localhost:5173>，在登录页切换到「注册」创建账号。
+1. **注册并登录**：打开网页，在登录页切换到「注册」创建账号。
 2. **创建或加入房间**：在大厅点击「创建房间」，设置公开/私密、人数上限、标签与主题色；通过房间码或邀请链接加入。
 3. **邀请好友**：在房间顶栏点击「邀请」，复制邀请链接、分享二维码或调用系统分享；邀请链接 7 天内可复用，邀请人离开房间后自动失效。
 4. **添加媒体**：进入「管理」→ 文件管理，选择「一起看」或「一起听」，点击「添加」：

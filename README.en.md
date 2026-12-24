@@ -33,18 +33,14 @@ cd apps/server && go run ./cmd/server
 npm run dev:web
 ```
 
-Expected result:
-
-- The backend terminal reports the server listening on `:8080`;
-- The frontend terminal prints the local URL;
-- Open <http://localhost:5173> (or `http://<LAN-IP>:5173` from another device), register an account, and create a room.
+Open <http://localhost:5173> (or `http://<LAN-IP>:5173` from another device), register an account, and create a room.
 
 ## Features
 
 - **Accounts & Rooms**: Register/sign in, public/private rooms, 6-character room codes, plaza search, my rooms and history; owner/admin/member permissions, ownership transfer, admin grant/revoke, kick; profile and password settings; Bilibili / NetEase / QQ Music account binding plus MinIO / WebDAV / OpenList cloud storage connections.
 - **Invites & Notifications**: Any member can generate a reusable 7-day invite link (copy, QR code, native share); joining a private room through a valid invite link skips the room password. The in-app notification center covers invites, accepted invites, role changes, kicks, ownership transfers, and room dissolution, with an unread badge and real-time updates.
 - **Synchronized Playback**: Progress, pause/resume, track switching, and play mode are controlled by the room with automatic drift correction and state restore after reconnect or refresh.
-- **Watch Together**: Common video/live formats, Bilibili video/bangumi/live parsing and keyword search, IPTV M3U playlist import (such as iptv-org); room-owner platform privileges are shared with members.
+- **Watch Together**: Common video/live formats, Bilibili video/bangumi/live parsing and keyword search (supports BV/av IDs and share text, shows covers, and lets each result pick direct or proxied playback), IPTV M3U playlist import (such as iptv-org); room-owner platform privileges are shared with members.
 - **Listen Together**: Vinyl + scrolling-lyrics stage; supports audio links, local uploads, cloud storage, NetEase and QQ Music song/playlist parsing and keyword search (expand playlists to pick songs); foreign-language songs display Chinese translated bilingual lyrics; list/single/shuffle modes and batch adding.
 - **File Manager**: Separate Watch/Listen folder trees with nested folders, rename/delete, adding while playing, and multi-file uploads; browse, cross-directory search, and pick audio/video/lyrics from bound MinIO / WebDAV / OpenList storage as read-only references; each Listen directory holds at most **500** files/folders with live remaining-capacity feedback while adding.
 - **Play Together**: Gomoku, Draw & Guess, Chinese Chess, Go, and Dou Dizhu with synchronized canvas, scoring/rotation, side selection, and full game rules.
@@ -52,24 +48,9 @@ Expected result:
 - **Chat & Files**: Text, emoji, image, voice, and arbitrary file messages; reactions and recall within 2 minutes; files and images transfer peer-to-peer without consuming server storage.
 - **UI & Themes**: Responsive desktop/mobile layouts, light theme by default with dark mode, per-room theme colors, and themed game visuals.
 
-### Screenshots
+### Live Demo
 
-| Sign in | Sign up |
-|---|---|
-| ![Auth page](docs/screenshots/auth.png) | ![Registration](docs/screenshots/register.png) |
-
-| Room lobby | Room management |
-|---|---|
-| ![Room lobby](docs/screenshots/lobby.png) | ![Room management](docs/screenshots/room-manage.png) |
-
-| Listen together | Add to file manager |
-|---|---|
-| ![Listen together](docs/screenshots/listen-stage.png) | ![Add to file manager](docs/screenshots/listen-dialog.png) |
-
-| Watch together | Add to file manager |
-|---|---|
-| ![Watch together](docs/screenshots/watch-stage.png) | ![Add to file manager](docs/screenshots/watch-dialog.png) |
-
+Try it at <https://www.metaani.xyz>.
 For the full feature list (in Chinese), see [`docs/FEATURES.md`](docs/FEATURES.md).
 
 ## Installation & Dependencies
@@ -88,7 +69,7 @@ Current version: **v0.0.3**.
 ### Install dependencies
 
 ```bash
-# Frontend dependencies and type generation
+# Frontend dependencies and types
 npm ci
 npm run gen:ts
 
@@ -100,7 +81,7 @@ See `apps/server/.env.example` and `deploy/.env.example` for environment variabl
 
 ### Production deployment (single Docker image)
 
-All service components are packaged in one Docker image. Only the web port and voice relay ports need to be exposed:
+All components are packaged in one Docker image. Only the web port and voice relay ports need to be exposed:
 
 ```bash
 cp deploy/.env.example deploy/.env   # adjust HTTP_PORT, TURN_EXTERNAL_IP, etc.

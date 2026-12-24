@@ -23,7 +23,7 @@ import type {
 } from "@/lib/api";
 import { formatClock } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
-import type { LinkPlaybackMode } from "./BilibiliParsePanel";
+import type { BilibiliSelection, LinkPlaybackMode } from "./BilibiliParsePanel";
 
 export type BilibiliSearchType = "all" | "video" | "bangumi" | "live";
 export type MusicSearchType = "song" | "playlist";
@@ -132,6 +132,43 @@ function LoadMoreButton({
   );
 }
 
+function DefaultPlaybackModeSelector({
+  value,
+  onChange,
+}: {
+  value: LinkPlaybackMode;
+  onChange: (next: LinkPlaybackMode) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-stf-search-batch-mode>
+      <span className="text-[11px] font-medium text-muted-foreground">
+        {t("search.batchMode")}
+      </span>
+      {(
+        [
+          ["proxy", "room.files.linkMode.proxy"],
+          ["direct", "room.files.linkMode.direct"],
+        ] as const
+      ).map(([mode, key]) => (
+        <button
+          key={mode}
+          type="button"
+          aria-pressed={value === mode}
+          onClick={() => onChange(mode)}
+          className={cn(
+            "h-7 cursor-pointer rounded-lg border px-2.5 text-[11px] font-semibold transition-colors",
+            value === mode
+              ? "border-primary/60 bg-primary/20 text-primary"
+              : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
+          )}
+        >
+          {t(key)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ActionButton({
   pending,
   label,
@@ -163,10 +200,13 @@ export interface BilibiliSearchPanelProps {
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
-  selected: Record<string, boolean>;
+  selected: Record<string, BilibiliSelection>;
+  batchMode: LinkPlaybackMode;
   addingKey: string | null;
   onTypeChange: (next: BilibiliSearchType) => void;
+  onBatchModeChange: (mode: LinkPlaybackMode) => void;
   onToggle: (item: BilibiliSearchItem) => void;
+  onToggleMode: (item: BilibiliSearchItem) => void;
   onAddPlay: (item: BilibiliSearchItem) => void;
   onOpenBangumi: (item: BilibiliSearchItem) => void;
   onLoadMore: () => void;
@@ -189,17 +229,21 @@ export function BilibiliSearchPanel({
   loadingMore,
   error,
   selected,
+  batchMode,
   addingKey,
   onTypeChange,
+  onBatchModeChange,
   onToggle,
+  onToggleMode,
   onAddPlay,
   onOpenBangumi,
   onLoadMore,
   onRetry,
 }: BilibiliSearchPanelProps) {
   const selectableCount = items.filter(
-    (item) => item.kind !== "bangumi" && selected[biliItemKey(item)],
+    (item) => item.kind !== "bangumi" && selected[biliItemKey(item)]?.selected,
   ).length;
+  const hasSelectable = items.some((item) => item.kind !== "bangumi");
   return (
     <div className="flex flex-col gap-3" data-stf-bili-search>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -222,6 +266,12 @@ export function BilibiliSearchPanel({
       <SearchStateMessage loading={loading} error={error} onRetry={onRetry} />
       {!loading && !error && items.length > 0 && (
         <>
+          {hasSelectable && (
+            <DefaultPlaybackModeSelector
+              value={batchMode}
+              onChange={onBatchModeChange}
+            />
+          )}
           <div
             className="max-h-64 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]"
             data-stf-search-list
@@ -229,7 +279,9 @@ export function BilibiliSearchPanel({
             {items.map((item) => {
               const key = biliItemKey(item);
               const isBangumi = item.kind === "bangumi";
-              const isSelected = Boolean(selected[key]);
+              const sel = selected[key];
+              const isSelected = Boolean(sel?.selected);
+              const effective: LinkPlaybackMode = sel?.mode ?? batchMode;
               const typeLabel =
                 item.kind === "video"
                   ? t("search.filter.video")
@@ -252,7 +304,19 @@ export function BilibiliSearchPanel({
                       className="h-3.5 w-3.5 shrink-0 accent-primary"
                     />
                   )}
-                  {isBangumi && <TypeIcon className="h-3.5 w-3.5 shrink-0 text-honey" />}
+                  {item.cover ? (
+                    <img
+                      src={item.cover.replace(/^http:\/\//i, "https://")}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      className="h-8 w-8 shrink-0 rounded border border-white/10 object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-white/10 bg-white/[0.03] text-muted-foreground">
+                      <TypeIcon className="h-3.5 w-3.5" />
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <p
                       className="truncate text-xs font-medium text-foreground"
@@ -283,11 +347,35 @@ export function BilibiliSearchPanel({
                       {t("search.openEpisodes")}
                     </button>
                   ) : (
-                    <ActionButton
-                      pending={addingKey === `bili:${key}`}
-                      label={t("search.addAndPlay")}
-                      onClick={() => onAddPlay(item)}
-                    />
+                    <>
+                      <button
+                        type="button"
+                        data-stf-bili-search-mode={key}
+                        onClick={() => onToggleMode(item)}
+                        title={t(
+                          effective === "direct"
+                            ? "room.files.linkMode.directHint"
+                            : "room.files.linkMode.proxyHint",
+                        )}
+                        className={cn(
+                          "h-6 shrink-0 cursor-pointer rounded-md border px-1.5 text-[10px] font-semibold transition-colors",
+                          effective === "direct"
+                            ? "border-sakura/50 bg-sakura/15 text-sakura"
+                            : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-primary/40 hover:text-primary",
+                        )}
+                      >
+                        {t(
+                          effective === "direct"
+                            ? "room.files.linkMode.directShort"
+                            : "room.files.linkMode.proxyShort",
+                        )}
+                      </button>
+                      <ActionButton
+                        pending={addingKey === `bili:${key}`}
+                        label={t("search.addAndPlay")}
+                        onClick={() => onAddPlay(item)}
+                      />
+                    </>
                   )}
                 </div>
               );
@@ -401,8 +489,10 @@ export function NeteaseSearchPanel({
   loadingMore,
   error,
   selections,
+  batchMode,
   addingKey,
   onTypeChange,
+  onBatchModeChange,
   onToggleSong,
   onToggleMode,
   onOpenPlaylist,
@@ -418,8 +508,10 @@ export function NeteaseSearchPanel({
   loadingMore: boolean;
   error: string | null;
   selections: Record<string, { selected: boolean; mode?: LinkPlaybackMode }>;
+  batchMode: LinkPlaybackMode;
   addingKey: string | null;
   onTypeChange: (next: MusicSearchType) => void;
+  onBatchModeChange: (mode: LinkPlaybackMode) => void;
   onToggleSong: (song: NeteaseSong) => void;
   onToggleMode: (song: NeteaseSong) => void;
   onOpenPlaylist: (id: number) => void;
@@ -433,6 +525,7 @@ export function NeteaseSearchPanel({
       item.song &&
       selections[String(item.song.id)]?.selected,
   ).length;
+  const hasSongs = items.some((item) => item.kind === "song" && item.song);
   return (
     <div className="flex flex-col gap-3" data-stf-netease-search>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -452,6 +545,12 @@ export function NeteaseSearchPanel({
       <SearchStateMessage loading={loading} error={error} onRetry={onRetry} />
       {!loading && !error && items.length > 0 && (
         <>
+          {hasSongs && (
+            <DefaultPlaybackModeSelector
+              value={batchMode}
+              onChange={onBatchModeChange}
+            />
+          )}
           <div
             className="max-h-64 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]"
             data-stf-search-list
@@ -461,7 +560,7 @@ export function NeteaseSearchPanel({
                 const song = item.song;
                 const key = String(song.id);
                 const sel = selections[key];
-                const direct = (sel?.mode ?? "proxy") === "direct";
+                const direct = (sel?.mode ?? batchMode) === "direct";
                 return (
                   <SongRow
                     key={`s:${key}`}
@@ -540,8 +639,10 @@ export function QqSearchPanel({
   loadingMore,
   error,
   selections,
+  batchMode,
   addingKey,
   onTypeChange,
+  onBatchModeChange,
   onToggleSong,
   onToggleMode,
   onOpenPlaylist,
@@ -557,8 +658,10 @@ export function QqSearchPanel({
   loadingMore: boolean;
   error: string | null;
   selections: Record<string, { selected: boolean; mode?: LinkPlaybackMode }>;
+  batchMode: LinkPlaybackMode;
   addingKey: string | null;
   onTypeChange: (next: MusicSearchType) => void;
+  onBatchModeChange: (mode: LinkPlaybackMode) => void;
   onToggleSong: (song: QqSong) => void;
   onToggleMode: (song: QqSong) => void;
   onOpenPlaylist: (id: string) => void;
@@ -572,6 +675,7 @@ export function QqSearchPanel({
       item.song &&
       selections[item.song.mid]?.selected,
   ).length;
+  const hasSongs = items.some((item) => item.kind === "song" && item.song);
   return (
     <div className="flex flex-col gap-3" data-stf-qqmusic-search>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -591,6 +695,12 @@ export function QqSearchPanel({
       <SearchStateMessage loading={loading} error={error} onRetry={onRetry} />
       {!loading && !error && items.length > 0 && (
         <>
+          {hasSongs && (
+            <DefaultPlaybackModeSelector
+              value={batchMode}
+              onChange={onBatchModeChange}
+            />
+          )}
           <div
             className="max-h-64 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02]"
             data-stf-search-list
@@ -600,7 +710,7 @@ export function QqSearchPanel({
                 const song = item.song;
                 const key = song.mid;
                 const sel = selections[key];
-                const direct = (sel?.mode ?? "proxy") === "direct";
+                const direct = (sel?.mode ?? batchMode) === "direct";
                 return (
                   <SongRow
                     key={`s:${key}`}

@@ -48,7 +48,11 @@ var (
 
 	bvidRe = regexp.MustCompile(`BV[0-9A-Za-z]{10}`)
 
+	aidRe = regexp.MustCompile(`(?i)(?:^|[^0-9a-z])av(\d{1,15})(?:[^0-9a-z]|$)`)
+
 	bangumiInputRe = regexp.MustCompile(`(?i)(?:^|[^0-9a-z])(ep|ss)(\d{1,12})(?:[^0-9a-z]|$)`)
+
+	urlRe = regexp.MustCompile(`https?://[^\s"'<>]+`)
 )
 
 // Page is one page (分P) of a Bilibili video.
@@ -141,6 +145,34 @@ func ExtractBangumi(input string) (kind string, id int64, ok bool) {
 	return strings.ToLower(m[1]), n, true
 }
 
+// ExtractAid extracts an av id ("av170001" or an av share URL/text) as a
+// numeric aid. Bilibili web URLs mostly use BV ids now, but legacy av links
+// and share text still appear.
+func ExtractAid(input string) (int64, bool) {
+	trimmed := strings.TrimSpace(input)
+	if trimmed == "" {
+		return 0, false
+	}
+	if decoded, err := url.PathUnescape(trimmed); err == nil {
+		trimmed = decoded
+	}
+	m := aidRe.FindStringSubmatch(trimmed)
+	if len(m) < 2 {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil || n <= 0 {
+		return 0, false
+	}
+	return n, true
+}
+
+// extractURL pulls the first http(s) URL out of pasted share text (mobile
+// share sheets often wrap the link with a title and punctuation).
+func extractURL(input string) string {
+	return urlRe.FindString(strings.TrimSpace(input))
+}
+
 // ExtractPage returns the ?p= page hint from a Bilibili URL, or 1.
 func ExtractPage(raw string) int {
 	u, err := url.Parse(strings.TrimSpace(raw))
@@ -157,6 +189,7 @@ func ExtractPage(raw string) int {
 // Client talks to the public Bilibili web APIs.
 type Client struct {
 	http         *http.Client
+	direct       *http.Client
 	apiBase      string
 	passportBase string
 	liveBase     string
@@ -168,6 +201,94 @@ type Client struct {
 	wbiMu      sync.Mutex
 	wbiKey     string
 	wbiExpires time.Time
+
+	fpMu      sync.Mutex
+	fpCookie  string
+	fpExpires time.Time
+}
+
+const fingerprintTTL = 12 * time.Hour
+
+// fingerprintCookie returns a cached buvid3/buvid4 device cookie. Bilibili's
+// risk control rejects requests without it (HTTP 412, code -412) on some
+// networks, so every API call carries it. Failures are best-effort.
+func (c *Client) fingerprintCookie(ctx context.Context) string {
+	c.fpMu.Lock()
+	if time.Now().Before(c.fpExpires) {
+		fp := c.fpCookie
+		c.fpMu.Unlock()
+		return fp
+	}
+	c.fpMu.Unlock()
+
+	var resp struct {
+		Code int `json:"code"`
+		Data struct {
+			B3 string `json:"b_3"`
+			B4 string `json:"b_4"`
+		} `json:"data"`
+	}
+	fp := ""
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.apiBase+"/x/frontend/finger/spi", nil)
+	if err == nil {
+		req.Header.Set("User-Agent", userAgent)
+		req.Header.Set("Referer", refererBase)
+		req.Header.Set("Accept", "application/json")
+		if res, err := c.http.Do(req); err == nil {
+			body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+			_ = res.Body.Close()
+			if res.StatusCode >= 200 && res.StatusCode < 300 && json.Unmarshal(body, &resp) == nil && resp.Code == 0 {
+				parts := make([]string, 0, 2)
+				if b3 := strings.TrimSpace(resp.Data.B3); b3 != "" {
+					parts = append(parts, "buvid3="+b3)
+				}
+				if b4 := strings.TrimSpace(resp.Data.B4); b4 != "" {
+					parts = append(parts, "buvid4="+b4)
+				}
+				fp = strings.Join(parts, "; ")
+			}
+		}
+	}
+	c.fpMu.Lock()
+	c.fpCookie = fp
+	if fp != "" {
+		c.fpExpires = time.Now().Add(fingerprintTTL)
+	} else {
+		// Retry soon, but avoid an extra request on every API call.
+		c.fpExpires = time.Now().Add(time.Minute)
+	}
+	c.fpMu.Unlock()
+	return fp
+}
+
+// mergeCookies appends fingerprint cookies whose names are not already
+// present in the caller's cookie header.
+func mergeCookies(cookie, fp string) string {
+	cookie = strings.TrimSpace(cookie)
+	fp = strings.TrimSpace(fp)
+	if fp == "" {
+		return cookie
+	}
+	if cookie == "" {
+		return fp
+	}
+	have := make(map[string]bool)
+	for _, part := range strings.Split(cookie, ";") {
+		if kv := strings.SplitN(strings.TrimSpace(part), "=", 2); len(kv) == 2 {
+			have[strings.TrimSpace(kv[0])] = true
+		}
+	}
+	extra := make([]string, 0, 2)
+	for _, part := range strings.Split(fp, ";") {
+		kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
+		if len(kv) == 2 && !have[strings.TrimSpace(kv[0])] {
+			extra = append(extra, strings.TrimSpace(part))
+		}
+	}
+	if len(extra) == 0 {
+		return cookie
+	}
+	return cookie + "; " + strings.Join(extra, "; ")
 }
 
 type cachedPlay struct {
@@ -179,8 +300,14 @@ type cachedPlay struct {
 func NewClient() *Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = netproxy.ProxyFunc()
+	directTransport := http.DefaultTransport.(*http.Transport).Clone()
+	directTransport.Proxy = nil
 	return &Client{
 		http: &http.Client{Transport: transport, Timeout: 15 * time.Second},
+		// Some networks route through a system proxy whose exit IP trips
+		// Bilibili's risk control (HTTP 412 / code -412 / HTML challenge);
+		// API requests fall back to a direct connection in that case.
+		direct: &http.Client{Transport: directTransport, Timeout: 15 * time.Second},
 		// Direct media streaming is handled by mediaproxy; this client only
 		// calls small JSON APIs.
 		apiBase:      defaultAPIBase,
@@ -195,31 +322,80 @@ func (c *Client) apiGet(ctx context.Context, path string, dst any, referer strin
 	return c.apiGetWithCookie(ctx, path, dst, referer, "")
 }
 
-func (c *Client) apiGetWithCookie(ctx context.Context, path string, dst any, referer, cookie string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.apiBase+path, nil)
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUpstream, err)
+// isRiskControlResponse reports whether a Bilibili API response looks like an
+// anti-bot rejection (HTTP 412, JSON code -412/-404, or an HTML challenge).
+func isRiskControlResponse(status int, body []byte) bool {
+	if status == http.StatusPreconditionFailed {
+		return true
 	}
-	req.Header.Set("User-Agent", userAgent)
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) > 0 && trimmed[0] == '<' {
+		return true
+	}
+	var probe struct {
+		Code int `json:"code"`
+	}
+	if json.Unmarshal(trimmed, &probe) == nil {
+		return probe.Code == -412 || probe.Code == -404
+	}
+	return false
+}
+
+// doGet performs a GET against Bilibili, retrying directly when the configured
+// proxy path is rejected by risk control.
+func (c *Client) doGet(ctx context.Context, fullURL string, headers map[string]string) ([]byte, []*http.Cookie, int, error) {
+	attempt := func(client *http.Client) ([]byte, []*http.Cookie, int, error) {
+		if client == nil {
+			return nil, nil, 0, fmt.Errorf("%w: no http client", ErrUpstream)
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
+		if err != nil {
+			return nil, nil, 0, fmt.Errorf("%w: %v", ErrUpstream, err)
+		}
+		req.Header.Set("User-Agent", userAgent)
+		req.Header.Set("Accept", "application/json")
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			return nil, nil, 0, fmt.Errorf("%w: %v", ErrUpstream, err)
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+		if err != nil {
+			return nil, nil, res.StatusCode, fmt.Errorf("%w: %v", ErrUpstream, err)
+		}
+		return body, res.Cookies(), res.StatusCode, nil
+	}
+	body, cookies, status, err := attempt(c.http)
+	if c.direct != nil && c.direct != c.http &&
+		(err != nil || isRiskControlResponse(status, body)) {
+		if dBody, dCookies, dStatus, dErr := attempt(c.direct); dErr == nil {
+			return dBody, dCookies, dStatus, nil
+		}
+	}
+	if err != nil {
+		return body, cookies, status, err
+	}
+	return body, cookies, status, nil
+}
+
+func (c *Client) apiGetWithCookie(ctx context.Context, path string, dst any, referer, cookie string) error {
+	headers := map[string]string{"Accept": "application/json"}
 	if referer == "" {
 		referer = refererBase
 	}
-	req.Header.Set("Referer", referer)
-	req.Header.Set("Accept", "application/json")
-	if cookie != "" {
-		req.Header.Set("Cookie", cookie)
+	headers["Referer"] = referer
+	if cookie = mergeCookies(cookie, c.fingerprintCookie(ctx)); cookie != "" {
+		headers["Cookie"] = cookie
 	}
-	res, err := c.http.Do(req)
+	body, _, status, err := c.doGet(ctx, c.apiBase+path, headers)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUpstream, err)
+		return err
 	}
-	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUpstream, err)
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return fmt.Errorf("%w: http %d", ErrUpstream, res.StatusCode)
+	if status < 200 || status >= 300 {
+		return fmt.Errorf("%w: http %d", ErrUpstream, status)
 	}
 	if err := json.Unmarshal(body, dst); err != nil {
 		return fmt.Errorf("%w: %v", ErrUpstream, err)
@@ -230,18 +406,22 @@ func (c *Client) apiGetWithCookie(ctx context.Context, path string, dst any, ref
 // ResolveShortLink follows a b23.tv style short link to its final URL.
 func (c *Client) resolveShortLink(ctx context.Context, raw string) (string, error) {
 	cur := strings.TrimSpace(raw)
+	if u := extractURL(cur); u != "" {
+		cur = u
+	}
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: c.http.Transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	for i := 0; i < 5; i++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, cur, nil)
 		if err != nil {
 			return "", fmt.Errorf("%w: %v", ErrInvalidInput, err)
 		}
 		req.Header.Set("User-Agent", userAgent)
-		client := &http.Client{
-			Timeout: 10 * time.Second,
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		}
 		res, err := client.Do(req)
 		if err != nil {
 			return "", fmt.Errorf("%w: %v", ErrUpstream, err)
@@ -312,7 +492,7 @@ func (c *Client) Resolve(ctx context.Context, input string) (*VideoInfo, error) 
 	bvid, ok := ExtractBvid(input)
 	if !ok {
 		// Maybe a short link (b23.tv) without a visible BV id.
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(input)), "http") {
+		if extractURL(input) != "" {
 			finalURL, err := c.resolveShortLink(ctx, input)
 			if err == nil {
 				if kind, id, ok := ExtractBangumi(finalURL); ok {
@@ -322,20 +502,26 @@ func (c *Client) Resolve(ctx context.Context, input string) (*VideoInfo, error) 
 			}
 		}
 	}
-	if !ok || !ValidBvid(bvid) {
-		return nil, fmt.Errorf("%w: 无法识别 BV 号、番剧 ep/ss 号或视频链接", ErrInvalidInput)
+	aid, hasAid := ExtractAid(input)
+	if (!ok || !ValidBvid(bvid)) && !hasAid {
+		return nil, fmt.Errorf("%w: 无法识别 BV 号、av 号、番剧 ep/ss 号或视频链接", ErrInvalidInput)
 	}
 
 	var resp viewResponse
-	if err := c.apiGet(ctx, "/x/web-interface/view?bvid="+url.QueryEscape(bvid), &resp, refererBase); err != nil {
+	query := "?bvid=" + url.QueryEscape(bvid)
+	if !ok || !ValidBvid(bvid) {
+		query = "?aid=" + strconv.FormatInt(aid, 10)
+	}
+	if err := c.apiGet(ctx, "/x/web-interface/view"+query, &resp, refererBase); err != nil {
 		return nil, err
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("%w: B 站接口返回错误（%d %s）", ErrUpstream, resp.Code, strings.TrimSpace(resp.Message))
 	}
 	d := resp.Data
+	bvid = d.Bvid
 	info := &VideoInfo{
-		Bvid:     d.Bvid,
+		Bvid:     bvid,
 		Title:    strings.TrimSpace(d.Title),
 		Owner:    strings.TrimSpace(d.Owner.Name),
 		Cover:    d.Pic,
@@ -568,25 +754,17 @@ func shortHash(s string) string {
 }
 
 func (c *Client) rawGet(ctx context.Context, fullURL string, headers map[string]string) ([]byte, []*http.Cookie, int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
-	if err != nil {
-		return nil, nil, 0, fmt.Errorf("%w: %v", ErrUpstream, err)
+	if fp := c.fingerprintCookie(ctx); fp != "" {
+		merged := mergeCookies(headers["Cookie"], fp)
+		if merged != headers["Cookie"] {
+			headers = make(map[string]string, len(headers)+1)
+			for k, v := range headers {
+				headers[k] = v
+			}
+			headers["Cookie"] = merged
+		}
 	}
-	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Accept", "application/json")
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	res, err := c.http.Do(req)
-	if err != nil {
-		return nil, nil, 0, fmt.Errorf("%w: %v", ErrUpstream, err)
-	}
-	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
-	if err != nil {
-		return nil, nil, res.StatusCode, fmt.Errorf("%w: %v", ErrUpstream, err)
-	}
-	return body, res.Cookies(), res.StatusCode, nil
+	return c.doGet(ctx, fullURL, headers)
 }
 
 // QRSession is a pending Bilibili QR-code login.

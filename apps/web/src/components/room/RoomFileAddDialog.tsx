@@ -142,6 +142,19 @@ function biliSearchKey(item: BilibiliSearchItem): string {
   return `bangumi:${item.seasonId ?? ""}`;
 }
 
+type ModeSelection = { selected: boolean; mode?: LinkPlaybackMode };
+
+/** Drop per-item mode overrides so every item follows the batch default. */
+function withoutModeOverrides<T extends ModeSelection>(
+  record: Record<string, T>,
+): Record<string, T> {
+  const next: Record<string, T> = {};
+  for (const [key, value] of Object.entries(record)) {
+    next[key] = { ...value, mode: undefined };
+  }
+  return next;
+}
+
 function pageHint(raw: string): number {
   const m = raw.match(/[?&]p=(\d+)/i);
   const n = m ? Number(m[1]) : 1;
@@ -244,7 +257,9 @@ export function RoomFileAddDialog({
     items: BilibiliSearchItem[];
     hasMore: boolean;
   } | null>(null);
-  const [biliSearchSelections, setBiliSearchSelections] = useState<Record<string, boolean>>({});
+  const [biliSearchSelections, setBiliSearchSelections] = useState<
+    Record<string, BilibiliSelection>
+  >({});
   const [biliSearchLoadingMore, setBiliSearchLoadingMore] = useState(false);
   const [biliAddingKey, setBiliAddingKey] = useState<string | null>(null);
 
@@ -821,22 +836,58 @@ export function RoomFileAddDialog({
     });
   }
 
+  function changeBiliBatchMode(mode: LinkPlaybackMode) {
+    setBiliBatchMode(mode);
+    setBiliSelections((prev) => withoutModeOverrides(prev));
+    setBiliSearchSelections((prev) => withoutModeOverrides(prev));
+  }
+
+  function changeNeteaseBatchMode(mode: LinkPlaybackMode) {
+    setNeteaseBatchMode(mode);
+    setNeteaseSelections((prev) => withoutModeOverrides(prev));
+  }
+
+  function changeQqBatchMode(mode: LinkPlaybackMode) {
+    setQqBatchMode(mode);
+    setQqSelections((prev) => withoutModeOverrides(prev));
+  }
+
   function toggleBiliSearch(item: BilibiliSearchItem) {
     const key = biliSearchKey(item);
-    setBiliSearchSelections((prev) => ({ ...prev, [key]: !prev[key] }));
+    setBiliSearchSelections((prev) => {
+      const cur = prev[key];
+      return { ...prev, [key]: { ...(cur ?? {}), selected: !cur?.selected } };
+    });
+  }
+
+  function toggleBiliSearchMode(item: BilibiliSearchItem) {
+    const key = biliSearchKey(item);
+    setBiliSearchSelections((prev) => {
+      const cur = prev[key];
+      const effective = cur?.mode ?? biliBatchMode;
+      return {
+        ...prev,
+        [key]: {
+          selected: cur?.selected ?? false,
+          mode: effective === "direct" ? "proxy" : "direct",
+        },
+      };
+    });
   }
 
   async function addBilibiliSearchItem(
     item: BilibiliSearchItem,
     targetParent: string | null,
+    mode: LinkPlaybackMode,
   ): Promise<RoomFile> {
+    const direct = mode === "direct";
     if (item.kind === "live" && item.liveRoomId) {
       return api.rooms.createItem(code, {
         name: (item.title || "Bilibili 直播").slice(0, 80),
         url: `https://live.bilibili.com/${item.liveRoomId}`,
         mediaType: "live",
         duration: 0,
-        direct: false,
+        direct,
         parentId: targetParent,
         source: "bilibili",
         liveRoomId: item.liveRoomId,
@@ -853,7 +904,7 @@ export function RoomFileAddDialog({
       url: `https://www.bilibili.com/video/${info.bvid}`,
       mediaType: "vod",
       duration: info.duration > 0 ? info.duration : 0,
-      direct: false,
+      direct,
       parentId: targetParent,
       source: "bilibili",
       bvid: info.bvid,
@@ -868,7 +919,9 @@ export function RoomFileAddDialog({
     setPending(true);
     setError(null);
     try {
-      const created = await addBilibiliSearchItem(item, parentId);
+      const sel = biliSearchSelections[biliSearchKey(item)];
+      const mode: LinkPlaybackMode = sel?.mode ?? biliBatchMode;
+      const created = await addBilibiliSearchItem(item, parentId, mode);
       onCreated();
       if (onPlayCreated) await onPlayCreated(created);
       onOpenChange(false);
@@ -883,7 +936,7 @@ export function RoomFileAddDialog({
   async function handleBilibiliSearchAdd() {
     if (!biliSearch) return;
     const selected = biliSearch.items.filter(
-      (item) => item.kind !== "bangumi" && biliSearchSelections[biliSearchKey(item)],
+      (item) => item.kind !== "bangumi" && biliSearchSelections[biliSearchKey(item)]?.selected,
     );
     if (selected.length === 0) {
       setError(t("bilibili.parse.noneSelected"));
@@ -906,7 +959,9 @@ export function RoomFileAddDialog({
       const width = Math.max(2, String(selected.length).length);
       for (let i = 0; i < selected.length; i++) {
         const item = selected[i];
-        const created = await addBilibiliSearchItem(item, targetParent);
+        const sel = biliSearchSelections[biliSearchKey(item)];
+        const mode: LinkPlaybackMode = sel?.mode ?? biliBatchMode;
+        const created = await addBilibiliSearchItem(item, targetParent, mode);
         if (multi) {
           const base = created.name;
           const prefixed = `${String(i + 1).padStart(width, "0")} ${base}`.slice(0, 80);
@@ -1694,7 +1749,8 @@ export function RoomFileAddDialog({
     const count = biliInfo
       ? selectedBili.length
       : (biliSearch?.items ?? []).filter(
-          (item) => item.kind !== "bangumi" && biliSearchSelections[biliSearchKey(item)],
+          (item) =>
+            item.kind !== "bangumi" && biliSearchSelections[biliSearchKey(item)]?.selected,
         ).length;
     submitLabel = t("bilibili.parse.addSelected", { count });
     submitDisabled = busy || biliLoading || count === 0 || (!biliInfo && !biliSearch);
@@ -1749,7 +1805,8 @@ export function RoomFileAddDialog({
       : audioFiles.length > 1 || lyricFiles.length > 1);
 
   const biliSearchSelectedCount = (biliSearch?.items ?? []).filter(
-    (item) => item.kind !== "bangumi" && biliSearchSelections[biliSearchKey(item)],
+    (item) =>
+      item.kind !== "bangumi" && biliSearchSelections[biliSearchKey(item)]?.selected,
   ).length;
   const neteaseSearchSelectedCount = (neteaseSearch?.items ?? []).filter(
     (item) =>
@@ -2228,6 +2285,9 @@ export function RoomFileAddDialog({
                         {t("bilibili.parse.button")}
                       </Button>
                     </div>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      {t("bilibili.parse.hint")}
+                    </p>
                   </div>
                   {compatibilityWarning(biliInput) && (
                     <p data-stf-compat-warning className="flex items-start gap-1.5 rounded-lg border border-honey/30 bg-honey/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-honey">
@@ -2260,7 +2320,7 @@ export function RoomFileAddDialog({
                         loading={biliLoading}
                         error={biliError}
                         batchMode={biliBatchMode}
-                        onBatchModeChange={setBiliBatchMode}
+                        onBatchModeChange={changeBiliBatchMode}
                         selections={biliSelections}
                         current={biliLists.current}
                         season={biliLists.season}
@@ -2280,11 +2340,14 @@ export function RoomFileAddDialog({
                       loadingMore={biliSearchLoadingMore}
                       error={biliError}
                       selected={biliSearchSelections}
+                      batchMode={biliBatchMode}
                       addingKey={biliAddingKey}
                       onTypeChange={(next) =>
                         void searchBilibili(biliSearch.query, next, 1, false)
                       }
+                      onBatchModeChange={changeBiliBatchMode}
                       onToggle={toggleBiliSearch}
+                      onToggleMode={toggleBiliSearchMode}
                       onAddPlay={(item) => void handleBilibiliSearchAddPlay(item)}
                       onOpenBangumi={(item) => {
                         if (!item.seasonId) return;
@@ -2309,7 +2372,7 @@ export function RoomFileAddDialog({
                       loading={biliLoading}
                       error={biliError}
                       batchMode={biliBatchMode}
-                      onBatchModeChange={setBiliBatchMode}
+                      onBatchModeChange={changeBiliBatchMode}
                       selections={biliSelections}
                       current={[]}
                       season={[]}
@@ -2563,7 +2626,7 @@ export function RoomFileAddDialog({
                         loading={qqLoading}
                         error={qqError}
                         batchMode={qqBatchMode}
-                        onBatchModeChange={setQqBatchMode}
+                        onBatchModeChange={changeQqBatchMode}
                         selections={qqSelections}
                         songs={qqSongs}
                         onToggle={toggleQQMusic}
@@ -2582,11 +2645,13 @@ export function RoomFileAddDialog({
                       loadingMore={qqSearchLoadingMore}
                       error={qqError}
                       selections={qqSelections}
+                      batchMode={qqBatchMode}
                       addingKey={qqAddingKey}
                       onTypeChange={(next) => {
                         setQqSearchType(next);
                         void searchQQMusic(qqSearch.query, next, 1, false);
                       }}
+                      onBatchModeChange={changeQqBatchMode}
                       onToggleSong={(song) =>
                         toggleQQMusic(qqMusicSelectionKey(song.mid))
                       }
@@ -2616,7 +2681,7 @@ export function RoomFileAddDialog({
                       loading={qqLoading}
                       error={qqError}
                       batchMode={qqBatchMode}
-                      onBatchModeChange={setQqBatchMode}
+                      onBatchModeChange={changeQqBatchMode}
                       selections={qqSelections}
                       songs={[]}
                       onToggle={toggleQQMusic}
@@ -2695,7 +2760,7 @@ export function RoomFileAddDialog({
                         loading={neteaseLoading}
                         error={neteaseError}
                         batchMode={neteaseBatchMode}
-                        onBatchModeChange={setNeteaseBatchMode}
+                        onBatchModeChange={changeNeteaseBatchMode}
                         selections={neteaseSelections}
                         songs={neteaseSongs}
                         onToggle={toggleNetease}
@@ -2714,6 +2779,7 @@ export function RoomFileAddDialog({
                       loadingMore={neteaseSearchLoadingMore}
                       error={neteaseError}
                       selections={neteaseSelections}
+                      batchMode={neteaseBatchMode}
                       addingKey={neteaseAddingKey}
                       onTypeChange={(next) => {
                         setNeteaseSearchType(next);
@@ -2724,6 +2790,7 @@ export function RoomFileAddDialog({
                           false,
                         );
                       }}
+                      onBatchModeChange={changeNeteaseBatchMode}
                       onToggleSong={(song) =>
                         toggleNetease(neteaseSelectionKey(song.id))
                       }
@@ -2753,7 +2820,7 @@ export function RoomFileAddDialog({
                       loading={neteaseLoading}
                       error={neteaseError}
                       batchMode={neteaseBatchMode}
-                      onBatchModeChange={setNeteaseBatchMode}
+                      onBatchModeChange={changeNeteaseBatchMode}
                       selections={neteaseSelections}
                       songs={[]}
                       onToggle={toggleNetease}
