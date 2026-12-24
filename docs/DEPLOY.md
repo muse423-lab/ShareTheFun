@@ -35,7 +35,7 @@ Compose 只包含一个服务 `sharethefun`：
 |---|---|
 | 镜像 | `deploy/Dockerfile`（多阶段：node 构建前端 → Go 静态编译 → PostgreSQL 17 Alpine 运行时 + `redis`/`coturn`/`supervisor`）或发布包里的 `deploy/Dockerfile.release`（直接使用预编译产物） |
 | 进程 | `supervisord` 管理 `postgres`、`redis`、`coturn`、`sharethefun-server`；Go 服务端同端口提供 SPA 静态文件、REST API 与 WebSocket |
-| 端口 | `HTTP_PORT`（默认 80）→ 容器 `8080/tcp`；`3478/tcp` + `3478/udp`；`34500-34520/udp`（连续中继端口段） |
+| 端口 | `HTTP_PORT`（默认 8080）→ 容器 `8080/tcp`；`3478/tcp` + `3478/udp`；`34500-34520/udp`（连续中继端口段） |
 | 数据卷 | 命名卷 `appdata` 挂载 `/data`：`/data/pgdata`（PostgreSQL）、`/data/redis`（AOF）、`/data/relay`（房间本地上传文件） |
 
 启动后访问 `http://<主机地址>/`（默认容器内 `8080` 映射到宿主机 `80`，可用 `HTTP_PORT` 调整）。
@@ -55,13 +55,13 @@ sudo bash ./deploy/deploy.sh         # 自动识别发布包，使用 Dockerfile
 
 ## 启用 HTTPS 与域名
 
-镜像内不再包含 Caddy；如需 HTTPS，请将域名解析到主机并在前方放置你自己的反向代理（Nginx / Cloudflare / 云厂商负载均衡等）转发到宿主机 `HTTP_PORT`（默认 80），并转发 WebSocket Upgrade 即可，无需额外配置环境变量（登录使用 JWT，不依赖 Cookie）。反向代理需转发 WebSocket Upgrade，并保持 Host 头。若使用非标准端口，调整 `HTTP_PORT` 映射即可。
+镜像内不再包含 Caddy；如需 HTTPS，请将域名解析到主机并在前方放置你自己的反向代理（Nginx / Cloudflare / 云厂商负载均衡等）转发到宿主机 `HTTP_PORT`（默认 8080），并转发 WebSocket Upgrade 即可，无需额外配置环境变量（登录使用 JWT，不依赖 Cookie）。反向代理需转发 WebSocket Upgrade，并保持 Host 头。若使用非标准端口，调整 `HTTP_PORT` 映射即可。
 
 ## TURN / NAT 配置
 
 浏览器通过 `GET /api/v1/rtc/ice` 获取 STUN/TURN 列表，TURN 使用 coturn REST API 短期凭据（`username = 过期时间:userId`，`credential = base64(HMAC-SHA1(secret, username))`）。容器启动时自动生成 coturn 配置，`TURN_SECRET` 自动生成并同时作用于 coturn 与服务端。
 
-首次启动会自动生成并持久化 `TURN_SECRET`（保存在 `/data/secrets/turn_secret`），无需手工配置，也无需同步服务端与 coturn。生产环境建议：
+首次启动会自动生成并持久化 `TURN_SECRET`（保存在 `/data/secrets/turn_secret`），无需手工配置且不支持自定义，也无需同步服务端与 coturn。生产环境建议：
 
 0. 若客户端通过局域网 IP / 域名访问，设置 `TURN_EXTERNAL_IP=<宿主机局域网或公网 IP>`，让 coturn 广播可达的中继地址。
 1. `deploy/.env`：`TURN_URLS=turn:<公网IP或域名>:3478?transport=udp,turn:<公网IP或域名>:3478?transport=tcp`；STUN 默认与 TURN 同样使用本地 coturn（`STUN_URLS=stun:localhost:3478`），部署到公网时改为 `STUN_URLS=stun:<公网IP或域名>:3478`。
@@ -76,9 +76,10 @@ sudo bash ./deploy/deploy.sh         # 自动识别发布包，使用 Dockerfile
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `HTTP_PORT` | `8080` | 宿主机 Web 端口，映射到容器内 `8080`（SPA + API + WebSocket） |
-| `JWT_SECRET` | 自动生成（不在 `.env` 中配置） | 签发登录 JWT 的 HMAC 密钥；首次启动自动生成并持久化到 `/data/secrets/jwt_secret` |
-| `BINDING_SECRET` | 自动生成（不在 `.env` 中配置） | 加密存储 B 站 / 网易云 / QQ 音乐绑定凭据与云存储连接凭据；首次启动自动生成并持久化到 `/data/secrets/binding_secret` |
-| `TURN_SECRET` / `TURN_URLS` / `TURN_TTL` / `STUN_URLS` / `TURN_EXTERNAL_IP` | TURN_SECRET 自动生成（不在 `.env` 中配置） | WebRTC ICE 与内置 coturn 配置；TURN_SECRET 自动持久化到 `/data/secrets/turn_secret` 并同时用于服务端与 coturn |
+| `JWT_SECRET` | 自动生成（不在 `.env` 中配置，不支持自定义） | 签发登录 JWT 的 HMAC 密钥；首次启动自动生成并持久化到 `/data/secrets/jwt_secret` |
+| `BINDING_SECRET` | 自动生成（不在 `.env` 中配置，不支持自定义） | 加密存储 B 站 / 网易云 / QQ 音乐绑定凭据与云存储连接凭据；首次启动自动生成并持久化到 `/data/secrets/binding_secret` |
+| `SESSION_TTL` | `168h` | JWT 会话有效期（可在 `.env` 自定义） |
+| `TURN_SECRET` / `TURN_URLS` / `TURN_TTL` / `STUN_URLS` / `TURN_EXTERNAL_IP` | TURN_SECRET 自动生成（不在 `.env` 中配置，不支持自定义） | WebRTC ICE 与内置 coturn 配置；TURN_SECRET 自动持久化到 `/data/secrets/turn_secret` 并同时用于服务端与 coturn |
 | `RELAY_DIR` / `RELAY_MAX_BYTES` | `/data/relay` / `1 GiB` | 房间本地文件持久存储目录与单文件上限（不过期，随房间删除清理） |
 | `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` / `SUPERADMIN_EMAIL` | 用户名默认 admin；密码需手动填写 | 启动时创建超管或把同名已有用户提升为超管（不会修改已有用户的密码）；密码留空则不创建/提升超管 |
 | `PORT` / `WEB_DIR` / `DATABASE_URL` / `REDIS_ADDR` | 镜像内已配置 | 容器内部服务监听与连接串（一般无需修改） |

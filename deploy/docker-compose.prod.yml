@@ -27,6 +27,7 @@ services:
       DATABASE_URL: postgres://sharethefun@127.0.0.1:5432/sharethefun?sslmode=disable
       REDIS_ADDR: 127.0.0.1:6379
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      SESSION_TTL: ${SESSION_TTL:-168h}
       RELAY_DIR: /data/relay
       RELAY_MAX_BYTES: ${RELAY_MAX_BYTES:-1073741824}
       TURN_URLS: ${TURN_URLS:-turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp}
