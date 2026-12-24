@@ -209,8 +209,8 @@ export default function RoomPage() {
     if (detailError instanceof ApiError && detailError.status === 403) {
       return (
         <RoomEntryCard
-          title={t("room.privateGate.title")}
-          desc={t("room.privateGate.desc")}
+          title={t(inviteInfo ? "room.preview.title" : "room.privateGate.title")}
+          desc={t(inviteInfo ? "room.preview.desc" : "room.privateGate.desc")}
           inviteInfo={inviteInfo}
           inviteError={inviteError}
           pending={joinMutation.isPending}
@@ -760,7 +760,7 @@ function RoomEntryCard({
   onSubmit,
 }: RoomEntryCardProps) {
   const [password, setPassword] = useState("");
-  const needsPassword = room ? room.hasPassword : inviteInfo ? inviteInfo.requiresPassword : true;
+  const needsPassword = inviteInfo ? false : room ? room.hasPassword : true;
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();

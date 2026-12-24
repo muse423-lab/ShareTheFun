@@ -2290,6 +2290,7 @@ components:
           format: date-time
         requiresPassword:
           type: boolean
+          description: Whether joining still requires the room password (always false for a valid invite link)
         alreadyMember:
           type: boolean
     NotificationType:

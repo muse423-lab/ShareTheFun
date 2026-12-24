@@ -616,7 +616,9 @@ func (s *Server) handleJoinRoom(c *gin.Context) {
 			return
 		}
 
-		if r.PasswordHash != nil {
+		// A valid invite link is an alternate credential and bypasses the room
+		// password; ordinary joins still verify the password for private rooms.
+		if joinedInvite == nil && r.PasswordHash != nil {
 			if req.Password == nil || *req.Password == "" {
 				abortError(c, http.StatusForbidden, "room_password_required", "这个房间需要密码")
 				return

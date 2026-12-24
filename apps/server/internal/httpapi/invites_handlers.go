@@ -146,7 +146,9 @@ func (s *Server) handleOpenRoomInvite(c *gin.Context) {
 		InviterUsername:  invite.InviterUsername,
 		InviterAvatarUrl: invite.InviterAvatarUrl,
 		ExpiresAt:        invite.ExpiresAt.UTC(),
-		RequiresPassword: r.PasswordHash != nil,
+		// A valid invite link itself authorizes joining; private rooms do not
+		// prompt for an additional password when entering through an invite.
+		RequiresPassword: false,
 		AlreadyMember:    alreadyMember,
 	})
 }

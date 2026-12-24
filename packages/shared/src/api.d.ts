@@ -1283,6 +1283,7 @@ export interface components {
             inviterAvatarUrl?: string | null;
             /** Format: date-time */
             expiresAt: string;
+            /** @description Whether joining still requires the room password (always false for a valid invite link) */
             requiresPassword: boolean;
             alreadyMember: boolean;
         };

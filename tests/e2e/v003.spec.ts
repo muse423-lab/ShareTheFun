@@ -4,6 +4,7 @@ import {
   cleanupTestRooms,
   createPublicRoom,
   newUserWithContext,
+  trackRoom,
   uniqueName,
 } from "./helpers";
 
@@ -14,7 +15,13 @@ test.afterEach(async () => {
 test("room invite link and persisted notification bell", async ({ browser }) => {
   const alice = await newUserWithContext(browser, "alice");
   const bob = await newUserWithContext(browser, "bob");
-  await createPublicRoom(alice.page, uniqueName("Invite"));
+  // Private room: the invite link itself acts as the credential.
+  await alice.page.getByRole("button", { name: /创建房间/ }).first().click();
+  await alice.page.fill("#room-name", uniqueName("Invite"));
+  await alice.page.locator("#room-password").fill("secret12");
+  await alice.page.getByRole("button", { name: /创建并进入/ }).click();
+  await alice.page.waitForURL(/\/rooms\/[A-Z0-9]{6}$/);
+  trackRoom(alice.page.url().split("/").pop() as string);
   await expect(alice.page.getByRole("button", { name: "邀请", exact: true })).toBeVisible();
 
   await alice.page.getByRole("button", { name: "邀请", exact: true }).click();
@@ -29,6 +36,8 @@ test("room invite link and persisted notification bell", async ({ browser }) => 
   const banner = bob.page.locator("[data-stf-invite-banner]");
   await expect(banner).toBeVisible();
   await expect(banner).toContainText(alice.username);
+  // Invite link bypasses the private-room password prompt.
+  await expect(bob.page.locator("#join-password")).toHaveCount(0);
   await bob.page.getByRole("button", { name: "加入房间" }).click();
   await expect(bob.page.getByRole("button", { name: /离开房间/ })).toBeVisible();
 

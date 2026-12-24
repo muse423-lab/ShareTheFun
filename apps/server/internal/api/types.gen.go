@@ -1241,11 +1241,13 @@ type RoomInvite struct {
 
 // RoomInviteInfo defines model for RoomInviteInfo.
 type RoomInviteInfo struct {
-	AlreadyMember    bool           `json:"alreadyMember"`
-	ExpiresAt        time.Time      `json:"expiresAt"`
-	InviterAvatarUrl *string        `json:"inviterAvatarUrl"`
-	InviterName      string         `json:"inviterName"`
-	InviterUsername  string         `json:"inviterUsername"`
+	AlreadyMember    bool      `json:"alreadyMember"`
+	ExpiresAt        time.Time `json:"expiresAt"`
+	InviterAvatarUrl *string   `json:"inviterAvatarUrl"`
+	InviterName      string    `json:"inviterName"`
+	InviterUsername  string    `json:"inviterUsername"`
+
+	// RequiresPassword Whether joining still requires the room password (always false for a valid invite link)
 	RequiresPassword bool           `json:"requiresPassword"`
 	RoomCode         string         `json:"roomCode"`
 	RoomName         string         `json:"roomName"`
