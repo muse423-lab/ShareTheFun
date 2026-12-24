@@ -8,6 +8,8 @@
 ![Status](https://img.shields.io/badge/status-MVP%20complete-ff7a59.svg)
 [![Release](https://img.shields.io/badge/release-v0.0.3-c4b5fd.svg)](https://github.com/muse423-lab/ShareTheFun/releases/tag/v0.0.3)
 
+体验地址：<https://www.metaani.xyz>
+
 项目地址：<https://github.com/muse423-lab/ShareTheFun>
 
 ## 快速开始
@@ -48,10 +50,7 @@ npm run dev:web
 - **聊天与文件**：文本、表情、图片、语音与任意文件消息，表情回应、2 分钟内撤回；文件与图片点对点直传，不占服务器存储。
 - **界面与主题**：响应式桌面/移动端布局，默认亮色主题并可切换暗色，支持房间主题色与多种游戏视觉样式。
 
-### 界面预览
 
-体验：<https://www.metaani.xyz>
-完整功能说明见 [`docs/FEATURES.md`](docs/FEATURES.md)。
 
 ## 安装与依赖
 
