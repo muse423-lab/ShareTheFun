@@ -45,8 +45,8 @@ Compose 只包含一个服务 `sharethefun`：
 从 [Releases](https://github.com/muse423-lab/ShareTheFun/releases) 下载对应平台的发布包并解压（以 `linux-amd64` 为例）：
 
 ```bash
-tar -xzf ShareTheFun-v0.0.2-linux-amd64.tar.gz
-cd ShareTheFun-v0.0.2-linux-amd64
+tar -xzf ShareTheFun-v0.0.3-linux-amd64.tar.gz
+cd ShareTheFun-v0.0.3-linux-amd64
 cp deploy/.env.example deploy/.env   # 修改 HTTP_PORT / TURN_EXTERNAL_IP 等（密钥留空自动生成）
 sudo bash ./deploy/deploy.sh         # 自动识别发布包，使用 Dockerfile.release（内含预编译二进制与 web/）
 ```
@@ -77,7 +77,7 @@ sudo bash ./deploy/deploy.sh         # 自动识别发布包，使用 Dockerfile
 |---|---|---|
 | `HTTP_PORT` | `8080` | 宿主机 Web 端口，映射到容器内 `8080`（SPA + API + WebSocket） |
 | `JWT_SECRET` | 自动生成（不在 `.env` 中配置） | 签发登录 JWT 的 HMAC 密钥；首次启动自动生成并持久化到 `/data/secrets/jwt_secret` |
-| `BINDING_SECRET` | 自动生成（不在 `.env` 中配置） | 加密存储 B 站 / 网易云绑定凭据；首次启动自动生成并持久化到 `/data/secrets/binding_secret` |
+| `BINDING_SECRET` | 自动生成（不在 `.env` 中配置） | 加密存储 B 站 / 网易云 / QQ 音乐绑定凭据与云存储连接凭据；首次启动自动生成并持久化到 `/data/secrets/binding_secret` |
 | `TURN_SECRET` / `TURN_URLS` / `TURN_TTL` / `STUN_URLS` / `TURN_EXTERNAL_IP` | TURN_SECRET 自动生成（不在 `.env` 中配置） | WebRTC ICE 与内置 coturn 配置；TURN_SECRET 自动持久化到 `/data/secrets/turn_secret` 并同时用于服务端与 coturn |
 | `RELAY_DIR` / `RELAY_MAX_BYTES` | `/data/relay` / `1 GiB` | 房间本地文件持久存储目录与单文件上限（不过期，随房间删除清理） |
 | `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` / `SUPERADMIN_EMAIL` | 用户名默认 admin；密码需手动填写 | 启动时创建超管或把同名已有用户提升为超管（不会修改已有用户的密码）；密码留空则不创建/提升超管 |

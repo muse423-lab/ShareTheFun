@@ -1,6 +1,6 @@
 # ShareTheFun 实时协议（WebSocket）
 
-入口：`GET /api/v1/ws?room=<房间码>&afterSeq=<可选>`（同源 Cookie 会话认证，必须是房间成员）。
+入口：`GET /api/v1/ws?room=<房间码>&afterSeq=<可选>&token=<JWT>`（JWT 认证；浏览器 WebSocket 无法设置请求头时也可用 `Authorization: Bearer <token>`，必须是房间成员）。
 
 - 消息统一为 UTF-8 JSON 文本帧，信封格式：
 
@@ -59,6 +59,9 @@
 | `presence.left` | 是 | `{ userId }` | 用户最后一个连接断开 |
 | `room.member.joined` | 是 | `{ member }` | 成员通过 REST 加入房间 |
 | `room.member.left` | 是 | `{ userId }` | 成员离开 |
+| `room.member.updated` | 是 | `{ userId, role }` | 成员角色变化（管理员任免、房主转让） |
+| `room.kicked` | 否 | `{ roomId }` | 当前用户被移出房间，仅通知目标用户的连接 |
+| `notification.new` | 否 | `{ notification }` | 站内新通知，投递给目标用户当前在所有房间的全部连接；客户端也可通过 REST 轮询兜底 |
 | `room.updated` | 是 | `{ room }` | 房间设置/房主变更（不含个人 `myRole`） |
 | `room.deleted` | 是 | `{ roomId }` | 房间被删除/解散 |
 | `ack` | 否 | `{ ok, clientId?, code?, message? }` | 对应 `ackId` 的意图结果 |

@@ -16,6 +16,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Verify curated release notes
+        run: |
+          set -euo pipefail
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::缺少发布说明 ${notes}；请先按 docs/releases/TEMPLATE.md 编写新增/修改/修复说明并提交后再打标签"
+            exit 1
+          fi
       - uses: actions/setup-go@v5
         with:
           go-version-file: apps/server/go.mod
@@ -106,6 +114,6 @@ jobs:
           gh release delete "$TAG" --yes || true
           gh release create "$TAG" dist/ShareTheFun-*.tar.gz dist/ShareTheFun-*.zip dist/SHA256SUMS \
             --title "ShareTheFun ${TAG}" \
-            --generate-notes \
+            --notes-file "docs/releases/${TAG}.md" \
             --verify-tag \
             --latest
