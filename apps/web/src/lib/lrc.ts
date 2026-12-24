@@ -5,6 +5,8 @@ export interface LyricLine {
   /** Start time in seconds from the beginning of the song. */
   time: number;
   text: string;
+  /** Optional Chinese translation aligned to this line (for foreign songs). */
+  translation?: string;
 }
 
 /**
@@ -45,6 +47,34 @@ export function parseLrc(raw: string): LyricLine[] {
   }
   out.sort((a, b) => a.time - b.time);
   return out;
+}
+
+/**
+ * Parse an original LRC and its translated LRC, aligning translations to the
+ * original lines by timestamp (centisecond precision). Translation markers
+ * like `//` and empty lines are ignored.
+ */
+export function parseLrcWithTranslation(
+  raw: string,
+  translationRaw: string,
+): LyricLine[] {
+  const lines = parseLrc(raw);
+  if (lines.length === 0) return lines;
+  const translated = parseLrc(translationRaw);
+  if (translated.length === 0) return lines;
+  const byTime = new Map<number, string>();
+  for (const item of translated) {
+    const text = item.text.trim();
+    if (!text || /^\/{2,}$/.test(text)) continue;
+    const key = Math.round(item.time * 100);
+    const existing = byTime.get(key);
+    byTime.set(key, existing ? `${existing} / ${text}` : text);
+  }
+  if (byTime.size === 0) return lines;
+  return lines.map((line) => {
+    const translation = byTime.get(Math.round(line.time * 100));
+    return translation ? { ...line, translation } : line;
+  });
 }
 
 /** Index of the last lyric line whose timestamp is <= position, or -1. */

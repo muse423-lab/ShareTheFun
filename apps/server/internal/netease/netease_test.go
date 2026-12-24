@@ -117,7 +117,7 @@ func TestPlayCachingAndFallbackAndLyric(t *testing.T) {
 		case "/song/media/outer/url":
 			http.Redirect(w, r, "https://cdn.example/128.mp3", http.StatusFound)
 		case "/api/song/lyric":
-			_, _ = w.Write([]byte(`{"code":200,"lrc":{"lyric":"[00:01.00]hello"}}`))
+			_, _ = w.Write([]byte(`{"code":200,"lrc":{"lyric":"[00:01.00]hello &amp; world"},"tlyric":{"lyric":"[00:01.00]你好"}}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -149,7 +149,11 @@ func TestPlayCachingAndFallbackAndLyric(t *testing.T) {
 		t.Fatalf("fallback info: %+v", fallback)
 	}
 	lyric, err := c.Lyric(ctx, 111)
-	if err != nil || lyric != "[00:01.00]hello" {
+	if err != nil || lyric != "[00:01.00]hello &amp; world" {
 		t.Fatalf("lyric = %q, err=%v", lyric, err)
+	}
+	orig, trans, err := c.LyricWithTranslation(ctx, 111)
+	if err != nil || orig != "[00:01.00]hello &amp; world" || trans != "[00:01.00]你好" {
+		t.Fatalf("lyric translation = %q / %q, err=%v", orig, trans, err)
 	}
 }

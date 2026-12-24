@@ -8,6 +8,7 @@ import {
   findLyricFile,
   normalizeTrackKey,
   parseLrc,
+  parseLrcWithTranslation,
 } from "@/lib/lrc";
 
 describe("parseLrc", () => {
@@ -51,6 +52,44 @@ describe("parseLrc", () => {
   it("ships at least 10 built-in demo lyric lines", () => {
     expect(DEMO_LYRICS.length).toBeGreaterThanOrEqual(10);
     expect(DEMO_LYRICS[0]).toMatchObject({ time: 0 });
+  });
+});
+
+describe("parseLrcWithTranslation", () => {
+  it("aligns translation lines by timestamp and ignores empty markers", () => {
+    const original = [
+      "[00:00.00]Shape of You",
+      "[00:09.55]The club isn't the best place",
+      "[00:11.99]So the bar is where I go",
+    ].join("\n");
+    const translation = [
+      "[00:00.00]//",
+      "[00:09.55]俱乐部不是寻找真爱的最佳场所",
+      "[00:11.99]所以我去了酒吧",
+      "[00:13.00]",
+    ].join("\n");
+    expect(parseLrcWithTranslation(original, translation)).toEqual([
+      { time: 0, text: "Shape of You" },
+      {
+        time: 9.55,
+        text: "The club isn't the best place",
+        translation: "俱乐部不是寻找真爱的最佳场所",
+      },
+      {
+        time: 11.99,
+        text: "So the bar is where I go",
+        translation: "所以我去了酒吧",
+      },
+    ]);
+  });
+
+  it("returns original lines when translation is missing or all markers", () => {
+    expect(parseLrcWithTranslation("[00:01.00]Hello", "")).toEqual([
+      { time: 1, text: "Hello" },
+    ]);
+    expect(parseLrcWithTranslation("[00:01.00]Hello", "[00:01.00]//")).toEqual([
+      { time: 1, text: "Hello" },
+    ]);
   });
 });
 

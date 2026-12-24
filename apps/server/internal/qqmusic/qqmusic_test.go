@@ -2,6 +2,7 @@ package qqmusic
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -181,5 +182,30 @@ func TestPlayUnplayable(t *testing.T) {
 	c.musicuBase = srv.URL
 	if _, err := c.Play(context.Background(), "002eDlpu4U223F"); !errors.Is(err, ErrUnplayable) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLyricWithTranslation(t *testing.T) {
+	lyricLRC := "[00:01.00]Hello &amp; world"
+	transLRC := "[00:01.00]你好，世界"
+	// QQ PlayLyricInfo with crypt=0 returns base64-encoded LRC text.
+	encLyric := base64.StdEncoding.EncodeToString([]byte(lyricLRC))
+	encTrans := base64.StdEncoding.EncodeToString([]byte(transLRC))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/cgi-bin/musicu.fcg" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"code":0,"req_0":{"code":0,"data":{"lyric":"` + encLyric + `","trans":"` + encTrans + `"}}}`))
+	}))
+	defer srv.Close()
+	c := NewClient()
+	c.musicuBase = srv.URL
+	orig, trans, err := c.LyricWithTranslation(context.Background(), "0041gObR2QG98x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if orig != "[00:01.00]Hello & world" || trans != "[00:01.00]你好，世界" {
+		t.Fatalf("lyric = %q / %q", orig, trans)
 	}
 }

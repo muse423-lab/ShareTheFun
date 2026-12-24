@@ -3044,10 +3044,14 @@ components:
           type: integer
     NeteaseLyricResponse:
       type: object
-      required: [lyric]
+      required: [lyric, translation]
       properties:
         lyric:
           type: string
+          description: Original LRC lyric text
+        translation:
+          type: string
+          description: Chinese translated LRC lyric text (empty when unavailable)
     BilibiliDanmakuItem:
       type: object
       required: [time, mode, color, fontSize, text]
@@ -3267,10 +3271,14 @@ components:
           type: integer
     QqLyricResponse:
       type: object
-      required: [lyric]
+      required: [lyric, translation]
       properties:
         lyric:
           type: string
+          description: Original LRC lyric text
+        translation:
+          type: string
+          description: Chinese translated LRC lyric text (empty when unavailable)
     ErrorBody:
       type: object
       required: [code, message]

@@ -1680,7 +1680,10 @@ export interface components {
             bitrate: number;
         };
         NeteaseLyricResponse: {
+            /** @description Original LRC lyric text */
             lyric: string;
+            /** @description Chinese translated LRC lyric text (empty when unavailable) */
+            translation: string;
         };
         BilibiliDanmakuItem: {
             /** @description Playback time in seconds (danmaku appears at this time) */
@@ -1802,7 +1805,10 @@ export interface components {
             bitrate: number;
         };
         QqLyricResponse: {
+            /** @description Original LRC lyric text */
             lyric: string;
+            /** @description Chinese translated LRC lyric text (empty when unavailable) */
+            translation: string;
         };
         ErrorBody: {
             /** @example invalid_credentials */

@@ -88,8 +88,9 @@ type cachedPlay struct {
 }
 
 type cachedLyric struct {
-	text    string
-	expires time.Time
+	text        string
+	translation string
+	expires     time.Time
 }
 
 func NewClient() *Client {
@@ -892,33 +893,44 @@ type lyricResponse struct {
 	Lrc  struct {
 		Lyric string `json:"lyric"`
 	} `json:"lrc"`
+	Tlyric struct {
+		Lyric string `json:"lyric"`
+	} `json:"tlyric"`
 }
 
-// Lyric returns the original LRC lyric text for a song (empty when absent).
-func (c *Client) Lyric(ctx context.Context, id int64) (string, error) {
+// LyricWithTranslation returns the original LRC lyric text and its Chinese
+// translation (tlyric) for a song. Either value may be empty when absent.
+func (c *Client) LyricWithTranslation(ctx context.Context, id int64) (string, string, error) {
 	if id <= 0 {
-		return "", fmt.Errorf("%w: 歌曲 ID 不正确", ErrInvalidInput)
+		return "", "", fmt.Errorf("%w: 歌曲 ID 不正确", ErrInvalidInput)
 	}
 	now := time.Now()
 	c.cacheMu.Lock()
 	if hit, ok := c.lyrics[id]; ok && now.Before(hit.expires) {
 		c.cacheMu.Unlock()
-		return hit.text, nil
+		return hit.text, hit.translation, nil
 	}
 	c.cacheMu.Unlock()
 
 	var resp lyricResponse
 	if err := c.apiGet(ctx, "/api/song/lyric?id="+strconv.FormatInt(id, 10)+"&lv=1&kv=1&tv=-1", &resp); err != nil {
-		return "", err
+		return "", "", err
 	}
 	text := resp.Lrc.Lyric
+	translation := strings.TrimSpace(resp.Tlyric.Lyric)
 	c.cacheMu.Lock()
 	for k, v := range c.lyrics {
 		if now.After(v.expires) {
 			delete(c.lyrics, k)
 		}
 	}
-	c.lyrics[id] = cachedLyric{text: text, expires: now.Add(lyricCacheTTL)}
+	c.lyrics[id] = cachedLyric{text: text, translation: translation, expires: now.Add(lyricCacheTTL)}
 	c.cacheMu.Unlock()
-	return text, nil
+	return text, translation, nil
+}
+
+// Lyric returns only the original LRC lyric text for a song.
+func (c *Client) Lyric(ctx context.Context, id int64) (string, error) {
+	text, _, err := c.LyricWithTranslation(ctx, id)
+	return text, err
 }

@@ -139,10 +139,10 @@ func (s *Server) handleNeteaseLyric(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_input", "歌曲 ID 不正确")
 		return
 	}
-	lyric, err := s.netease.Lyric(c.Request.Context(), id)
+	lyric, translation, err := s.netease.LyricWithTranslation(c.Request.Context(), id)
 	if err != nil {
 		s.writeNeteaseError(c, err, "获取歌词失败，请稍后重试")
 		return
 	}
-	c.JSON(http.StatusOK, api.NeteaseLyricResponse{Lyric: lyric})
+	c.JSON(http.StatusOK, api.NeteaseLyricResponse{Lyric: lyric, Translation: translation})
 }

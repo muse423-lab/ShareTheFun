@@ -532,6 +532,19 @@
   background: var(--color-muted);
 }
 
+.lyric-translation {
+  color: var(--color-muted-foreground);
+  font-size: 0.78em;
+  font-weight: 500;
+  line-height: 1.45;
+  opacity: 0.85;
+}
+
+.lyric-line[data-active="true"] .lyric-translation {
+  color: var(--color-foreground);
+  opacity: 0.78;
+}
+
 /* Brand panel on the auth page: flat dark plate, no wash. */
 .cinema-aurora {
   background: var(--color-stage-dark);

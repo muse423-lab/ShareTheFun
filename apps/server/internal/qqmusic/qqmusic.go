@@ -5,6 +5,7 @@ package qqmusic
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,8 +89,9 @@ type cachedPlay struct {
 }
 
 type cachedLyric struct {
-	text    string
-	expires time.Time
+	text        string
+	translation string
+	expires     time.Time
 }
 
 func NewClient() *Client {
@@ -489,38 +491,134 @@ type lyricResponse struct {
 	Code    int    `json:"code"`
 	Retcode int    `json:"retcode"`
 	Lyric   string `json:"lyric"`
+	Trans   string `json:"trans"`
 }
 
-// Lyric returns the original LRC lyric text for a song (empty when absent).
-func (c *Client) Lyric(ctx context.Context, mid string) (string, error) {
+func decodeQQLyricText(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	// crypt=0 responses are standard LRC text; some endpoints return base64
+	// encoded LRC instead.
+	if !strings.HasPrefix(trimmed, "[") {
+		if decoded, err := base64.StdEncoding.DecodeString(trimmed); err == nil && len(decoded) > 0 {
+			if text := string(decoded); strings.Contains(text, "[") {
+				return html.UnescapeString(text)
+			}
+		}
+	}
+	return html.UnescapeString(raw)
+}
+
+func (c *Client) fetchPlayLyric(ctx context.Context, mid string) (string, string, bool) {
+	payload := map[string]any{
+		"comm": map[string]any{
+			"ct":                24,
+			"cv":                4747474,
+			"platform":          "yqq.json",
+			"uin":               "0",
+			"g_tk":              5381,
+			"g_tk_new_20200303": 5381,
+			"format":            "json",
+			"inCharset":         "utf-8",
+			"outCharset":        "utf-8",
+		},
+		"req_0": map[string]any{
+			"module": "music.musichallSong.PlayLyricInfo",
+			"method": "GetPlayLyricInfo",
+			"param": map[string]any{
+				"crypt":   0,
+				"lrc_t":   0,
+				"qrc":     0,
+				"qrc_t":   0,
+				"roma":    0,
+				"roma_t":  0,
+				"trans":   1,
+				"trans_t": 0,
+				"type":    1,
+				"songMid": mid,
+			},
+		},
+	}
+	body, _, _, err := c.postJSON(ctx, c.musicuBase+"/cgi-bin/musicu.fcg", payload, map[string]string{
+		"Origin":  "https://y.qq.com",
+		"Referer": referer,
+		"Accept":  "application/json",
+	})
+	if err != nil {
+		return "", "", false
+	}
+	var resp struct {
+		Code int `json:"code"`
+		Req0 struct {
+			Code int `json:"code"`
+			Data struct {
+				Lyric string `json:"lyric"`
+				Trans string `json:"trans"`
+			} `json:"data"`
+		} `json:"req_0"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil || resp.Code != 0 || resp.Req0.Code != 0 {
+		return "", "", false
+	}
+	lyric := decodeQQLyricText(resp.Req0.Data.Lyric)
+	trans := decodeQQLyricText(resp.Req0.Data.Trans)
+	if strings.TrimSpace(lyric) == "" && strings.TrimSpace(trans) == "" {
+		return "", "", false
+	}
+	return lyric, trans, true
+}
+
+// LyricWithTranslation returns the original LRC lyric and its Chinese
+// translation (trans, may be empty) for a song.
+func (c *Client) LyricWithTranslation(ctx context.Context, mid string) (string, string, error) {
 	mid = strings.TrimSpace(mid)
 	if !ValidMid(mid) {
-		return "", fmt.Errorf("%w: 歌曲 mid 不正确", ErrInvalidInput)
+		return "", "", fmt.Errorf("%w: 歌曲 mid 不正确", ErrInvalidInput)
 	}
 	now := time.Now()
 	c.cacheMu.Lock()
 	if hit, ok := c.lyrics[mid]; ok && now.Before(hit.expires) {
 		c.cacheMu.Unlock()
-		return hit.text, nil
+		return hit.text, hit.translation, nil
 	}
 	c.cacheMu.Unlock()
 
-	var resp lyricResponse
-	path := "/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=" + url.QueryEscape(mid) + "&format=json&nobase64=1"
-	if err := c.apiGet(ctx, c.apiBase, path, &resp); err != nil {
-		return "", err
+	text, translation := "", ""
+	if lrc, trans, ok := c.fetchPlayLyric(ctx, mid); ok {
+		text, translation = lrc, trans
 	}
-	if resp.Retcode != 0 {
-		return "", fmt.Errorf("%w: 获取歌词失败（%d）", ErrUpstream, resp.Retcode)
+	if strings.TrimSpace(text) == "" {
+		// Fallback to the legacy endpoint which returns plain LRC and may
+		// include a trans field.
+		var resp lyricResponse
+		path := "/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=" + url.QueryEscape(mid) + "&format=json&nobase64=1"
+		if err := c.apiGet(ctx, c.apiBase, path, &resp); err != nil {
+			return "", "", err
+		}
+		if resp.Retcode != 0 {
+			return "", "", fmt.Errorf("%w: 获取歌词失败（%d）", ErrUpstream, resp.Retcode)
+		}
+		text = html.UnescapeString(resp.Lyric)
+		if strings.TrimSpace(translation) == "" {
+			translation = strings.TrimSpace(html.UnescapeString(resp.Trans))
+		}
 	}
-	text := html.UnescapeString(resp.Lyric)
+	translation = strings.TrimSpace(translation)
 	c.cacheMu.Lock()
 	for k, v := range c.lyrics {
 		if now.After(v.expires) {
 			delete(c.lyrics, k)
 		}
 	}
-	c.lyrics[mid] = cachedLyric{text: text, expires: now.Add(lyricCacheTTL)}
+	c.lyrics[mid] = cachedLyric{text: text, translation: translation, expires: now.Add(lyricCacheTTL)}
 	c.cacheMu.Unlock()
-	return text, nil
+	return text, translation, nil
+}
+
+// Lyric returns only the original LRC lyric text for a song.
+func (c *Client) Lyric(ctx context.Context, mid string) (string, error) {
+	text, _, err := c.LyricWithTranslation(ctx, mid)
+	return text, err
 }

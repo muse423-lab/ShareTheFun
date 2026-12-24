@@ -100,10 +100,10 @@ func (s *Server) handleQQMusicLyric(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_input", "歌曲 mid 不正确")
 		return
 	}
-	lyric, err := s.qqmusic.Lyric(c.Request.Context(), mid)
+	lyric, translation, err := s.qqmusic.LyricWithTranslation(c.Request.Context(), mid)
 	if err != nil {
 		s.writeQQMusicError(c, err, "获取歌词失败，请稍后重试")
 		return
 	}
-	c.JSON(http.StatusOK, api.QqLyricResponse{Lyric: lyric})
+	c.JSON(http.StatusOK, api.QqLyricResponse{Lyric: lyric, Translation: translation})
 }

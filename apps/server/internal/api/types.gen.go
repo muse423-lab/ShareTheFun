@@ -901,7 +901,11 @@ type MessageReaction struct {
 
 // NeteaseLyricResponse defines model for NeteaseLyricResponse.
 type NeteaseLyricResponse struct {
+	// Lyric Original LRC lyric text
 	Lyric string `json:"lyric"`
+
+	// Translation Chinese translated LRC lyric text (empty when unavailable)
+	Translation string `json:"translation"`
 }
 
 // NeteasePlayResponse defines model for NeteasePlayResponse.
@@ -1021,7 +1025,11 @@ type PlatformBindingListResponse struct {
 
 // QqLyricResponse defines model for QqLyricResponse.
 type QqLyricResponse struct {
+	// Lyric Original LRC lyric text
 	Lyric string `json:"lyric"`
+
+	// Translation Chinese translated LRC lyric text (empty when unavailable)
+	Translation string `json:"translation"`
 }
 
 // QqPlayResponse defines model for QqPlayResponse.

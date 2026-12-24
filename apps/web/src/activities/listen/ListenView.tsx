@@ -39,6 +39,7 @@ import {
   findActiveLyricIndex,
   findLyricFile,
   parseLrc,
+  parseLrcWithTranslation,
   type LyricLine,
 } from "@/lib/lrc";
 import { detectMediaFormat } from "@/lib/media-source";
@@ -218,7 +219,10 @@ export function ListenView({
       )
         .then((res) => {
           if (cancelled) return;
-          const parsed = parseLrc("lyric" in res ? (res.lyric ?? "") : "");
+          const parsed = parseLrcWithTranslation(
+            "lyric" in res ? (res.lyric ?? "") : "",
+            "translation" in res ? (res.translation ?? "") : "",
+          );
           setLyrics(parsed);
           setLyricsStatus(parsed.length > 0 ? "ready" : "empty");
         })
@@ -527,6 +531,14 @@ export function ListenView({
                             <span className="max-w-full whitespace-pre-wrap">
                               {line.text}
                             </span>
+                            {line.translation && (
+                              <span
+                                data-stf-lyric-translation
+                                className="lyric-translation max-w-full whitespace-pre-wrap"
+                              >
+                                {line.translation}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
