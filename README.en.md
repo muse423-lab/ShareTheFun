@@ -8,6 +8,8 @@
 ![Status](https://img.shields.io/badge/status-MVP%20complete-ff7a59.svg)
 [![Release](https://img.shields.io/badge/release-v0.0.3-c4b5fd.svg)](https://github.com/muse423-lab/ShareTheFun/releases/tag/v0.0.3)
 
+website：<https://www.metaani.xyz>
+
 Project: <https://github.com/muse423-lab/ShareTheFun>
 
 ## Quick Start
