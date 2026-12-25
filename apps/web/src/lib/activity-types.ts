@@ -20,6 +20,7 @@ export interface ListenTrack {
   id: string;
   title: string;
   artist?: string;
+  album?: string;
   url: string;
   duration?: number;
   addedBy?: string;
@@ -34,6 +35,8 @@ export interface ListenTrack {
   cid?: number;
   neteaseId?: number;
   qqMid?: string;
+  /** "emby" or "jellyfin" for media-server backed audio stream URLs. */
+  storageType?: string;
 }
 
 export type ListenPlayMode = "list" | "one" | "shuffle";
@@ -55,16 +58,28 @@ export interface WatchSource {
   duration?: number;
   /** true = client connects to url directly instead of through the server proxy. */
   direct?: boolean;
-  /** "" / absent for ordinary URLs, "bilibili" or "netease" when resolved at play time. */
+  /** "" / absent for ordinary URLs, "bilibili", "netease", "qq" or "hongguo" when resolved at play time. */
   source?: string;
+  /** Room library file id backing this source (for next-episode tracking). */
+  fileId?: string;
   bvid?: string;
   cid?: number;
   liveRoomId?: number;
+  /** Hongguo short-drama id when source is "hongguo". */
+  dramaId?: string;
+  /** Hongguo episode id when source is "hongguo". */
+  episodeId?: string;
+  /** True when the server may auto-advance to the next episode in the folder. */
+  autoNext?: boolean;
+  /** "emby" or "jellyfin" for media-server backed stream URLs. */
+  storageType?: string;
 }
 
 export interface WatchState {
   source: WatchSource;
   playback: Playback;
+  /** Server-maintained: whether the current auto-next chain already skipped one failure. */
+  autoNextSkipped?: boolean;
 }
 
 export interface ScreenState {

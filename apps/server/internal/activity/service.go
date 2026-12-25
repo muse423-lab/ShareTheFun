@@ -92,6 +92,9 @@ type Service struct {
 	now         func() time.Time
 	startLead   time.Duration
 	gateTimeout time.Duration
+	// watchNext resolves the next library video for server-authoritative
+	// auto-next when a watch source finishes or fails to load.
+	watchNext WatchNextResolver
 }
 
 func NewService(hub *realtime.Hub, store SnapshotStore, log *slog.Logger) *Service {
@@ -125,6 +128,12 @@ func (s *Service) SetGateTiming(startLead, gateTimeout time.Duration) {
 	if gateTimeout > 0 {
 		s.gateTimeout = gateTimeout
 	}
+}
+
+// SetWatchNextResolver installs the room library directory resolver used for
+// server-authoritative watch auto-next.
+func (s *Service) SetWatchNextResolver(r WatchNextResolver) {
+	s.watchNext = r
 }
 
 func (s *Service) defaultRoomLocked() *roomLive {
@@ -226,7 +235,7 @@ func contentKeyOf(state any) string {
 		if st.Source.URL == "" {
 			return ""
 		}
-		return st.Source.Kind + "|" + st.Source.URL
+		return st.Source.Kind + "|" + st.Source.URL + "|" + st.Source.FileID
 	case *ListenState:
 		if st.CurrentIndex >= 0 && st.CurrentIndex < len(st.Queue) {
 			return st.Queue[st.CurrentIndex].ID
@@ -287,10 +296,73 @@ func (s *Service) expireGate(roomID uuid.UUID, channel, token string) {
 	}
 }
 
+type publishResult struct {
+	env  ChannelEnvelope
+	seq  int64
+	snap []byte
+	save bool
+}
+
+// publishLocked applies ready-gate rules, publishes the resulting
+// `activity.state` event, sends private payloads and builds the snapshot
+// payload. Caller must hold s.mu, then unlock and call saveSnapshot.
+func (s *Service) publishLocked(
+	roomID uuid.UUID,
+	live *roomLive,
+	ch *channelState,
+	channelName string,
+	now int64,
+	oldStatus, oldKey string,
+) publishResult {
+	// Any successful control action supersedes a pending start gate.
+	s.cancelGateLocked(live, channelName)
+
+	// Starting playback from idle, or switching content, enters a ready gate:
+	// park the anchor at now+gateTimeout until clients report ready.
+	if pb := playbackOf(ch.state); pb != nil && pb.Status == StatusPlaying {
+		key := contentKeyOf(ch.state)
+		if oldStatus == StatusIdle || key != oldKey {
+			gate := &startGate{token: uuid.NewString(), ready: make(map[string]bool)}
+			*live.gateRef(channelName) = gate
+			pb.Anchor = Anchor{Pos: pb.Anchor.Pos, ServerTime: now + s.gateTimeout.Milliseconds(), Rate: 1}
+			token := gate.token
+			gate.timer = time.AfterFunc(s.gateTimeout, func() {
+				s.expireGate(roomID, channelName, token)
+			})
+		}
+	}
+
+	env := envelopeOf(channelName, *ch)
+	ev, pubErr := s.hub.Publish(roomID, realtime.TypeActivityState, env)
+	if pubErr != nil {
+		s.log.Warn("publish activity.state", "error", pubErr, "roomId", roomID)
+	}
+	s.sendPrivateLocked(roomID, channelName, ch)
+	var snap []byte
+	if s.store != nil {
+		snap, _ = json.Marshal(persistedLive{Stage: toPersisted(live.stage), Audio: toPersisted(live.audio)})
+	}
+	return publishResult{env: env, seq: ev.Seq, snap: snap, save: pubErr == nil}
+}
+
 // Apply validates and applies an action to a channel, publishes the resulting
 // `activity.state` event and persists a snapshot. Errors are *UserError for
 // client-facing failures.
 func (s *Service) Apply(
+	ctx context.Context,
+	roomID uuid.UUID,
+	actor Actor,
+	channelName, actionName string,
+	data json.RawMessage,
+	isController bool,
+) (*ChannelEnvelope, error) {
+	if channelName == ChannelStage && (actionName == "ended" || actionName == "autoNext.failed") {
+		return s.applyWatchLifecycle(ctx, roomID, actor, actionName, data, isController)
+	}
+	return s.applyInternal(ctx, roomID, actor, channelName, actionName, data, isController)
+}
+
+func (s *Service) applyInternal(
 	ctx context.Context,
 	roomID uuid.UUID,
 	actor Actor,
@@ -380,39 +452,11 @@ func (s *Service) Apply(
 		ch.updatedAt = now
 	}
 
-	// Any successful control action supersedes a pending start gate.
-	s.cancelGateLocked(live, channelName)
-
-	// Starting playback from idle, or switching content, enters a ready gate:
-	// park the anchor at now+gateTimeout until clients report ready.
-	if pb := playbackOf(ch.state); pb != nil && pb.Status == StatusPlaying {
-		key := contentKeyOf(ch.state)
-		if oldStatus == StatusIdle || key != oldKey {
-			gate := &startGate{token: uuid.NewString(), ready: make(map[string]bool)}
-			*live.gateRef(channelName) = gate
-			pb.Anchor = Anchor{Pos: pb.Anchor.Pos, ServerTime: now + s.gateTimeout.Milliseconds(), Rate: 1}
-			token := gate.token
-			gate.timer = time.AfterFunc(s.gateTimeout, func() {
-				s.expireGate(roomID, channelName, token)
-			})
-		}
-	}
-
-	env := envelopeOf(channelName, *ch)
-	ev, pubErr := s.hub.Publish(roomID, realtime.TypeActivityState, env)
-	if pubErr != nil {
-		s.log.Warn("publish activity.state", "error", pubErr, "roomId", roomID)
-	}
-	s.sendPrivateLocked(roomID, channelName, ch)
-	var snap []byte
-	if s.store != nil {
-		snap, _ = json.Marshal(persistedLive{Stage: toPersisted(live.stage), Audio: toPersisted(live.audio)})
-	}
-	seq := ev.Seq
+	res := s.publishLocked(roomID, live, ch, channelName, now, oldStatus, oldKey)
 	s.mu.Unlock()
 
-	s.saveSnapshot(ctx, roomID, seq, snap, pubErr == nil)
-	return &env, nil
+	s.saveSnapshot(ctx, roomID, res.seq, res.snap, res.save)
+	return &res.env, nil
 }
 
 // sendPrivateLocked delivers per-user secret payloads (e.g. the drawing word)

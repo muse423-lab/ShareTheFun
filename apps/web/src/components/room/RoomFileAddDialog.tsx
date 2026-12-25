@@ -6,6 +6,7 @@ import {
   Check,
   Cloud,
   Disc3,
+  Film,
   Globe,
   Link2,
   Loader2,
@@ -25,6 +26,8 @@ import {
   api,
   ApiError,
   type BilibiliResolveResponse,
+  type HongguoDrama,
+  type HongguoEpisode,
   type IptvChannel,
   type BilibiliSearchItem,
   type NeteaseResolveResponse,
@@ -37,6 +40,12 @@ import {
 } from "@/lib/api";
 import { compatibilityWarning } from "@/lib/media-compat";
 import { readMediaDuration } from "@/lib/media-meta";
+import {
+  currentHongguoFolderId,
+  findHongguoFolderId,
+  hongguoFolderCacheKey,
+  hongguoFolderName,
+} from "@/lib/hongguo-folder";
 import {
   categoryLabelKey,
   clampToListenCapacity,
@@ -74,8 +83,25 @@ import {
   type BilibiliSearchType,
   type MusicSearchType,
 } from "./SearchResultPanels";
+import {
+  HongguoSearchPanel,
+  hongguoEpisodeKey,
+  hongguoItemName,
+  hongguoPageUrl,
+  type HongguoDetailState,
+  type HongguoEpisodeSelection,
+} from "./HongguoSearchPanel";
 
-type AddMode = "link" | "upload" | "folder" | "bilibili" | "netease" | "iptv" | "qqmusic" | "cloud";
+type AddMode =
+  | "link"
+  | "upload"
+  | "folder"
+  | "bilibili"
+  | "netease"
+  | "iptv"
+  | "qqmusic"
+  | "hongguo"
+  | "cloud";
 type LinkMediaType = "vod" | "live" | "audio";
 
 const IPTV_DEFAULT_URL = "https://iptv-org.github.io/iptv/index.m3u";
@@ -285,6 +311,52 @@ export function RoomFileAddDialog({
   const [qqSearchLoadingMore, setQqSearchLoadingMore] = useState(false);
   const [qqAddingKey, setQqAddingKey] = useState<string | null>(null);
 
+  const [hongguoEnabled, setHongguoEnabled] = useState(false);
+  const hongguoConfigReqRef = useRef(0);
+  const [hgInput, setHgInput] = useState("");
+  const [hgSearch, setHgSearch] = useState<{
+    query: string;
+    page: number;
+    items: HongguoDrama[];
+    hasMore: boolean;
+  } | null>(null);
+  const [hgLoading, setHgLoading] = useState(false);
+  const [hgLoadingMore, setHgLoadingMore] = useState(false);
+  const [hgError, setHgError] = useState<string | null>(null);
+  const [hgLoadMoreError, setHgLoadMoreError] = useState<string | null>(null);
+  const [hgDetails, setHgDetails] = useState<Record<string, HongguoDetailState>>({});
+  const [hgExpandedId, setHgExpandedId] = useState<string | null>(null);
+  const [hgSelections, setHgSelections] = useState<Record<string, HongguoEpisodeSelection>>({});
+  const [hgAddingKey, setHgAddingKey] = useState<string | null>(null);
+  const hgReqRef = useRef(0);
+  const hgEpisodeSeqRef = useRef(0);
+  const hgDetailTokensRef = useRef<Record<string, number>>({});
+  const hgFolderCacheRef = useRef<Map<string, string>>(new Map());
+
+  const hgSelectedEpisodes = useMemo(() => {
+    const selected: {
+      drama: HongguoDrama;
+      episode: HongguoEpisode;
+      title: string;
+    }[] = [];
+    if (!hgSearch) return selected;
+    for (const drama of hgSearch.items) {
+      const detail = hgDetails[drama.id];
+      if (!detail?.data) continue;
+      for (const episode of detail.data.episodes ?? []) {
+        if (episode.locked) continue;
+        if (hgSelections[hongguoEpisodeKey(drama.id, episode.id)]?.selected) {
+          selected.push({
+            drama,
+            episode,
+            title: detail.data.title || drama.title,
+          });
+        }
+      }
+    }
+    return selected;
+  }, [hgSearch, hgDetails, hgSelections]);
+
   const [duration, setDuration] = useState("");
   const [watchFiles, setWatchFiles] = useState<File[]>([]);
   const [audioFiles, setAudioFiles] = useState<File[]>([]);
@@ -350,6 +422,19 @@ export function RoomFileAddDialog({
       setQqSearchType("song");
       setQqSearchLoadingMore(false);
       setQqAddingKey(null);
+      hgReqRef.current++;
+      hgDetailTokensRef.current = {};
+      hgFolderCacheRef.current = new Map();
+      setHgInput("");
+      setHgSearch(null);
+      setHgLoading(false);
+      setHgLoadingMore(false);
+      setHgError(null);
+      setHgLoadMoreError(null);
+      setHgDetails({});
+      setHgExpandedId(null);
+      setHgSelections({});
+      setHgAddingKey(null);
       setDuration("");
       setWatchFiles([]);
       setAudioFiles([]);
@@ -360,6 +445,33 @@ export function RoomFileAddDialog({
       setError(null);
     }
   }, [open, category, initialMode]);
+
+  // Query Hongguo availability each time the dialog opens or enters 一起看.
+  // A failed check keeps the tab hidden without affecting other tabs.
+  useEffect(() => {
+    if (!open || category !== "watch") {
+      hongguoConfigReqRef.current++;
+      setHongguoEnabled(false);
+      return;
+    }
+    const reqId = ++hongguoConfigReqRef.current;
+    api.hongguo
+      .config()
+      .then((res) => {
+        if (reqId !== hongguoConfigReqRef.current) return;
+        setHongguoEnabled(Boolean(res.enabled));
+      })
+      .catch(() => {
+        if (reqId !== hongguoConfigReqRef.current) return;
+        setHongguoEnabled(false);
+      });
+  }, [open, category]);
+
+  useEffect(() => {
+    if (mode === "hongguo" && (category !== "watch" || !hongguoEnabled)) {
+      setMode("link");
+    }
+  }, [mode, category, hongguoEnabled]);
 
   const listenDirFull =
     category === "listen" &&
@@ -1411,6 +1523,271 @@ export function RoomFileAddDialog({
     }
   }
 
+  // ---- Hongguo short-drama search / add ----
+  function isHongguoUrlInput(value: string): boolean {
+    return /https?:\/\//i.test(value);
+  }
+
+  async function searchHongguo(query: string, page: number, append = false) {
+    const q = query.trim();
+    if (!append) {
+      setHgError(null);
+      setHgLoadMoreError(null);
+    }
+    if (!q) {
+      setHgError(t("hongguo.parse.empty"));
+      return;
+    }
+    if (isHongguoUrlInput(q)) {
+      // Keyword search only; the panel shows the "no link parsing" hint.
+      return;
+    }
+    if (Array.from(q).length > 80) {
+      setHgError(t("hongguo.parse.tooLong"));
+      return;
+    }
+    const reqId = ++hgReqRef.current;
+    if (append) {
+      setHgLoadMoreError(null);
+      setHgLoadingMore(true);
+    } else {
+      setHgLoading(true);
+      setHgSearch(null);
+      setHgDetails({});
+      setHgExpandedId(null);
+      setHgSelections({});
+      hgDetailTokensRef.current = {};
+    }
+    try {
+      const res = await api.hongguo.search(q, page);
+      if (reqId !== hgReqRef.current) return;
+      setHgSearch((prev) => ({
+        query: q,
+        page,
+        items:
+          append && prev
+            ? [...prev.items, ...(res.items ?? [])]
+            : (res.items ?? []),
+        hasMore: Boolean(res.hasMore),
+      }));
+    } catch (err) {
+      if (reqId !== hgReqRef.current) return;
+      const message = err instanceof ApiError ? err.message : t("common.error");
+      if (append) {
+        setHgLoadMoreError(message);
+      } else {
+        setHgError(message);
+      }
+    } finally {
+      if (reqId === hgReqRef.current) {
+        setHgLoading(false);
+        setHgLoadingMore(false);
+      }
+    }
+  }
+
+  function handleHongguoInputChange(value: string) {
+    setHgInput(value);
+    hgReqRef.current++;
+    setHgLoading(false);
+    setHgLoadingMore(false);
+    setHgError(null);
+    setHgLoadMoreError(null);
+    setHgSearch(null);
+    setHgDetails({});
+    setHgExpandedId(null);
+    setHgSelections({});
+    hgDetailTokensRef.current = {};
+  }
+
+  function handleHongguoSearch() {
+    void searchHongguo(hgInput, 1, false);
+  }
+
+  async function loadHongguoEpisodes(dramaId: string) {
+    const token = ++hgEpisodeSeqRef.current;
+    hgDetailTokensRef.current[dramaId] = token;
+    setHgDetails((prev) => ({
+      ...prev,
+      [dramaId]: { loading: true, error: null, data: prev[dramaId]?.data ?? null },
+    }));
+    try {
+      const res = await api.hongguo.episodes(dramaId);
+      if (hgDetailTokensRef.current[dramaId] !== token) return;
+      setHgDetails((prev) => ({
+        ...prev,
+        [dramaId]: { loading: false, error: null, data: res },
+      }));
+    } catch (err) {
+      if (hgDetailTokensRef.current[dramaId] !== token) return;
+      setHgDetails((prev) => ({
+        ...prev,
+        [dramaId]: {
+          loading: false,
+          error: err instanceof ApiError ? err.message : t("common.error"),
+          data: null,
+        },
+      }));
+    }
+  }
+
+  function handleHongguoToggleDrama(drama: HongguoDrama) {
+    if (hgExpandedId === drama.id) {
+      setHgExpandedId(null);
+      return;
+    }
+    setHgExpandedId(drama.id);
+    // Successful results stay cached for this dialog session; a failed load
+    // only retries when the inline retry button is clicked.
+    if (!hgDetails[drama.id]) {
+      void loadHongguoEpisodes(drama.id);
+    }
+  }
+
+  function handleHongguoToggleEpisode(dramaId: string, episode: HongguoEpisode) {
+    if (episode.locked) return;
+    const key = hongguoEpisodeKey(dramaId, episode.id);
+    setHgSelections((prev) => {
+      const cur = prev[key];
+      return { ...prev, [key]: { selected: !cur?.selected } };
+    });
+  }
+
+  function handleHongguoToggleAllEpisodes(
+    dramaId: string,
+    episodes: HongguoEpisode[],
+    select: boolean,
+  ) {
+    setHgSelections((prev) => {
+      const next = { ...prev };
+      for (const episode of episodes) {
+        if (episode.locked) continue;
+        next[hongguoEpisodeKey(dramaId, episode.id)] = { selected: select };
+      }
+      return next;
+    });
+  }
+
+  /**
+   * Ensure a watch folder named after the drama exists directly under the
+   * dialog's current directory, reusing an existing folder when possible.
+   * Folder ids are cached per drama for this dialog session.
+   */
+  async function ensureHongguoFolder(dramaId: string, title: string): Promise<string> {
+    const cacheKey = hongguoFolderCacheKey(parentId, dramaId);
+    const cached = hgFolderCacheRef.current.get(cacheKey);
+    if (cached) return cached;
+    const folderName = hongguoFolderName(title);
+    const currentFolderId = currentHongguoFolderId(parentId, parentName, folderName);
+    if (currentFolderId) {
+      hgFolderCacheRef.current.set(cacheKey, currentFolderId);
+      return currentFolderId;
+    }
+    const filesRes = await api.rooms.files(code);
+    const existingId = findHongguoFolderId(filesRes.items ?? [], parentId, folderName);
+    if (existingId) {
+      hgFolderCacheRef.current.set(cacheKey, existingId);
+      return existingId;
+    }
+    const folder = await api.rooms.createFolder(code, {
+      name: folderName,
+      parentId,
+      category: "watch",
+    });
+    hgFolderCacheRef.current.set(cacheKey, folder.id);
+    onCreated();
+    return folder.id;
+  }
+
+  async function createHongguoItem(
+    title: string,
+    dramaId: string,
+    episode: HongguoEpisode,
+    targetParentId: string,
+  ): Promise<RoomFile> {
+    return api.rooms.createItem(code, {
+      name: hongguoItemName(title, episode.number),
+      url: hongguoPageUrl(dramaId, episode.id),
+      mediaType: "vod",
+      duration: episode.duration > 0 ? episode.duration : 0,
+      direct: false,
+      parentId: targetParentId,
+      source: "hongguo",
+      hongguoDramaId: dramaId,
+      hongguoEpisodeId: episode.id,
+    });
+  }
+
+  async function handleHongguoAddPlay(dramaId: string, episode: HongguoEpisode) {
+    if (hgAddingKey || episode.locked) return;
+    const detail = hgDetails[dramaId];
+    const drama = hgSearch?.items.find((item) => item.id === dramaId);
+    if (!detail?.data && !drama) return;
+    const title = detail?.data?.title || drama?.title || "";
+    setHgAddingKey(`hongguo:${hongguoEpisodeKey(dramaId, episode.id)}`);
+    setPending(true);
+    setError(null);
+    try {
+      const folderId = await ensureHongguoFolder(dramaId, title);
+      const created = await createHongguoItem(title, dramaId, episode, folderId);
+      onCreated();
+      if (onPlayCreated) await onPlayCreated(created);
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("search.error.add"));
+    } finally {
+      setPending(false);
+      setHgAddingKey(null);
+    }
+  }
+
+  async function handleHongguoAdd() {
+    if (!hgSearch || hgSelectedEpisodes.length === 0) {
+      setError(t("hongguo.parse.noneSelected"));
+      return;
+    }
+    const toAdd = hgSelectedEpisodes;
+    setPending(true);
+    setError(null);
+    let createdCount = 0;
+    const succeededKeys: string[] = [];
+    const failedReasons: string[] = [];
+    for (const item of toAdd) {
+      try {
+        const folderId = await ensureHongguoFolder(item.drama.id, item.title);
+        await createHongguoItem(item.title, item.drama.id, item.episode, folderId);
+        createdCount += 1;
+        succeededKeys.push(hongguoEpisodeKey(item.drama.id, item.episode.id));
+      } catch (err) {
+        failedReasons.push(err instanceof ApiError ? err.message : t("search.error.add"));
+      }
+    }
+    try {
+      if (createdCount > 0) {
+        onCreated();
+        // Drop succeeded entries so retrying only retries the failed ones.
+        setHgSelections((prev) => {
+          const next = { ...prev };
+          for (const key of succeededKeys) delete next[key];
+          return next;
+        });
+      }
+      if (failedReasons.length === 0) {
+        onOpenChange(false);
+      } else {
+        setError(
+          t("hongguo.parse.addPartialFailed", {
+            success: createdCount,
+            failed: failedReasons.length,
+            reason: failedReasons[0],
+          }),
+        );
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
   // ---- Cloud storage add ----
   async function handleCloudAdd() {
     if (!cloudSelection || cloudSelection.files.length === 0) {
@@ -1446,13 +1823,14 @@ export function RoomFileAddDialog({
           name: file.name.slice(0, 80),
           url: "",
           mediaType: file.mediaType,
-          duration: 0,
+          duration: file.duration ?? 0,
           direct: file.direct,
           parentId: targetParent,
           source: "storage",
           storageId: cloudSelection.storageId,
           remotePath: file.remotePath,
           artist: file.artist || null,
+          album: file.album || null,
           cover: null,
         });
         created = true;
@@ -1532,6 +1910,10 @@ export function RoomFileAddDialog({
     }
     if (mode === "qqmusic") {
       await handleQQMusicAdd();
+      return;
+    }
+    if (mode === "hongguo") {
+      await handleHongguoAdd();
       return;
     }
 
@@ -1728,6 +2110,11 @@ export function RoomFileAddDialog({
           ["link", "room.files.add.mode.link", Link2],
           ["upload", "room.files.add.mode.uploadVideo", Upload],
           ["bilibili", "room.files.add.mode.bilibili", Tv],
+          ...(hongguoEnabled
+            ? ([
+                ["hongguo", "room.files.add.mode.hongguo", Film],
+              ] as [AddMode, MessageKey, LucideIcon][])
+            : []),
           ["iptv", "room.files.add.mode.iptv", Globe],
           ["cloud", "room.files.add.mode.cloud", Cloud],
         ]
@@ -1784,6 +2171,10 @@ export function RoomFileAddDialog({
           : t("qqmusic.parse.add");
       submitDisabled = busy || qqLoading || !qqInfo || selectedQQ.length === 0;
     }
+  } else if (mode === "hongguo") {
+    const count = hgSelectedEpisodes.length;
+    submitLabel = t("hongguo.parse.addSelected", { count });
+    submitDisabled = busy || hgLoading || count === 0;
   } else if (mode === "cloud") {
     const count = cloudSelection?.files.length ?? 0;
     submitLabel =
@@ -1824,6 +2215,7 @@ export function RoomFileAddDialog({
     (mode === "bilibili" && (biliInfo || biliSearch)) ||
     (mode === "netease" && (neteaseInfo || neteaseSearch)) ||
     (mode === "qqmusic" && (qqInfo?.kind === "playlist" || (!qqInfo && qqSearch))) ||
+    (mode === "hongguo" && Boolean(hgSearch)) ||
     (mode === "cloud" && Boolean(cloudSelection)) ||
     mode === "iptv";
   const selectedCount =
@@ -1833,9 +2225,11 @@ export function RoomFileAddDialog({
         ? selectedIptv.length
         : mode === "qqmusic"
           ? (qqInfo ? selectedQQ.length : qqSearchSelectedCount)
-          : mode === "cloud"
-            ? (cloudSelection?.files.length ?? 0)
-            : (neteaseInfo ? selectedNetease.length : neteaseSearchSelectedCount);
+          : mode === "hongguo"
+            ? hgSelectedEpisodes.length
+            : mode === "cloud"
+              ? (cloudSelection?.files.length ?? 0)
+              : (neteaseInfo ? selectedNetease.length : neteaseSearchSelectedCount);
 
   // Pending selection that will land directly in the current music
   // directory (rather than inside a new subfolder) can exceed its capacity.
@@ -1961,7 +2355,7 @@ export function RoomFileAddDialog({
                 </div>
               )}
 
-              {mode !== "bilibili" && mode !== "netease" && mode !== "iptv" && mode !== "qqmusic" && mode !== "cloud" && !multiUpload && (
+              {mode !== "bilibili" && mode !== "netease" && mode !== "iptv" && mode !== "qqmusic" && mode !== "hongguo" && mode !== "cloud" && !multiUpload && (
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="file-add-name">
                     {mode === "folder"
@@ -2383,6 +2777,49 @@ export function RoomFileAddDialog({
                     />
                   )}
                 </div>
+              )}
+
+              {mode === "hongguo" && (
+                <HongguoSearchPanel
+                  input={hgInput}
+                  query={hgSearch?.query ?? ""}
+                  urlUnsupported={isHongguoUrlInput(hgInput)}
+                  items={hgSearch?.items ?? []}
+                  hasMore={Boolean(hgSearch?.hasMore) && (hgSearch?.page ?? 0) < 50}
+                  loading={hgLoading}
+                  loadingMore={hgLoadingMore}
+                  error={hgError}
+                  loadMoreError={hgLoadMoreError}
+                  busy={busy}
+                  details={hgDetails}
+                  expandedDramaId={hgExpandedId}
+                  selections={hgSelections}
+                  addingKey={hgAddingKey}
+                  onInputChange={handleHongguoInputChange}
+                  onSearch={handleHongguoSearch}
+                  onToggleDrama={handleHongguoToggleDrama}
+                  onRetryEpisodes={(dramaId) => void loadHongguoEpisodes(dramaId)}
+                  onToggleEpisode={handleHongguoToggleEpisode}
+                  onToggleAllEpisodes={handleHongguoToggleAllEpisodes}
+                  onAddPlay={(dramaId, episode) =>
+                    void handleHongguoAddPlay(dramaId, episode)
+                  }
+                  onLoadMore={() => {
+                    if (!hgLoadingMore && hgSearch && hgSearch.page < 50) {
+                      void searchHongguo(hgSearch.query, hgSearch.page + 1, true);
+                    }
+                  }}
+                  onRetryLoadMore={() => {
+                    if (!hgLoadingMore && hgSearch && hgSearch.page < 50) {
+                      void searchHongguo(hgSearch.query, hgSearch.page + 1, true);
+                    }
+                  }}
+                  onRetry={() => {
+                    const q = hgSearch?.query ?? hgInput;
+                    if (q.trim()) void searchHongguo(q, 1, false);
+                    else handleHongguoSearch();
+                  }}
+                />
               )}
 
               {mode === "iptv" && (

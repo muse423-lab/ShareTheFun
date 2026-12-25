@@ -17,6 +17,8 @@ type Service struct {
 	mu   sync.Mutex
 	// OpenList login tokens cached by endpoint + username fingerprint.
 	tokens map[string]cachedToken
+	// Emby/Jellyfin authenticated sessions cached by connection fingerprint.
+	mediaSessions map[string]mediaSession
 }
 
 type cachedToken struct {
@@ -39,8 +41,9 @@ func New() *Service {
 		MaxIdleConnsPerHost:   8,
 	}
 	return &Service{
-		http:   &http.Client{Transport: transport},
-		tokens: make(map[string]cachedToken),
+		http:          &http.Client{Transport: transport},
+		tokens:        make(map[string]cachedToken),
+		mediaSessions: make(map[string]mediaSession),
 	}
 }
 

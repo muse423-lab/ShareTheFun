@@ -1,6 +1,6 @@
 // Package storage talks to user-configured remote storage backends
-// (MinIO/S3-compatible, WebDAV and OpenList) for read-only browsing and
-// streaming. Credentials never leave the server.
+// (MinIO/S3-compatible, WebDAV, OpenList and Emby/Jellyfin) for read-only
+// browsing and streaming. Credentials never leave the server.
 package storage
 
 import (
@@ -19,6 +19,8 @@ const (
 	KindMinIO    = "minio"
 	KindWebDAV   = "webdav"
 	KindOpenList = "openlist"
+	KindEmby     = "emby"
+	KindJellyfin = "jellyfin"
 )
 
 var (
@@ -55,6 +57,22 @@ type Entry struct {
 	IsDir      bool      `json:"isDir"`
 	Size       int64     `json:"size"`
 	ModifiedAt time.Time `json:"modifiedAt"`
+
+	// Optional media-server metadata (Emby/Jellyfin).
+	MediaType    string  `json:"mediaType,omitempty"`
+	ItemType     string  `json:"itemType,omitempty"`
+	HasThumbnail bool    `json:"hasThumbnail,omitempty"`
+	DisplayPath  string  `json:"displayPath,omitempty"`
+	Artist       string  `json:"artist,omitempty"`
+	Album        string  `json:"album,omitempty"`
+	Duration     float64 `json:"duration,omitempty"`
+	Container    string  `json:"container,omitempty"`
+}
+
+// Breadcrumb is one human-readable segment of a storage navigation path.
+type Breadcrumb struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
 }
 
 // Stream is an opened upstream object response.
@@ -71,7 +89,25 @@ type Stream struct {
 
 // ValidKind reports whether kind is supported.
 func ValidKind(kind string) bool {
-	return kind == KindMinIO || kind == KindWebDAV || kind == KindOpenList
+	return kind == KindMinIO || kind == KindWebDAV || kind == KindOpenList ||
+		kind == KindEmby || kind == KindJellyfin
+}
+
+// IsMediaServer reports whether kind is an Emby or Jellyfin media server.
+func IsMediaServer(kind string) bool {
+	return kind == KindEmby || kind == KindJellyfin
+}
+
+// EntryMediaType returns the playable media type for an entry, preferring
+// explicit media-server metadata over filename-extension detection.
+func EntryMediaType(entry Entry) string {
+	if entry.MediaType != "" {
+		return entry.MediaType
+	}
+	if entry.IsDir {
+		return ""
+	}
+	return MediaTypeForPath(entry.Name)
 }
 
 // NormalizePath cleans a path relative to a storage connection root.
@@ -170,6 +206,16 @@ func MediaTypeMatches(mediaType, name string) bool {
 	}
 }
 
+// MediaTypeMatchesKind validates a remote path against a room-file media type
+// for the given storage kind. Media-server paths encode the media type.
+func MediaTypeMatchesKind(kind, mediaType, rel string) bool {
+	if IsMediaServer(kind) {
+		_, pathType, _, ok := ParseMediaServerPath(rel)
+		return ok && pathType == mediaType
+	}
+	return MediaTypeMatches(mediaType, rel)
+}
+
 func serveURLPath(base, rel string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(base))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -214,6 +260,8 @@ func (s *Service) List(ctx context.Context, cfg Config, dir string) ([]Entry, er
 		return s.listWebDAV(ctx, cfg, dir)
 	case KindOpenList:
 		return s.listOpenList(ctx, cfg, dir)
+	case KindEmby, KindJellyfin:
+		return s.listMediaServer(ctx, cfg, dir)
 	default:
 		return nil, fmt.Errorf("%w: 不支持的存储类型", ErrInvalidConfig)
 	}
@@ -231,6 +279,8 @@ func (s *Service) Open(ctx context.Context, cfg Config, relPath, rangeHeader str
 		return s.openWebDAV(ctx, cfg, relPath, rangeHeader)
 	case KindOpenList:
 		return s.openOpenList(ctx, cfg, relPath, rangeHeader)
+	case KindEmby, KindJellyfin:
+		return s.openMediaServer(ctx, cfg, relPath, rangeHeader)
 	default:
 		return nil, fmt.Errorf("%w: 不支持的存储类型", ErrInvalidConfig)
 	}

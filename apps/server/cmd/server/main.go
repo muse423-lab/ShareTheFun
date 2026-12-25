@@ -83,9 +83,11 @@ func run() error {
 		return err == nil
 	})
 	log.Info("media relay ready", "dir", relaySvc.Dir(), "maxBytes", cfg.RelayMaxBytes, "prunedOrphans", removedOrphans)
+	apiServer := httpapi.NewServer(cfg, log, pool, queries, sessions, rdb, hub, activitySvc, relaySvc)
+	defer apiServer.Close()
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewServer(cfg, log, pool, queries, sessions, rdb, hub, activitySvc, relaySvc).Router(),
+		Handler:           apiServer.Router(),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

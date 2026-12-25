@@ -51,3 +51,10 @@ func validateMediaURL(raw string) (string, error) {
 	}
 	return raw, nil
 }
+
+// ValidWatchMediaURL reports whether raw is a playable watch media URL under
+// the same rules as stage source.set.
+func ValidWatchMediaURL(raw string) bool {
+	_, err := validateMediaURL(raw)
+	return err == nil
+}

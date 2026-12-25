@@ -28,17 +28,27 @@ import {
   type CloudStorageEntry,
 } from "@/lib/api";
 import { compatibilityWarning } from "@/lib/media-compat";
+import { withAuthToken } from "@/lib/media-source";
 import type { FileCategory } from "@/lib/room-file-play";
 import { cn } from "@/lib/utils";
 import type { LinkPlaybackMode } from "./BilibiliParsePanel";
 
 export const MAX_CLOUD_PICKER_FILES = 200;
 
+export function isMediaServerStorageType(
+  kind: string | null | undefined,
+): kind is "emby" | "jellyfin" {
+  return kind === "emby" || kind === "jellyfin";
+}
+
 export interface CloudPickerFile {
   remotePath: string;
   name: string;
   mediaType: "vod" | "audio" | "lyric";
   artist?: string;
+  album?: string;
+  duration?: number;
+  container?: string;
   direct: boolean;
 }
 
@@ -86,6 +96,19 @@ function toPickerFile(
   mediaType: "vod" | "audio" | "lyric",
   direct: boolean,
 ): CloudPickerFile {
+  if (entry.itemType) {
+    // Emby/Jellyfin entries already carry structured media metadata.
+    return {
+      remotePath: entry.path,
+      name: truncateRunes(entry.name, 80) || entry.name,
+      mediaType,
+      artist: entry.artist ? truncateRunes(entry.artist, 120) : undefined,
+      album: entry.album ? truncateRunes(entry.album, 120) : undefined,
+      duration: entry.duration ?? 0,
+      container: entry.container,
+      direct: false,
+    };
+  }
   const base = stripExtension(entry.name);
   let name = truncateRunes(base, 80);
   let artist: string | undefined;
@@ -105,6 +128,78 @@ function toPickerFile(
   };
 }
 
+function storageImageURL(storageId: string, path: string): string {
+  const raw = `/api/v1/auth/me/storages/${encodeURIComponent(storageId)}/image?path=${encodeURIComponent(path)}`;
+  return withAuthToken(raw);
+}
+
+function entryTypeLabel(entry: CloudStorageEntry, mediaType: "vod" | "audio" | "lyric" | ""): string {
+  switch (entry.itemType) {
+    case "library":
+      return t("cloud.picker.itemType.library");
+    case "movie":
+      return t("cloud.picker.itemType.movie");
+    case "series":
+      return t("cloud.picker.itemType.series");
+    case "season":
+      return t("cloud.picker.itemType.season");
+    case "episode":
+      return t("cloud.picker.itemType.episode");
+    case "musicArtist":
+      return t("cloud.picker.itemType.musicArtist");
+    case "musicAlbum":
+      return t("cloud.picker.itemType.musicAlbum");
+    case "audio":
+      return t("cloud.picker.itemType.audio");
+    case "video":
+      return t("cloud.picker.itemType.video");
+    case "musicVideo":
+      return t("cloud.picker.itemType.musicVideo");
+    case "folder":
+      return t("cloud.picker.itemType.folder");
+    default:
+      if (mediaType === "lyric") return t("cloud.picker.kindLyric");
+      if (mediaType === "audio") return t("cloud.picker.kindAudio");
+      if (mediaType === "vod") return t("cloud.picker.kindVideo");
+      return "";
+  }
+}
+
+function compatSource(entry: CloudStorageEntry): string {
+  if (entry.container) return `file.${entry.container}`;
+  return entry.name;
+}
+
+function CloudEntryThumb({
+  storageId,
+  entry,
+  mediaType,
+}: {
+  storageId: string;
+  entry: CloudStorageEntry;
+  mediaType: "vod" | "audio" | "lyric" | "";
+}) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [entry.path]);
+  if (entry.hasThumbnail && !failed) {
+    return (
+      <img
+        src={storageImageURL(storageId, entry.path)}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        onError={() => setFailed(true)}
+        className="h-10 w-8 shrink-0 rounded object-cover"
+      />
+    );
+  }
+  if (entry.isDir) return <Folder className="h-4 w-4 shrink-0 text-primary" />;
+  const MediaIcon = mediaType === "audio" ? FileAudio : mediaType === "lyric" ? FileText : FileVideo;
+  return <MediaIcon className="h-4 w-4 shrink-0 text-muted-foreground" />;
+}
+
 function formatSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "";
   if (bytes < 1024) return `${bytes} B`;
@@ -116,6 +211,8 @@ function formatSize(bytes: number): string {
 function storageKindLabel(storage: CloudStorage): string {
   if (storage.type === "minio") return "MinIO / S3";
   if (storage.type === "webdav") return "WebDAV";
+  if (storage.type === "emby") return "Emby";
+  if (storage.type === "jellyfin") return "Jellyfin";
   return "OpenList";
 }
 
@@ -149,6 +246,7 @@ export function CloudStoragePicker({
     () => storages.find((s) => s.id === storageId) ?? null,
     [storages, storageId],
   );
+  const activeIsMediaServer = isMediaServerStorageType(activeStorage?.type);
 
   useEffect(() => {
     if (storages.length === 0) {
@@ -203,7 +301,7 @@ export function CloudStoragePicker({
       onSelectionChange(null);
       return;
     }
-    const direct = batchMode === "direct";
+    const direct = batchMode === "direct" && !activeIsMediaServer;
     if (folderPreview) {
       onSelectionChange({
         storageId: activeStorage.id,
@@ -235,7 +333,7 @@ export function CloudStoragePicker({
         )
         .map(({ entry, mediaType }) => toPickerFile(entry, mediaType, direct)),
     });
-  }, [activeStorage, batchMode, folderPreview, onSelectionChange, selectedEntries]);
+  }, [activeStorage, activeIsMediaServer, batchMode, folderPreview, onSelectionChange, selectedEntries]);
 
   function clearSearch() {
     setSearchQuery("");
@@ -361,6 +459,7 @@ export function CloudStoragePicker({
   }
 
   const segments = path ? path.split("/").filter(Boolean) : [];
+  const apiBreadcrumbs = entriesQuery.data?.breadcrumbs ?? [];
 
   if (storagesQuery.isLoading) {
     return (
@@ -477,25 +576,44 @@ export function CloudStoragePicker({
         >
           {t("cloud.picker.root")}
         </button>
-        {segments.map((seg, idx) => {
-          const next = segments.slice(0, idx + 1).join("/");
-          const isLast = idx === segments.length - 1;
-          return (
-            <span key={next} className="inline-flex min-w-0 items-center gap-0.5">
-              <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
-              <button
-                type="button"
-                onClick={() => navigate(next)}
-                className={cn(
-                  "max-w-[200px] cursor-pointer truncate rounded px-1.5 py-0.5 font-medium hover:bg-white/[0.06]",
-                  isLast ? "text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {seg}
-              </button>
-            </span>
-          );
-        })}
+        {apiBreadcrumbs.length > 0
+          ? apiBreadcrumbs.map((crumb, idx) => {
+              const isLast = idx === apiBreadcrumbs.length - 1;
+              return (
+                <span key={crumb.path} className="inline-flex min-w-0 items-center gap-0.5">
+                  <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
+                  <button
+                    type="button"
+                    onClick={() => navigate(crumb.path)}
+                    className={cn(
+                      "max-w-[200px] cursor-pointer truncate rounded px-1.5 py-0.5 font-medium hover:bg-white/[0.06]",
+                      isLast ? "text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {crumb.name}
+                  </button>
+                </span>
+              );
+            })
+          : segments.map((seg, idx) => {
+              const next = segments.slice(0, idx + 1).join("/");
+              const isLast = idx === segments.length - 1;
+              return (
+                <span key={next} className="inline-flex min-w-0 items-center gap-0.5">
+                  <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
+                  <button
+                    type="button"
+                    onClick={() => navigate(next)}
+                    className={cn(
+                      "max-w-[200px] cursor-pointer truncate rounded px-1.5 py-0.5 font-medium hover:bg-white/[0.06]",
+                      isLast ? "text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {seg}
+                  </button>
+                </span>
+              );
+            })}
         <div className="ml-auto flex items-center gap-1">
           {path && (
             <button
@@ -580,32 +698,38 @@ export function CloudStoragePicker({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-muted-foreground">
-          {t("cloud.picker.batchMode")}
-        </span>
-        {(
-          [
-            ["proxy", "room.files.linkMode.proxy"],
-            ["direct", "room.files.linkMode.direct"],
-          ] as const
-        ).map(([value, key]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={batchMode === value}
-            onClick={() => setBatchMode(value)}
-            className={cn(
-              "h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors",
-              batchMode === value
-                ? "border-primary/60 bg-primary/20 text-primary"
-                : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
-            )}
-          >
-            {t(key)}
-          </button>
-        ))}
-      </div>
+      {activeIsMediaServer ? (
+        <p className="rounded-lg border border-primary/20 bg-primary/[0.05] px-2.5 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
+          {t("cloud.picker.mediaServerProxyHint")}
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            {t("cloud.picker.batchMode")}
+          </span>
+          {(
+            [
+              ["proxy", "room.files.linkMode.proxy"],
+              ["direct", "room.files.linkMode.direct"],
+            ] as const
+          ).map(([value, key]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={batchMode === value}
+              onClick={() => setBatchMode(value)}
+              className={cn(
+                "h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors",
+                batchMode === value
+                  ? "border-primary/60 bg-primary/20 text-primary"
+                  : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
+              )}
+            >
+              {t(key)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {folderPreview && (
         <div
@@ -679,13 +803,8 @@ export function CloudStoragePicker({
                 const mediaType = guessMediaType(entry);
                 if (!mediaType) return null;
                 const isSelected = Boolean(selected[entry.path]);
-                const MediaIcon =
-                  mediaType === "audio"
-                    ? FileAudio
-                    : mediaType === "lyric"
-                      ? FileText
-                      : FileVideo;
                 const isDisabled = !isSelected && (limitReached || Boolean(folderPreview));
+                const typeLabel = entryTypeLabel(entry, mediaType);
                 return (
                   <label
                     key={entry.path}
@@ -704,22 +823,23 @@ export function CloudStoragePicker({
                       onChange={() => toggleFile(entry)}
                       className="h-4 w-4 shrink-0 accent-primary"
                     />
-                    <MediaIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <CloudEntryThumb storageId={storageId} entry={entry} mediaType={mediaType} />
                     <span className="min-w-0 flex-1">
                       <span
                         className="block truncate text-[13px] text-foreground"
-                        title={entry.path}
+                        title={entry.name}
                       >
                         {entry.name}
                       </span>
                       <span
                         className="block truncate text-[10px] text-muted-foreground"
-                        title={entry.path}
+                        title={entry.displayPath || entry.path}
                       >
-                        {entry.path}
+                        {entry.displayPath ||
+                          (entry.itemType ? entryTypeLabel(entry, mediaType) : entry.path)}
                       </span>
                     </span>
-                    {compatibilityWarning(entry.name) && (
+                    {compatibilityWarning(compatSource(entry)) && (
                       <span
                         data-stf-compat-warning
                         title={`${t("media.compat.warning")}；${t("media.compat.hint")}`}
@@ -728,13 +848,11 @@ export function CloudStoragePicker({
                         <AlertTriangle className="h-3.5 w-3.5" />
                       </span>
                     )}
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {mediaType === "lyric"
-                        ? t("cloud.picker.kindLyric")
-                        : mediaType === "audio"
-                          ? t("cloud.picker.kindAudio")
-                          : t("cloud.picker.kindVideo")}
-                    </span>
+                    {typeLabel && (
+                      <span className="shrink-0 text-[11px] text-muted-foreground">
+                        {typeLabel}
+                      </span>
+                    )}
                   </label>
                 );
               })}
@@ -785,6 +903,7 @@ export function CloudStoragePicker({
           visibleEntries.map(({ entry, mediaType }) => {
             if (entry.isDir) {
               const isScanning = scanning === entry.path;
+              const dirTypeLabel = entryTypeLabel(entry, "");
               return (
                 <div
                   key={entry.path}
@@ -796,10 +915,15 @@ export function CloudStoragePicker({
                     onClick={() => navigate(entry.path)}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
                   >
-                    <Folder className="h-4 w-4 shrink-0 text-primary" />
+                    <CloudEntryThumb storageId={storageId} entry={entry} mediaType="" />
                     <span className="truncate text-[13px] text-foreground" title={entry.name}>
                       {entry.name}
                     </span>
+                    {dirTypeLabel && (
+                      <span className="shrink-0 text-[11px] text-muted-foreground">
+                        {dirTypeLabel}
+                      </span>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -821,13 +945,10 @@ export function CloudStoragePicker({
               );
             }
             const isSelected = Boolean(selected[entry.path]);
-            const MediaIcon =
-              mediaType === "audio"
-                ? FileAudio
-                : mediaType === "lyric"
-                  ? FileText
-                  : FileVideo;
             const isDisabled = !isSelected && (limitReached || Boolean(folderPreview));
+            const mediaServerItem = Boolean(entry.itemType);
+            const displayName = mediaServerItem ? entry.name : stripExtension(entry.name);
+            const typeLabel = entryTypeLabel(entry, mediaType);
             return (
               <label
                 key={entry.path}
@@ -844,29 +965,37 @@ export function CloudStoragePicker({
                   onChange={() => toggleFile(entry)}
                   className="h-4 w-4 shrink-0 accent-primary"
                 />
-                <MediaIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span
-                  className="min-w-0 flex-1 truncate text-[13px] text-foreground"
-                  title={entry.name}
-                >
-                  {stripExtension(entry.name)}
+                <CloudEntryThumb storageId={storageId} entry={entry} mediaType={mediaType} />
+                <span className="min-w-0 flex-1">
+                  <span
+                    className="block truncate text-[13px] text-foreground"
+                    title={entry.name}
+                  >
+                    {displayName}
+                  </span>
+                  {entry.displayPath && (
+                    <span
+                      className="block truncate text-[10px] text-muted-foreground"
+                      title={entry.displayPath}
+                    >
+                      {entry.displayPath}
+                    </span>
+                  )}
                 </span>
-                {compatibilityWarning(entry.name) && (
-                      <span
-                        data-stf-compat-warning
-                        title={`${t("media.compat.warning")}；${t("media.compat.hint")}`}
-                        className="inline-flex shrink-0 items-center text-honey"
-                      >
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                      </span>
-                    )}
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                  {mediaType === "lyric"
-                    ? t("cloud.picker.kindLyric")
-                    : mediaType === "audio"
-                      ? t("cloud.picker.kindAudio")
-                      : t("cloud.picker.kindVideo")}
-                </span>
+                {compatibilityWarning(compatSource(entry)) && (
+                  <span
+                    data-stf-compat-warning
+                    title={`${t("media.compat.warning")}；${t("media.compat.hint")}`}
+                    className="inline-flex shrink-0 items-center text-honey"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                  </span>
+                )}
+                {typeLabel && (
+                  <span className="shrink-0 text-[11px] text-muted-foreground">
+                    {typeLabel}
+                  </span>
+                )}
                 {entry.size > 0 && (
                   <span className="tabular shrink-0 font-mono text-[11px] text-muted-foreground">
                     {formatSize(entry.size)}
@@ -890,7 +1019,7 @@ export function CloudStoragePicker({
             max: MAX_CLOUD_PICKER_FILES,
           })}
         </span>
-        {storage && storage.publicBaseUrl === "" && storage.type !== "minio" && (
+        {storage && storage.publicBaseUrl === "" && storage.type !== "minio" && !activeIsMediaServer && (
           <span className="text-[10px] text-muted-foreground/70">
             {t("cloud.picker.directUnavailableHint")}
           </span>

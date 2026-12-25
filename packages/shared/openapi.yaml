@@ -170,7 +170,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [bilibili, netease, qq]
+          enum: [bilibili, netease, qq, hongguo]
     delete:
       operationId: deleteBinding
       tags: [auth]
@@ -271,6 +271,86 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/auth/me/bindings/hongguo/sms/send:
+    post:
+      operationId: sendHongguoSmsCode
+      tags: [auth]
+      summary: Send a Hongguo mobile SMS login verification code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HongguoSmsSendRequest"
+      responses:
+        "200":
+          description: SMS send result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HongguoSmsSendResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Hongguo platform already bound
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Hongguo login upstream failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Hongguo login is disabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/me/bindings/hongguo/sms/login:
+    post:
+      operationId: loginHongguoSms
+      tags: [auth]
+      summary: Complete Hongguo mobile SMS login and bind the account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HongguoSmsLoginRequest"
+      responses:
+        "200":
+          description: Login/binding result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindingQrStatusResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Hongguo platform already bound or account taken
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Hongguo login upstream failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Hongguo login is disabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/rooms:
     get:
       operationId: listPublicRooms
@@ -1454,6 +1534,47 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/me/storages/{storageId}/image:
+    get:
+      operationId: getCloudStorageImage
+      tags: [storage]
+      summary: Proxy an item cover image from an Emby/Jellyfin connection
+      parameters:
+        - name: storageId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Entry path returned by the entries/search endpoints
+        - name: token
+          in: query
+          required: false
+          schema:
+            type: string
+          description: JWT for img elements that cannot attach Authorization headers
+      responses:
+        "200":
+          description: Image bytes
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          description: Storage upstream failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/auth/me/storages/{storageId}/scan:
     get:
       operationId: scanCloudStorageMedia
@@ -1524,6 +1645,18 @@ paths:
           schema:
             type: string
           description: JWT for media elements that cannot attach Authorization headers
+        - name: hls
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Set to 1 on Emby/Jellyfin video items to request HLS transcode fallback
+        - name: transcode
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Set to 1 on Emby/Jellyfin audio items to request transcoded audio fallback
       responses:
         "200":
           description: Media bytes
@@ -1557,6 +1690,143 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Storage upstream failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/rooms/{code}/files/{fileId}/lyric:
+    get:
+      operationId: getCloudRoomFileLyric
+      tags: [files]
+      summary: Fetch lyrics for an Emby/Jellyfin-backed audio room file
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: token
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Lyric text (empty when the media server has none)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloudRoomLyricResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a room member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          description: Storage upstream failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/rooms/{code}/files/{fileId}/cover:
+    get:
+      operationId: getCloudRoomFileCover
+      tags: [files]
+      summary: Proxy a cover image for an Emby/Jellyfin-backed audio room file
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: token
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Image bytes
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/rooms/{code}/files/{fileId}/hls:
+    get:
+      operationId: proxyCloudRoomFileHLSAsset
+      tags: [files]
+      summary: Proxy HLS playlists and segments for an Emby/Jellyfin room file
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: token
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Playlist or media segment bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial segment bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a room member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "502":
           description: Storage upstream failed
           content:
@@ -1864,6 +2134,147 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /api/v1/hongguo/config:
+    get:
+      operationId: getHongguoConfig
+      tags: [media]
+      summary: Whether Hongguo short-drama search is enabled on this server
+      responses:
+        "200":
+          description: Hongguo feature configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HongguoConfigResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/hongguo/search:
+    get:
+      operationId: searchHongguo
+      tags: [media]
+      summary: Search Hongguo short dramas by keyword (20 items per page)
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 1
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HongguoSearchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: Upstream Hongguo request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Hongguo feature is disabled (error code hongguo_disabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/hongguo/episodes:
+    get:
+      operationId: listHongguoEpisodes
+      tags: [media]
+      summary: List the episodes of a Hongguo short drama
+      parameters:
+        - name: dramaId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Drama metadata and episode list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HongguoEpisodesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          description: Upstream Hongguo request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Hongguo feature is disabled (error code hongguo_disabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/hongguo/play:
+    get:
+      operationId: resolveHongguoPlay
+      tags: [media]
+      summary: Resolve a playable URL for a Hongguo episode
+      parameters:
+        - name: dramaId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: episodeId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: room
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Optional room code providing room context only; it does not change response field semantics (clients still play the returned url through /api/v1/proxy/media)
+      responses:
+        "200":
+          description: Playable stream URL and duration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HongguoPlayResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          description: Upstream Hongguo request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Hongguo feature is disabled (error code hongguo_disabled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   parameters:
     Limit:
@@ -2053,7 +2464,7 @@ components:
       properties:
         platform:
           type: string
-          enum: [bilibili, netease, qq]
+          enum: [bilibili, netease, qq, hongguo]
         displayName:
           type: string
         avatarUrl:
@@ -2082,7 +2493,7 @@ components:
           type: string
         qrUrl:
           type: string
-          description: Content to encode into the QR code
+          description: Content to encode into the QR code, or a data:image/... URL that clients should render directly as the QR image
         expiresIn:
           type: integer
           description: Seconds until the QR code expires
@@ -2103,6 +2514,43 @@ components:
           $ref: "#/components/schemas/PlatformBinding"
         message:
           type: string
+    HongguoSmsSendRequest:
+      type: object
+      required: [mobile]
+      properties:
+        mobile:
+          type: string
+          minLength: 11
+          maxLength: 11
+          pattern: "^1[3-9][0-9]{9}$"
+    HongguoSmsSendResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+        error:
+          type: string
+        errorCode:
+          type: string
+        retryTime:
+          type: integer
+        hasTicket:
+          type: boolean
+    HongguoSmsLoginRequest:
+      type: object
+      required: [mobile, code]
+      properties:
+        mobile:
+          type: string
+          minLength: 11
+          maxLength: 11
+          pattern: "^1[3-9][0-9]{9}$"
+        code:
+          type: string
+          minLength: 4
+          maxLength: 8
+          pattern: "^[0-9]{4,8}$"
     BindingQrCaptchaRequest:
       type: object
       required: [captcha]
@@ -2121,19 +2569,19 @@ components:
           type: string
         type:
           type: string
-          enum: [minio, openlist, webdav]
+          enum: [minio, openlist, webdav, emby, jellyfin]
         endpoint:
           type: string
-          description: Storage service endpoint/base URL
+          description: Storage service endpoint/base URL or Emby/Jellyfin server URL
         bucket:
           type: string
-          description: MinIO/S3 bucket (empty for WebDAV/OpenList)
+          description: MinIO/S3 bucket (empty for WebDAV/OpenList/Emby/Jellyfin)
         rootPath:
           type: string
-          description: Optional directory prefix/root inside the storage
+          description: Optional directory prefix/root inside the storage (empty for Emby/Jellyfin)
         publicBaseUrl:
           type: string
-          description: Optional public URL prefix used for direct playback on WebDAV/OpenList
+          description: Optional public URL prefix used for direct playback on WebDAV/OpenList (empty for Emby/Jellyfin)
         status:
           type: string
           enum: [valid, invalid, untested]
@@ -2170,11 +2618,11 @@ components:
           maxLength: 80
         type:
           type: string
-          enum: [minio, openlist, webdav]
+          enum: [minio, openlist, webdav, emby, jellyfin]
         endpoint:
           type: string
           maxLength: 2048
-          description: MinIO endpoint (scheme://host:port) or WebDAV/OpenList base URL
+          description: MinIO endpoint (scheme://host:port) or WebDAV/OpenList/Emby/Jellyfin base URL
         bucket:
           type: string
           maxLength: 255
@@ -2198,13 +2646,13 @@ components:
           description: Optional MinIO region
         token:
           type: string
-          description: OpenList API token (or omitted when using username/password)
+          description: OpenList API token or Emby/Jellyfin API key (optional; priority over username/password for media servers)
         username:
           type: string
-          description: WebDAV/OpenList username; omit/empty on update to keep the stored value
+          description: WebDAV/OpenList/Emby/Jellyfin username; omit/empty on update to keep the stored value
         password:
           type: string
-          description: WebDAV/OpenList password; omit/empty on update to keep the stored value
+          description: WebDAV/OpenList/Emby/Jellyfin password; omit/empty on update to keep the stored value
     CloudStorageEntry:
       type: object
       required: [name, path, isDir, size]
@@ -2213,7 +2661,7 @@ components:
           type: string
         path:
           type: string
-          description: Path relative to the storage connection root
+          description: Path relative to the storage connection root (for Emby/Jellyfin, an opaque item-id path)
         isDir:
           type: boolean
         size:
@@ -2225,13 +2673,54 @@ components:
           nullable: true
         mediaType:
           type: string
-          description: vod, audio or lyric for scan results; empty otherwise
+          description: vod, audio or lyric for playable media; empty otherwise
+        itemType:
+          type: string
+          description: Media-server entity type (movie, series, season, episode, musicArtist, musicAlbum, audio, video, musicVideo, library or folder)
+        hasThumbnail:
+          type: boolean
+          description: Whether a cover image is available through the storage image endpoint
+        displayPath:
+          type: string
+          description: Human-readable context for the entry (series/season, album/artist); may be empty
+        artist:
+          type: string
+          description: Artist label for audio entries
+        album:
+          type: string
+          description: Album title for audio entries
+        duration:
+          type: number
+          format: double
+          description: Media duration in seconds when known
+        container:
+          type: string
+          description: Upstream container/extension hint (e.g. mkv, mp4, mp3)
+    CloudRoomLyricResponse:
+      type: object
+      required: [lyric]
+      properties:
+        lyric:
+          type: string
+          description: LRC lyric text from the media server; empty when unavailable
+    CloudStorageBreadcrumb:
+      type: object
+      required: [name, path]
+      properties:
+        name:
+          type: string
+        path:
+          type: string
     CloudStorageEntryListResponse:
       type: object
       required: [path, items]
       properties:
         path:
           type: string
+        breadcrumbs:
+          type: array
+          items:
+            $ref: "#/components/schemas/CloudStorageBreadcrumb"
         items:
           type: array
           items:
@@ -2818,7 +3307,7 @@ components:
           example: vod
         url:
           type: string
-          description: Media URL (http/https or /api/v1/relay/...), empty for folders
+          description: Media URL (http/https or /api/v1/relay/...); for hongguo items the normalized page URL https://www.hongguo.com/drama/{dramaId}?episode={episodeId}; empty for folders
         duration:
           type: number
           format: double
@@ -2827,7 +3316,7 @@ components:
           description: true = client connects to the media URL directly; false = streamed through the server proxy
         source:
           type: string
-          description: "url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId), qq (resolved on demand from qqMid) or storage (remote cloud storage reference)"
+          description: "url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId), qq (resolved on demand from qqMid), hongguo (resolved on demand from hongguoDramaId/hongguoEpisodeId) or storage (remote cloud storage reference)"
           example: url
         bvid:
           type: string
@@ -2856,6 +3345,10 @@ components:
           type: string
           nullable: true
           description: Artist name for audio items (shown in the player)
+        album:
+          type: string
+          nullable: true
+          description: Album title for audio items
         cover:
           type: string
           nullable: true
@@ -2868,10 +3361,22 @@ components:
           type: string
           nullable: true
           description: Display name of the cloud storage connection
+        storageType:
+          type: string
+          nullable: true
+          description: Cloud storage connection kind snapshot (minio, webdav, openlist, emby or jellyfin)
         remotePath:
           type: string
           nullable: true
           description: Path of the cloud object relative to the connection root
+        hongguoDramaId:
+          type: string
+          nullable: true
+          description: Hongguo short-drama id when source is hongguo
+        hongguoEpisodeId:
+          type: string
+          nullable: true
+          description: Hongguo episode id when source is hongguo
         createdAt:
           type: string
           format: date-time
@@ -2916,6 +3421,7 @@ components:
         url:
           type: string
           maxLength: 2048
+          description: Media URL; for source=hongguo use the normalized page URL https://www.hongguo.com/drama/{dramaId}?episode={episodeId}
         duration:
           type: number
           format: double
@@ -2924,7 +3430,7 @@ components:
           description: Playback mode for media links; true = direct client connection, false/omitted = server proxy
         source:
           type: string
-          description: "url (default), bilibili, netease, qq or storage"
+          description: "url (default), bilibili, netease, qq, hongguo or storage"
           example: url
         bvid:
           type: string
@@ -2953,6 +3459,10 @@ components:
           type: string
           nullable: true
           description: Artist name for audio items
+        album:
+          type: string
+          nullable: true
+          description: Album title for audio items
         cover:
           type: string
           nullable: true
@@ -2965,6 +3475,14 @@ components:
           type: string
           nullable: true
           description: Path relative to the connection root (required when source is storage; url is generated by the server)
+        hongguoDramaId:
+          type: string
+          nullable: true
+          description: Hongguo short-drama id (required when source is hongguo)
+        hongguoEpisodeId:
+          type: string
+          nullable: true
+          description: Hongguo episode id (required when source is hongguo)
     RoomFileUpdateRequest:
       type: object
       required: [name]
@@ -3295,3 +3813,91 @@ components:
       properties:
         error:
           $ref: "#/components/schemas/ErrorBody"
+    HongguoConfigResponse:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+          description: Whether Hongguo search and playback are configured on the server
+    HongguoDrama:
+      type: object
+      required: [id, title, totalEpisodes]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        cover:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+          nullable: true
+        totalEpisodes:
+          type: integer
+    HongguoSearchResponse:
+      type: object
+      required: [items, page, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HongguoDrama"
+        page:
+          type: integer
+        hasMore:
+          type: boolean
+    HongguoEpisode:
+      type: object
+      required: [id, number, duration, locked]
+      properties:
+        id:
+          type: string
+        number:
+          type: integer
+        title:
+          type: string
+          nullable: true
+        duration:
+          type: number
+          format: double
+          description: Episode duration in seconds
+        cover:
+          type: string
+          nullable: true
+        locked:
+          type: boolean
+          description: Whether the episode is locked (cannot be resolved)
+    HongguoEpisodesResponse:
+      type: object
+      required: [dramaId, title, episodes]
+      properties:
+        dramaId:
+          type: string
+        title:
+          type: string
+        cover:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        episodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/HongguoEpisode"
+    HongguoPlayResponse:
+      type: object
+      required: [url, duration]
+      properties:
+        url:
+          type: string
+        duration:
+          type: number
+          format: double

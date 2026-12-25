@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   Check,
+  Clapperboard,
   Database,
+  Film,
   FolderOpen,
   HardDrive,
   Loader2,
@@ -29,7 +31,11 @@ import {
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type StorageKind = "minio" | "webdav" | "openlist";
+type StorageKind = "minio" | "webdav" | "openlist" | "emby" | "jellyfin";
+
+function isMediaServerKind(kind: StorageKind): boolean {
+  return kind === "emby" || kind === "jellyfin";
+}
 
 interface StorageFormState {
   id?: string;
@@ -64,7 +70,7 @@ const EMPTY_FORM: StorageFormState = {
 
 const KIND_META: Record<
   StorageKind,
-  { labelKey: "profile.storages.kind.minio" | "profile.storages.kind.webdav" | "profile.storages.kind.openlist"; descKey: "profile.storages.kind.minioDesc" | "profile.storages.kind.webdavDesc" | "profile.storages.kind.openlistDesc"; badge: string; icon: typeof Database }
+  { labelKey: "profile.storages.kind.minio" | "profile.storages.kind.webdav" | "profile.storages.kind.openlist" | "profile.storages.kind.emby" | "profile.storages.kind.jellyfin"; descKey: "profile.storages.kind.minioDesc" | "profile.storages.kind.webdavDesc" | "profile.storages.kind.openlistDesc" | "profile.storages.kind.embyDesc" | "profile.storages.kind.jellyfinDesc"; badge: string; icon: typeof Database }
 > = {
   minio: {
     labelKey: "profile.storages.kind.minio",
@@ -84,9 +90,21 @@ const KIND_META: Record<
     badge: "OL",
     icon: Server,
   },
+  emby: {
+    labelKey: "profile.storages.kind.emby",
+    descKey: "profile.storages.kind.embyDesc",
+    badge: "EM",
+    icon: Clapperboard,
+  },
+  jellyfin: {
+    labelKey: "profile.storages.kind.jellyfin",
+    descKey: "profile.storages.kind.jellyfinDesc",
+    badge: "JF",
+    icon: Film,
+  },
 };
 
-const STORAGE_KINDS: StorageKind[] = ["minio", "webdav", "openlist"];
+const STORAGE_KINDS: StorageKind[] = ["minio", "webdav", "openlist", "emby", "jellyfin"];
 
 function statusLabelKey(status: CloudStorage["status"]) {
   if (status === "valid") return "profile.storages.status.valid" as const;
@@ -161,12 +179,21 @@ export function StorageSettingsPanel() {
       setFormError(t("profile.storages.error.openlistAuthRequired"));
       return;
     }
+    if (!editing && isMediaServerKind(form.type) && !form.token.trim() && (!form.username.trim() || !form.password)) {
+      setFormError(t("profile.storages.error.mediaServerAuthRequired"));
+      return;
+    }
+    const mediaServer = isMediaServerKind(form.type);
     const body: CloudStorageCreateRequest = {
       name,
       type: form.type,
       endpoint,
-      rootPath: form.rootPath.trim(),
-      publicBaseUrl: form.publicBaseUrl.trim() || undefined,
+      ...(mediaServer
+        ? {}
+        : {
+            rootPath: form.rootPath.trim(),
+            publicBaseUrl: form.publicBaseUrl.trim() || undefined,
+          }),
     };
     if (form.type === "minio") {
       body.bucket = form.bucket.trim();
@@ -294,7 +321,7 @@ export function StorageSettingsPanel() {
 
           <div className="flex flex-col gap-1.5">
             <Label>{t("profile.storages.type")}</Label>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
               {STORAGE_KINDS.map((kind) => {
                 const meta = KIND_META[kind];
                 const active = form.type === kind;
@@ -310,8 +337,11 @@ export function StorageSettingsPanel() {
                         type: kind,
                         // Clear kind-specific non-secret fields when switching.
                         bucket: kind === "minio" ? form.bucket : "",
+                        rootPath: isMediaServerKind(kind) ? "" : form.rootPath,
                         publicBaseUrl:
-                          kind === "minio" ? "" : form.publicBaseUrl,
+                          kind === "minio" || isMediaServerKind(kind)
+                            ? ""
+                            : form.publicBaseUrl,
                       })
                     }
                     className={cn(
@@ -350,7 +380,13 @@ export function StorageSettingsPanel() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="storage-endpoint">
-                {t(form.type === "minio" ? "profile.storages.endpointMinio" : "profile.storages.endpointUrl")}
+                {t(
+                  form.type === "minio"
+                    ? "profile.storages.endpointMinio"
+                    : isMediaServerKind(form.type)
+                      ? "profile.storages.endpointMedia"
+                      : "profile.storages.endpointUrl",
+                )}
               </Label>
               <Input
                 id="storage-endpoint"
@@ -361,7 +397,9 @@ export function StorageSettingsPanel() {
                     ? "http://192.168.1.10:9000"
                     : form.type === "webdav"
                       ? "https://nas.example.com/dav"
-                      : "https://openlist.example.com"
+                      : isMediaServerKind(form.type)
+                        ? "http://192.168.1.10:8096"
+                        : "https://openlist.example.com"
                 }
                 maxLength={2048}
                 inputMode="url"
@@ -518,6 +556,61 @@ export function StorageSettingsPanel() {
             </div>
           )}
 
+          {isMediaServerKind(form.type) && (
+            <div className="flex flex-col gap-3" data-stf-mediaserver-auth>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="storage-media-token">{t("profile.storages.mediaApiKey")}</Label>
+                <Input
+                  id="storage-media-token"
+                  type="password"
+                  value={form.token}
+                  onChange={(e) => patchForm({ token: e.target.value })}
+                  placeholder={
+                    editing ? t("profile.storages.secretKeep") : t("profile.storages.mediaApiKeyPlaceholder")
+                  }
+                  autoComplete="off"
+                  maxLength={2048}
+                  disabled={saving}
+                />
+                <p className="text-[10px] leading-relaxed text-muted-foreground/75">
+                  {t("profile.storages.mediaTokenHint")}
+                </p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="storage-media-username">{t("profile.storages.username")}</Label>
+                  <Input
+                    id="storage-media-username"
+                    value={form.username}
+                    onChange={(e) => patchForm({ username: e.target.value })}
+                    placeholder={
+                      editing ? t("profile.storages.secretKeep") : t("profile.storages.mediaUsernamePlaceholder")
+                    }
+                    autoComplete="off"
+                    maxLength={256}
+                    disabled={saving}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="storage-media-password">{t("profile.storages.password")}</Label>
+                  <Input
+                    id="storage-media-password"
+                    type="password"
+                    value={form.password}
+                    onChange={(e) => patchForm({ password: e.target.value })}
+                    placeholder={
+                      editing ? t("profile.storages.secretKeep") : t("profile.storages.passwordPlaceholder")
+                    }
+                    autoComplete="new-password"
+                    maxLength={256}
+                    disabled={saving}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!isMediaServerKind(form.type) && (
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="storage-root">{t("profile.storages.rootPath")}</Label>
@@ -548,6 +641,7 @@ export function StorageSettingsPanel() {
               </div>
             )}
           </div>
+          )}
 
           {formError && (
             <p

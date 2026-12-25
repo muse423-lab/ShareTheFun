@@ -30,7 +30,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 # Runtime: postgres base provides the PostgreSQL 17 binaries and `gosu`.
 FROM postgres:17-alpine
-RUN apk add --no-cache ca-certificates tzdata redis coturn supervisor \
+# Chromium backs the real Hongguo short-drama website provider (headless
+# browser); without it the Hongguo feature stays disabled at runtime.
+RUN apk add --no-cache ca-certificates tzdata redis coturn supervisor chromium \
     && addgroup -S app && adduser -S -G app app
 
 COPY --from=server /out/server /usr/local/bin/sharethefun-server

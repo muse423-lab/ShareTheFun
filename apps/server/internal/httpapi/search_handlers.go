@@ -385,6 +385,31 @@ func (s *Server) handleSearchCloudStorageMedia(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), cloudStorageScanTimeout)
 	defer cancel()
 
+	if storage.IsMediaServer(row.Kind) {
+		entries, hasMore, searchErr := s.storages.SearchMedia(ctx, cfg, q, category, offset, limit)
+		if searchErr != nil {
+			writeCloudStorageError(c, s, searchErr)
+			return
+		}
+		items := make([]api.CloudStorageEntry, 0, len(entries))
+		for _, entry := range entries {
+			items = append(items, cloudEntryToAPI(entry, true))
+		}
+		nextOffset := offset + len(items)
+		if nextOffset >= cloudSearchMaxTotal {
+			hasMore = false
+		}
+		c.JSON(http.StatusOK, api.CloudStorageSearchResponse{
+			Query:      q,
+			Category:   api.CloudStorageSearchResponseCategory(category),
+			Offset:     offset,
+			NextOffset: nextOffset,
+			HasMore:    hasMore,
+			Items:      items,
+		})
+		return
+	}
+
 	found := make([]api.CloudStorageEntry, 0, limit)
 	totalMatches := 0
 	hasMore := false
@@ -408,7 +433,7 @@ func (s *Server) handleSearchCloudStorageMedia(c *gin.Context) {
 				queue = append(queue, entry.Path)
 				continue
 			}
-			mt := storage.MediaTypeForPath(entry.Name)
+			mt := storage.EntryMediaType(entry)
 			accept := (category == libraryCategoryWatch && mt == libraryMediaVOD) ||
 				(category == libraryCategoryListen && (mt == libraryMediaAudio || mt == libraryMediaLyric))
 			if !accept {

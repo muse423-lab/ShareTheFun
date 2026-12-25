@@ -95,15 +95,35 @@
 
 ### watch（stage）
 
-状态：`{ source: { kind: "vod"|"live", url, title?, duration? }, playback }`
+状态：`{ source: { kind: "vod"|"live", url, title?, duration?, direct?, source?, bvid?, cid?, liveRoomId?, storageType?, fileId?, dramaId?, episodeId?, autoNext? }, playback, autoNextSkipped? }`
+
+- 既有 `source` 字段含义不变；v0.0.4 扩展：
+  - `fileId?`：房间文件 ID（UUID 字符串），用于服务端定位当前文件所在目录以自动连播；直接粘贴链接或无法关联文件时省略。
+  - `dramaId?` / `episodeId?`：`source="hongguo"` 时的短剧 ID 与剧集 ID；红果源固定 `kind="vod"`、`direct=false`。
+  - `autoNext?`：仅当源由服务端自动连播切来时设为 `true`；手动 `source.set` 恒为 `false`/省略。仅服务端设置，客户端不得提交。
+- `autoNextSkipped?`：服务端维护的 `WatchState` 字段（与 `source`、`playback` 同级，可省略）；`true` 表示当前自动连播链已自动跳过 1 次失败内容，再次失败不再跳过。客户端不得修改。
 
 | action | 控制者 | data | 说明 |
 |---|---|---|---|
-| `source.set` | 是 | `{ url, kind?, title?, duration? }` | 设置视频源并从头开始播放；`url` 仅允许 http/https 或 `/api/v1/relay/`（本地临时中继） |
+| `source.set` | 是 | `{ url, kind?, title?, duration?, direct?, source?, bvid?, cid?, liveRoomId?, storageType?, fileId?, dramaId?, episodeId? }` | 设置视频源并从头开始播放；`url` 仅允许 http/https 或 `/api/v1/relay/`（本地临时中继）。`fileId` 可选，提供时须为合法 UUID（否则动作错误 `invalid_file_id`），用于自动连播定位目录；`source="hongguo"` 时须提供合法 `dramaId`/`episodeId`（否则 `invalid_hongguo`）、`kind="vod"`（否则 `invalid_kind`）且不允许 `direct=true`（否则 `invalid_hongguo`），状态写入 `source="hongguo"`、`dramaId`、`episodeId`、`fileId`、`direct=false`。手动 `source.set` 将 `autoNext` 置 false/省略并重置 `autoNextSkipped` |
 | `play` | 是 | — | 从暂停位置继续 / 重新开始 |
 | `pause` | 是 | — | 记录当前位置并暂停（直播不支持） |
 | `seek` | 是 | `{ position }` | 秒；超过时长时钳制（直播不支持） |
-| `ended` | 否（任何成员） | — | 点播结束后回到 idle（直播忽略） |
+| `ended` | 否（任何成员） | — | 点播（vod）自然结束：满足自动连播条件时由服务端切到同目录下一集，否则回到 idle（直播忽略）；重复/并发上报幂等，见下 |
+| `autoNext.failed` | 否（任何成员） | `{ fileId? }`（可省略） | v0.0.4：客户端上报自动连播源加载/解析失败；服务端最多自动跳过 1 次，仍失败则返回 `auto_next_exhausted`。当前源 `autoNext` 不为 true 时返回 `no_auto_next`；`fileId` 与当前源不一致时忽略 |
+
+#### 同目录自动连播（v0.0.4）
+
+- **触发**：仅 `watch` 舞台上当前 `kind="vod"` 的源自然播放结束（`ended`）且 `source.fileId` 能在当前房间的 `room_files` 中定位到当前文件时触发；直播、手动 `pause` / `seek` / `source.set` / 切走、直接粘贴链接（无 `fileId`）或找不到当前文件时不触发，按普通结束处理（停在 `idle`）。
+- **候选与排序**：仅取当前文件所在同一文件夹（`parentId` 相同；`parentId=null` 为一起看根目录）的直接子项，不递归子文件夹；候选须 `kind="item"`、`category="watch"`、`mediaType="vod"`、`url` 合法非空，并排除 `live`/`audio`/`lyric`；红果条目须具备合法 `hongguoDramaId`/`hongguoEpisodeId`。按 `name` 自然升序（文本段大小写不敏感，连续数字段按数值比较，如「第2集」在「第10集」前；相同再按文件 id 升序）。文件树展示顺序保持现状，不随之改变。
+- **行为**：取当前文件排序后的下一项；新源按该文件的舞台字段构造并附加 `fileId`、`autoNext=true`、`kind="vod"`（红果条目带 `source="hongguo"`、`dramaId`、`episodeId`、规范化页面地址 `url`、`direct=false`；其他来源沿用对应来源字段），播放从 0 开始（服务端权威 `playback` 锚点，走起播门控）并广播 `activity.state`、写入快照；`autoNextSkipped` 重置为 `false`。无下一项（最后一项）或当前不在候选列表中时回到 `idle` 停止，不循环、不回到第一项。
+- **幂等**：重复或并发的 `ended` 只推进一集。自动切换后的新源处于起播门控/尚未真正开始播放期间到达的 `ended` 视为旧源残留并忽略；手动切源同样遵循门控期忽略，不能连跳多集。
+- **失败与跳过**：客户端在 `autoNext=true` 的源解析或加载失败时上报 `autoNext.failed`（同一源实例建议携带 `fileId`，最多上报一次）。服务端收到后：
+  - 当前源非自动连播源（`autoNext != true`）→ 动作错误 `no_auto_next`；`fileId` 与当前源不匹配 → 忽略（无状态变化）；
+  - `autoNextSkipped=true` → 动作错误 `auto_next_exhausted`，状态不变，客户端停在错误提示；
+  - `autoNextSkipped=false` → 尝试切到同目录下一合法候选（跳过 1 次）：存在则新源 `autoNext=true`、`autoNextSkipped=true`，从 0 开始并广播/持久化/门控；不存在或解析失败则仍置 `autoNextSkipped=true`、`playback` 置 `idle`（停在当前失败源），动作返回成功由客户端显示错误提示。
+  - 重置：手动 `source.set` 与新一轮由 `ended` 触发的自动切换都会重置 `autoNextSkipped=false`；`stage.set` 切换活动重置整个状态。
+- 无倒计时/开关/循环等新控制项；`ended` 与 `autoNext.failed` 对任意在线成员开放。
 
 ### listen（audio，亦作为 stage 活动运行）
 
@@ -187,6 +207,57 @@
 
 生命周期：文件**没有过期时间**；元数据以 `<id>.meta.json` 与文件一同持久化在 `RELAY_DIR`，服务重启后自动恢复；房间被删除或最后一名成员离开时立即删除该房间全部中继文件；启动时根据数据库清理已不存在房间的孤儿文件。
 
+## 红果短剧（v0.0.4）
+
+红果短剧仅支持关键词搜索与按剧集解析播放，不支持链接/分享文案解析。支持手机验证码登录绑定红果短剧（`platform=hongguo`）：登录会话 Cookie 经 `BINDING_SECRET` 加密存入 `user_bindings`，用于以登录态搜索/播放并解锁完整剧集；不提供扫码登录。所有接口均需登录（JWT），错误沿用 HTTP 错误 envelope `{ "error": { "code", "message" } }`。
+
+### Provider、浏览器依赖与环境变量
+
+- **默认真实官网 Provider**：后端使用本地无头 Edge/Chromium（CDP）打开 `https://hongguoduanju.com`，在页面上下文中执行由官网 SDK 签名的请求（服务端不实现签名）：
+  - 搜索：`GET /api/search/result?aid=8662&query=<q>&query_type=0&offset=<(page-1)*20>&count=20`；
+  - 剧集：打开 `/player/{dramaId}`，读取页面 `_ROUTER_DATA`（`seriesDetail`/`publicVideoSeo`/`episodeSummaries`），补充 `GET /api/player/episode-summaries?series_id=<dramaId>&scope=all`；无可播 `vid` 或集号大于官网可播上限 `accessible_episode_cnt` 的剧集为受限集，返回 `locked=true` 且 `id="locked-<n>"` 占位；
+  - 播放：打开 `/player/{dramaId}/{episodeId}`，调用 `POST /api/video/protected/fallback-play-info?aid=8662`（`{ item_id, force_refresh:false }`）解析 `main_url`/`url` 与时长；`episodeId` 为 `locked-*` 时直接返回 400 `hongguo_locked`、不访问官网；播放地址不落库。
+  - 浏览器懒启动、操作串行（单并发）、单次约 30 秒超时、CDP 传输失败重启并重试 1 次；每次操作前清空浏览器 Cookie 并仅注入本次凭据；服务关闭时关闭浏览器并清理临时 profile。
+- **环境变量**（Provider 选择与 `APP_ENV` 无关，**不再默认使用 mock**）：
+
+  | 变量 | 说明 |
+  |---|---|
+  | `HONGGUO_PROVIDER` | 可选。仅显式设为 `mock`（忽略大小写/空白）时使用内置确定性 Mock Provider，仅用于测试/调试；**无隐式 mock 回退** |
+  | `HONGGUO_BROWSER_PATH` | 可选。无头 Edge/Chromium 可执行文件路径，优先于自动发现；配置但无效时功能禁用（不回退自动发现） |
+  | `HONGGUO_API_BASE` | 可选。兼容/第三方 HTTP 上游 API 基地址；配置后优先于浏览器官网 Provider（`GET {base}/search?q=&page=`、`/dramas/{dramaId}/episodes`、`/play?dramaId=&episodeId=`，字段与本项目模型对齐） |
+  | `HONGGUO_API_KEY` | 可选。配置 HTTP 上游时附加 `Authorization: Bearer <key>` |
+
+- Provider 选择顺序：`HONGGUO_PROVIDER=mock` → `HONGGUO_API_BASE` 非空（HTTP Provider）→ 发现到可用 Edge/Chromium（Web Provider）→ 无（功能禁用，`/config` 返回 `enabled:false`、入口隐藏、业务接口 503 `hongguo_disabled`）。
+- 浏览器自动发现：Windows 的 Edge/Chrome 常见安装路径与 `%LOCALAPPDATA%`；macOS 的 Chrome/Edge/Chromium 应用路径；Linux PATH 中的 `chromium`、`chromium-browser`、`google-chrome`、`google-chrome-stable`、`microsoft-edge`、`microsoft-edge-stable`。all-in-one 镜像已内置 Chromium。
+
+### 接口
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/v1/hongguo/config` | 需登录。返回 `{ enabled: boolean }`，不泄露上游地址、密钥、浏览器路径、绑定 Cookie 或 Provider 类型。 |
+| `GET /api/v1/hongguo/search?q=<关键词>&page=<n>` | 需登录。`q` 去除首尾空白后 1–80 字符；含 `http://` 或 `https://` 视为链接并拒绝（400 `invalid_input`）；`page` 默认 1、范围 1–50、每页 20 条。返回 `HongguoSearchResponse { items: HongguoDrama[], page, hasMore }`；`HongguoDrama = { id, title, cover?, description?, tags?, totalEpisodes }`。搜索仅使用当前用户本人红果绑定 Cookie（未绑定匿名）；成功响应按「用户 ID + 凭据哈希前缀 + `q` + `page`」进程内缓存 2 分钟，错误不缓存，避免不同用户/凭据串结果。 |
+| `GET /api/v1/hongguo/episodes?dramaId=<id>` | 需登录。仅使用当前用户本人红果绑定 Cookie（不使用房主共享）；返回 `HongguoEpisodesResponse { dramaId, title, cover?, description?, episodes: HongguoEpisode[] }`；`HongguoEpisode = { id, number, title?, duration, cover?, locked }`，`duration` 为秒，`locked=true` 为受限集（真实官网占位 ID 为 `locked-<n>`）；未绑定时官网仅返回公开的少量可播集，绑定后解锁更多（以官网返回为准）。 |
+| `GET /api/v1/hongguo/play?dramaId=<id>&episodeId=<id>&room=<可选房间码>` | 需登录。按需解析播放地址，返回 `{ url, duration }`；`url` 为绝对 http/https 地址（经 `/api/v1/proxy/media` 代理播放）或同源 `/api/v1/hongguo/media/<token>`（加密移动端线路由本地 App 桥接解密转码后提供）；响应带 `Cache-Control: no-store`。凭据按「本人绑定 → 房主共享绑定（携带有效 `room`、当前用户为成员且非房主）→ 匿名（无 Cookie）」顺序尝试，首个成功即返回；`room` 不改变响应字段语义。受限剧集（含 `locked-*`）返回 400 `hongguo_locked`。播放地址不落库（不写入 `room_files`、活动状态或房间快照），每次播放按需解析。 |
+| `GET` / `HEAD /api/v1/hongguo/media/<token>` | 需登录（媒体元素可通过 `token` 查询参数认证）。转发本地 App 桥接的解密/转码 MP4，支持 `Range`（206 / Content-Range / Accept-Ranges）；令牌不存在或失效返回 404 `hongguo_media_not_found`。 |
+
+- `dramaId`、`episodeId` 须匹配 `^[A-Za-z0-9_-]{1,64}$`。
+- **错误码**：400 `invalid_input`（参数/关键词/链接非法）、400 `hongguo_locked`（受限剧集不可播放/官网要求登录或会员）、401 `unauthenticated`（未登录）、404 `hongguo_not_found`（短剧或剧集不存在）、502 `hongguo_upstream`（官网/上游网络、页面、协议失败或播放地址非法）、503 `hongguo_disabled`（功能未启用）。
+- **上游错误映射**：官网/上游指示登录、锁定、受限或 HTTP 401/403/423 → `hongguo_locked`；不存在/404 → `hongguo_not_found`；参数非法/400 → `invalid_input`；其余网络/超时/解析失败/非法播放地址 → `hongguo_upstream`。
+- **房间文件与媒体代理约定**：红果条目 `source="hongguo"`，保存规范化页面地址 `https://www.hongguo.com/drama/{dramaId}?episode={episodeId}`，`kind="item"`、`category="watch"`、`mediaType="vod"`、`direct=false`，并保存可空字段 `hongguoDramaId`/`hongguoEpisodeId`（数据库列 `hongguo_drama_id`/`hongguo_episode_id`）。客户端播放时调用 `/api/v1/hongguo/play` 取得 `url` 后，默认经服务端媒体代理 `GET /api/v1/proxy/media?url=<url-encoded>` 播放（沿用 SSRF 防护、Range 与 HLS m3u8 改写），不直接连接上游媒体地址；解析得到的播放地址不落库。
+
+### 红果短剧手机验证码登录绑定（`platform=hongguo`）
+
+- 绑定平台枚举：`bilibili | netease | qq | hongguo`（API、OpenAPI、前端一致）；迁移 `0024_user_bindings_hongguo.sql` 重建 `user_bindings` 的 platform CHECK 约束加入 `hongguo`。
+- 红果短剧仅支持手机验证码登录绑定，不提供扫码登录：`POST /api/v1/auth/me/bindings/hongguo/qr` 与红果 QR 轮询均返回 400 `invalid_platform`；其他平台扫码绑定保持不变。
+- `POST /api/v1/auth/me/bindings/hongguo/sms/send`：请求体 `{ mobile }`（11 位手机号），经可选 App bridge 调用红果登录接口发送短信验证码，返回 `{ ok, error, errorCode, retryTime, hasTicket }`；限流 5 次/分钟；已绑定返回 409 `already_bound`；未启用桥接返回 503 `hongguo_disabled`。
+- `POST /api/v1/auth/me/bindings/hongguo/sms/login`：请求体 `{ mobile, code }`，成功后返回 `BindingQrStatusResponse`（`status:"confirmed"` 与 `binding`）；会话 Cookie（及可选 token）经 `BINDING_SECRET` 加密存入 `user_bindings(platform='hongguo', platform_uid, display_name, avatar_url, credential)`；同一平台账号冲突返回 409 `binding_taken`。
+  - `GET /api/v1/auth/me/bindings`：平台枚举含 `hongguo`；红果状态本地判定（Cookie 含非空 `sessionid` 或 `sessionid_ss` → `valid`，否则 `expired`；密文无法解密亦按 `expired`），不额外访问官网。`DELETE /api/v1/auth/me/bindings/hongguo` 成功 204、未绑定 404。
+- Cookie 复用与隔离：
+  - 搜索与剧集：仅当前用户本人绑定 Cookie。
+  - 播放：本人绑定 → 房主共享绑定（有效 `room`、成员且非房主）→ 匿名（无 Cookie），首个成功返回。
+  - 浏览器 Web Provider 每次操作前清空浏览器 Cookie 并仅注入本次凭据；绑定 Cookie、x-tt-token 与解析出的播放地址不出现在 API 响应、活动状态、房间快照或日志中。
+  - 完整剧集列表与移动端播放线路通过可选 App bridge 获取（`HONGGUO_RUNTIME_DIR` / `HONGGUO_APP_BRIDGE_URL`）；加密线路经本地解密与 H.264/AAC 转码后缓存于桥接数据目录，通过 `/api/v1/hongguo/media/<token>` 提供给已登录用户。
+
 ## WebRTC 语音与屏幕共享（W5）
 
 - **拓扑**：房间内全互联 P2P mesh（上限 8 人），媒体不经过服务端，只有信令走既有 WebSocket 的 `rtc.signal` 点对点转发。上线成员列表来自 `room.snapshot` 的 `onlineUserIds` 与 `presence.joined/left` 事件。
@@ -239,3 +310,5 @@ rtt    = (t3 - t0) - (t2 - t1)
 ## 错误码（ack / error）
 
 `invalid_payload`、`unsupported_kind`、`empty_message`、`message_too_long`、`internal_error`、`unknown_type`、`resume_unavailable`、`invalid_json`。HTTP 层错误（未登录 401、非成员 403、房间不存在 404）在握手阶段直接返回对应 HTTP 状态码。
+
+v0.0.4 一起看新增动作错误：`invalid_file_id`（`fileId` 非合法 UUID）、`invalid_hongguo`（红果 ID 非法、红果源 `kind != "vod"` 或尝试 `direct=true`）、`invalid_kind`（不支持的源类型/红果源非点播）、`no_auto_next`（当前源不是自动连播源却上报 `autoNext.failed`）、`auto_next_exhausted`（已自动跳过 1 次后再次失败）、`no_activity`（当前舞台没有进行中的 watch 活动）。红果 HTTP 接口错误码见「红果短剧（v0.0.4）」章节。

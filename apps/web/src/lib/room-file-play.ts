@@ -34,12 +34,19 @@ export function categoryLabelKey(category: FileCategory): "feature.watch" | "fea
 
 /** Whether a library item can be played in the "watch" stage activity. */
 export function isWatchFile(file: RoomFile): boolean {
-  return (
-    file.kind === "item" &&
-    file.mediaType !== "audio" &&
-    file.mediaType !== "" &&
-    Boolean(file.url)
-  );
+  if (
+    file.kind !== "item" ||
+    file.mediaType === "audio" ||
+    file.mediaType === "" ||
+    !file.url
+  ) {
+    return false;
+  }
+  // Hongguo items are resolved on demand from their drama/episode ids.
+  if (file.source === "hongguo") {
+    return Boolean(file.hongguoDramaId && file.hongguoEpisodeId);
+  }
+  return true;
 }
 
 /** Whether a library item can be played in the "listen" stage activity. */
@@ -72,14 +79,27 @@ export async function playFileInWatch(
       ? isLive && file.liveRoomId
         ? { source: "bilibili", liveRoomId: file.liveRoomId }
         : { source: "bilibili", bvid: file.bvid ?? "", cid: file.cid ?? 0 }
+      : file.source === "hongguo" && file.hongguoDramaId && file.hongguoEpisodeId
+        ? {
+            source: "hongguo",
+            dramaId: file.hongguoDramaId,
+            episodeId: file.hongguoEpisodeId,
+          }
+        : {};
+  const storageMeta =
+    file.source === "storage" &&
+    (file.storageType === "emby" || file.storageType === "jellyfin")
+      ? { storageType: file.storageType }
       : {};
   return sendAction("stage", "source.set", {
+    fileId: file.id,
     url: file.url,
     kind: isLive ? "live" : "vod",
     title: file.name,
     duration: isLive ? 0 : file.duration || 0,
-    direct: Boolean(file.direct),
+    direct: file.source === "hongguo" ? false : Boolean(file.direct),
     ...sourceMeta,
+    ...storageMeta,
   });
 }
 
@@ -87,6 +107,7 @@ export interface ListenTrackInput {
   fileId: string;
   title: string;
   artist?: string;
+  album?: string;
   cover?: string;
   url: string;
   duration: number;
@@ -96,6 +117,7 @@ export interface ListenTrackInput {
   cid?: number;
   neteaseId?: number;
   qqMid?: string;
+  storageType?: string;
 }
 
 /** Build the server playlist-track payload from a room library audio item. */
@@ -128,15 +150,22 @@ export function listenTrackFromFile(file: RoomFile): ListenTrackInput {
         : file.source === "qq"
           ? { source: "qq", qqMid: file.qqMid ?? "" }
           : {};
+  const storageMeta =
+    file.source === "storage" &&
+    (file.storageType === "emby" || file.storageType === "jellyfin")
+      ? { storageType: file.storageType }
+      : {};
   return {
     fileId: file.id,
     title: title || file.name,
     artist,
+    album: file.album ?? undefined,
     cover,
     url: file.url,
     duration: file.duration || 0,
     direct: Boolean(file.direct),
     ...sourceMeta,
+    ...storageMeta,
   };
 }
 

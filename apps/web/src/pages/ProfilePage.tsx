@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
@@ -6,6 +13,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
+  Film,
   HardDrive,
   Link2,
   Loader2,
@@ -59,10 +67,11 @@ async function imageFileToAvatarDataUrl(file: File): Promise<string> {
 }
 
 type ProfileTab = "basic" | "bindings" | "storages";
-type BindingPlatform = "bilibili" | "netease" | "qq";
+type BindingPlatform = "bilibili" | "netease" | "qq" | "hongguo";
+type BindingQrPlatform = "bilibili" | "netease" | "qq";
 
 interface QrSession {
-  platform: BindingPlatform;
+  platform: BindingQrPlatform;
   sessionId: string;
   qrUrl: string;
   image: string;
@@ -186,16 +195,18 @@ const PLATFORMS: {
   labelKey:
     | "profile.bindings.bilibili"
     | "profile.bindings.netease"
-    | "profile.bindings.qq";
+    | "profile.bindings.qq"
+    | "profile.bindings.hongguo";
   descKey:
     | "profile.bindings.bilibiliDesc"
     | "profile.bindings.neteaseDesc"
-    | "profile.bindings.qqDesc";
-  appKey:
+    | "profile.bindings.qqDesc"
+    | "profile.bindings.hongguoDesc";
+  appKey?:
     | "profile.bindings.appBilibili"
     | "profile.bindings.appNetease"
     | "profile.bindings.appQQ";
-  badge: string;
+  badge: ReactNode;
   badgeClass: string;
 }[] = [
   {
@@ -221,6 +232,13 @@ const PLATFORMS: {
     appKey: "profile.bindings.appQQ",
     badge: "Q",
     badgeClass: "border-sky/45 bg-sky/15 text-sky",
+  },
+  {
+    id: "hongguo",
+    labelKey: "profile.bindings.hongguo",
+    descKey: "profile.bindings.hongguoDesc",
+    badge: <Film className="h-3 w-3" />,
+    badgeClass: "border-honey/45 bg-honey/15 text-honey",
   },
 ];
 
@@ -253,9 +271,17 @@ export default function ProfilePage() {
   const [passwordPending, setPasswordPending] = useState(false);
 
   const [qrSession, setQrSession] = useState<QrSession | null>(null);
-  const [qrStarting, setQrStarting] = useState<BindingPlatform | null>(null);
+  const [qrStarting, setQrStarting] = useState<BindingQrPlatform | null>(null);
   const [bindError, setBindError] = useState<string | null>(null);
   const [unbinding, setUnbinding] = useState<BindingPlatform | null>(null);
+  const [smsOpen, setSmsOpen] = useState(false);
+  const [smsMobile, setSmsMobile] = useState("");
+  const [smsCode, setSmsCode] = useState("");
+  const [smsSending, setSmsSending] = useState(false);
+  const [smsSubmitting, setSmsSubmitting] = useState(false);
+  const [smsSent, setSmsSent] = useState(false);
+  const [smsError, setSmsError] = useState<string | null>(null);
+  const [smsMessage, setSmsMessage] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const qrPanelRef = useRef<HTMLDivElement | null>(null);
@@ -409,17 +435,21 @@ export default function ProfilePage() {
     };
   }, [qrSession?.platform, qrSession?.sessionId, queryClient, toast]);
 
-  async function startBindingQr(platform: BindingPlatform) {
+  async function startBindingQr(platform: BindingQrPlatform) {
     if (qrStarting) return;
     setBindError(null);
     setQrStarting(platform);
     try {
       const res = await api.bindings.startQr(platform);
-      const image = await QRCode.toDataURL(res.qrUrl, {
-        width: 220,
-        margin: 1,
-        color: { dark: "#0b1020", light: "#ffffff" },
-      });
+      // Some platforms may return a ready data URL directly; otherwise encode
+      // the QR content client-side.
+      const image = res.qrUrl.startsWith("data:image/")
+        ? res.qrUrl
+        : await QRCode.toDataURL(res.qrUrl, {
+            width: 220,
+            margin: 1,
+            color: { dark: "#0b1020", light: "#ffffff" },
+          });
       setQrSession({
         platform,
         sessionId: res.sessionId,
@@ -431,6 +461,79 @@ export default function ProfilePage() {
       setBindError(err instanceof ApiError ? err.message : t("profile.bindings.error"));
     } finally {
       setQrStarting(null);
+    }
+  }
+
+  function openHongguoSms() {
+    setBindError(null);
+    setQrSession(null);
+    setSmsError(null);
+    setSmsMessage(null);
+    setSmsOpen(true);
+  }
+
+  function closeHongguoSms() {
+    setSmsOpen(false);
+    setSmsError(null);
+    setSmsMessage(null);
+  }
+
+  async function sendHongguoSmsCode() {
+    if (smsSending) return;
+    const mobile = smsMobile.trim();
+    if (!/^1[3-9][0-9]{9}$/.test(mobile)) {
+      setSmsError(t("profile.bindings.smsInvalidMobile"));
+      return;
+    }
+    setSmsSending(true);
+    setSmsError(null);
+    setSmsMessage(null);
+    try {
+      const res = await api.bindings.sendHongguoSms({ mobile });
+      if (res.ok) {
+        setSmsSent(true);
+        setSmsMessage(t("profile.bindings.smsSent"));
+      } else {
+        setSmsError(res.error || t("profile.bindings.smsSendError"));
+      }
+    } catch (err) {
+      setSmsError(err instanceof ApiError ? err.message : t("profile.bindings.smsSendError"));
+    } finally {
+      setSmsSending(false);
+    }
+  }
+
+  async function submitHongguoSms() {
+    if (smsSubmitting) return;
+    const mobile = smsMobile.trim();
+    const code = smsCode.trim();
+    if (!/^1[3-9][0-9]{9}$/.test(mobile)) {
+      setSmsError(t("profile.bindings.smsInvalidMobile"));
+      return;
+    }
+    if (!/^[0-9]{4,8}$/.test(code)) {
+      setSmsError(t("profile.bindings.smsInvalidCode"));
+      return;
+    }
+    setSmsSubmitting(true);
+    setSmsError(null);
+    try {
+      const res = await api.bindings.loginHongguoSms({ mobile, code });
+      if (res.status === "confirmed") {
+        await queryClient.invalidateQueries({ queryKey: ["bindings"] });
+        setSmsOpen(false);
+        setSmsMobile("");
+        setSmsCode("");
+        setSmsSent(false);
+        setSmsMessage(null);
+        toast(t("profile.bindings.smsSuccess"), "success");
+      } else {
+        setSmsError(res.message || t("profile.bindings.smsLoginError"));
+      }
+    } catch (err) {
+      setSmsError(err instanceof ApiError ? err.message : t("profile.bindings.smsLoginError"));
+    } finally {
+      setSmsSubmitting(false);
     }
   }
 
@@ -987,6 +1090,101 @@ export default function ProfilePage() {
                     </div>
                   )}
 
+                  {smsOpen && (
+                    <div
+                      className="flex flex-col gap-3 rounded-xl border border-honey/30 bg-honey/[0.06] p-4"
+                      data-stf-hongguo-sms
+                    >
+                      <p className="text-sm font-semibold text-foreground">
+                        {t("profile.bindings.smsTitle")}
+                      </p>
+                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                        {t("profile.bindings.smsHint")}
+                      </p>
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="hongguo-sms-mobile">
+                          {t("profile.bindings.smsMobileLabel")}
+                        </Label>
+                        <Input
+                          id="hongguo-sms-mobile"
+                          value={smsMobile}
+                          onChange={(e) => setSmsMobile(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                          inputMode="numeric"
+                          autoComplete="tel"
+                          maxLength={11}
+                          placeholder={t("profile.bindings.smsMobilePlaceholder")}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="hongguo-sms-code">
+                          {t("profile.bindings.smsCodeLabel")}
+                        </Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            id="hongguo-sms-code"
+                            value={smsCode}
+                            onChange={(e) => setSmsCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={8}
+                            placeholder={t("profile.bindings.smsCodePlaceholder")}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 shrink-0"
+                            disabled={smsSending}
+                            onClick={() => void sendHongguoSmsCode()}
+                          >
+                            {smsSending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            {smsSending
+                              ? t("profile.bindings.smsSending")
+                              : smsSent
+                                ? t("profile.bindings.smsResend")
+                                : t("profile.bindings.smsSend")}
+                          </Button>
+                        </div>
+                      </div>
+                      {smsMessage && (
+                        <p className="text-[11px] font-medium text-mint">{smsMessage}</p>
+                      )}
+                      {smsError && (
+                        <p
+                          role="alert"
+                          className="flex items-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 px-3 py-2 text-xs font-medium text-danger-ink"
+                        >
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          {smsError}
+                        </p>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="h-8"
+                          disabled={smsSubmitting}
+                          onClick={() => void submitHongguoSms()}
+                        >
+                          {smsSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          {smsSubmitting
+                            ? t("profile.bindings.smsLoggingIn")
+                            : t("profile.bindings.smsLogin")}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8"
+                          onClick={closeHongguoSms}
+                        >
+                          {t("profile.bindings.smsCancel")}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
                   {PLATFORMS.map(({ id, labelKey, descKey, badge, badgeClass }) => {
                     const binding = bindings.find((b) => b.platform === id);
                     const label = t(labelKey);
@@ -1077,19 +1275,37 @@ export default function ProfilePage() {
                             {t("profile.bindings.unbind")}
                           </Button>
                         ) : (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            className="h-8 shrink-0"
-                            disabled={qrStarting !== null || qrSession !== null}
-                            onClick={() => void startBindingQr(id)}
-                          >
-                            {qrStarting === id && (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <div className="flex flex-wrap items-center gap-2">
+                            {id === "hongguo" ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                className="h-8 shrink-0"
+                                disabled={qrSession !== null}
+                                onClick={openHongguoSms}
+                              >
+                                {t("profile.bindings.smsBind")}
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                className="h-8 shrink-0"
+                                disabled={qrStarting !== null || qrSession !== null || smsOpen}
+                                onClick={() => {
+                                  setSmsOpen(false);
+                                  void startBindingQr(id);
+                                }}
+                              >
+                                {qrStarting === id && (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                )}
+                                {t("profile.bindings.bind")}
+                              </Button>
                             )}
-                            {t("profile.bindings.bind")}
-                          </Button>
+                          </div>
                         )}
                       </div>
                     );

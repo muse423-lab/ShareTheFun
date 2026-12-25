@@ -181,6 +181,7 @@ func (s *Server) validateCloudStorageRequest(
 	if req.Bucket != nil {
 		bucket = strings.TrimSpace(*req.Bucket)
 	}
+	isMediaServer := storage.IsMediaServer(kind)
 	if kind == storage.KindMinIO {
 		if bucket == "" || len(bucket) > 255 {
 			return out, errors.New("请填写正确的 Bucket 名称")
@@ -193,7 +194,7 @@ func (s *Server) validateCloudStorageRequest(
 		bucket = ""
 	}
 	rootRaw := ""
-	if req.RootPath != nil {
+	if req.RootPath != nil && !isMediaServer {
 		rootRaw = *req.RootPath
 	}
 	rootPath, err := storage.NormalizePath(rootRaw)
@@ -201,11 +202,11 @@ func (s *Server) validateCloudStorageRequest(
 		return out, errors.New("根目录路径不正确")
 	}
 	publicBase := ""
-	if req.PublicBaseUrl != nil {
+	if req.PublicBaseUrl != nil && !isMediaServer {
 		publicBase = strings.TrimSpace(*req.PublicBaseUrl)
 	}
 	if publicBase != "" {
-		if kind == storage.KindMinIO {
+		if kind == storage.KindMinIO || isMediaServer {
 			publicBase = ""
 		} else {
 			publicBase, err = validateEndpointURL(publicBase, "公开访问地址")
@@ -251,6 +252,11 @@ func (s *Server) validateCloudStorageRequest(
 		cred.AccessKey, cred.SecretKey, cred.Region = "", "", ""
 		if cred.Token == "" && (cred.Username == "" || cred.Password == "") {
 			return out, errors.New("OpenList 需要填写 API Token，或同时填写用户名和密码")
+		}
+	case storage.KindEmby, storage.KindJellyfin:
+		cred.AccessKey, cred.SecretKey, cred.Region = "", "", ""
+		if cred.Token == "" && (cred.Username == "" || cred.Password == "") {
+			return out, errors.New("Emby/Jellyfin 需要填写 API Key，或同时填写用户名和密码")
 		}
 	}
 	rawCred, err := json.Marshal(cred)
@@ -522,9 +528,39 @@ func cloudEntryToAPI(entry storage.Entry, withMediaType bool) api.CloudStorageEn
 		ModifiedAt: modified,
 	}
 	if withMediaType && !entry.IsDir {
-		if mt := storage.MediaTypeForPath(entry.Name); mt != "" {
+		mt := entry.MediaType
+		if mt == "" {
+			mt = storage.MediaTypeForPath(entry.Name)
+		}
+		if mt != "" {
 			out.MediaType = &mt
 		}
+	}
+	if entry.ItemType != "" {
+		it := entry.ItemType
+		out.ItemType = &it
+		hasThumb := entry.HasThumbnail
+		out.HasThumbnail = &hasThumb
+	}
+	if entry.DisplayPath != "" {
+		v := entry.DisplayPath
+		out.DisplayPath = &v
+	}
+	if entry.Artist != "" {
+		v := entry.Artist
+		out.Artist = &v
+	}
+	if entry.Album != "" {
+		v := entry.Album
+		out.Album = &v
+	}
+	if entry.Duration > 0 {
+		v := entry.Duration
+		out.Duration = &v
+	}
+	if entry.Container != "" {
+		v := entry.Container
+		out.Container = &v
 	}
 	return out
 }
@@ -568,7 +604,19 @@ func (s *Server) handleListCloudStorageEntries(c *gin.Context) {
 	for _, entry := range entries {
 		items = append(items, cloudEntryToAPI(entry, true))
 	}
-	c.JSON(http.StatusOK, api.CloudStorageEntryListResponse{Path: dir, Items: items})
+	resp := api.CloudStorageEntryListResponse{Path: dir, Items: items}
+	if storage.IsMediaServer(row.Kind) && dir != "" {
+		ctx2, cancel2 := context.WithTimeout(c.Request.Context(), cloudStorageTestTimeout)
+		defer cancel2()
+		if crumbs, crumbErr := s.storages.Breadcrumbs(ctx2, cfg, dir); crumbErr == nil {
+			apiCrumbs := make([]api.CloudStorageBreadcrumb, 0, len(crumbs))
+			for _, crumb := range crumbs {
+				apiCrumbs = append(apiCrumbs, api.CloudStorageBreadcrumb{Name: crumb.Name, Path: crumb.Path})
+			}
+			resp.Breadcrumbs = &apiCrumbs
+		}
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 func (s *Server) handleScanCloudStorageMedia(c *gin.Context) {
@@ -628,7 +676,7 @@ func (s *Server) handleScanCloudStorageMedia(c *gin.Context) {
 				queue = append(queue, entry.Path)
 				continue
 			}
-			mt := storage.MediaTypeForPath(entry.Name)
+			mt := storage.EntryMediaType(entry)
 			accept := false
 			if category == libraryCategoryWatch {
 				accept = mt == libraryMediaVOD
@@ -672,89 +720,76 @@ func minInt(a, b int) int {
 	return b
 }
 
-// handleCloudFileStream streams a cloud-backed room file. By default bytes
-// flow through the server with Range support; when direct playback is enabled
-// and the provider can build a public/presigned URL, it redirects there.
-func (s *Server) handleCloudFileStream(c *gin.Context) {
-	user, _ := currentUser(c)
-	r, ok := s.roomByCode(c)
-	if !ok {
-		return
-	}
-	if _, ok := s.requireMember(c, r.ID, user.ID); !ok {
-		return
-	}
-	fileID, err := uuid.Parse(c.Param("fileId"))
-	if err != nil {
-		abortError(c, http.StatusNotFound, "file_not_found", "文件不存在")
-		return
-	}
+func (s *Server) roomFileCloudStorage(c *gin.Context, file db.RoomFile) (db.CloudStorage, storage.Config, bool) {
 	ctx := c.Request.Context()
-	file, err := s.queries.GetRoomFile(ctx, db.GetRoomFileParams{ID: fileID, RoomID: r.ID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		abortError(c, http.StatusNotFound, "file_not_found", "文件不存在")
-		return
-	}
-	if err != nil {
-		s.log.Error("get cloud room file", "error", err)
-		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
-		return
-	}
 	if file.Kind != libraryKindItem || file.Source != librarySourceStorage || file.RemotePath == nil || *file.RemotePath == "" {
 		abortError(c, http.StatusNotFound, "file_not_found", "文件不存在")
-		return
+		return db.CloudStorage{}, storage.Config{}, false
 	}
 	if file.StorageID == nil {
 		abortError(c, http.StatusGone, "cloud_storage_gone", "云存储连接已失效，请重新添加该文件")
-		return
+		return db.CloudStorage{}, storage.Config{}, false
 	}
-	storageID := *file.StorageID
-	row, err := s.queries.GetCloudStorageByID(ctx, storageID)
+	row, err := s.queries.GetCloudStorageByID(ctx, *file.StorageID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		abortError(c, http.StatusGone, "cloud_storage_gone", "云存储连接已失效，请重新添加该文件")
-		return
+		return db.CloudStorage{}, storage.Config{}, false
 	}
 	if err != nil {
-		s.log.Error("get cloud storage for stream", "error", err)
+		s.log.Error("get cloud storage for room file", "error", err)
 		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
-		return
+		return db.CloudStorage{}, storage.Config{}, false
 	}
 	cfg, err := s.cloudStorageConfig(row)
 	if err != nil {
 		abortError(c, http.StatusBadGateway, "cloud_storage_unavailable", "云存储凭据无法读取，请重新配置连接")
-		return
+		return db.CloudStorage{}, storage.Config{}, false
 	}
-	remotePath := *file.RemotePath
-	if file.Direct {
-		if directURL, ok := s.storages.DirectURL(ctx, cfg, remotePath); ok {
-			c.Redirect(http.StatusFound, directURL)
-			return
-		}
-		// Direct playback is unavailable (e.g. WebDAV/OpenList without a
-		// public prefix); fall back to server streaming.
+	return row, cfg, true
+}
+
+func (s *Server) loadRoomFileForMember(c *gin.Context) (db.Room, db.RoomFile, bool) {
+	user, _ := currentUser(c)
+	r, ok := s.roomByCode(c)
+	if !ok {
+		return db.Room{}, db.RoomFile{}, false
 	}
-	rangeHeader := c.GetHeader("Range")
-	if c.Request.Method == http.MethodHead && rangeHeader == "" {
-		// Probe only the first byte for HEAD so checking availability does not
-		// start a full-object download.
-		rangeHeader = "bytes=0-0"
+	if _, ok := s.requireMember(c, r.ID, user.ID); !ok {
+		return db.Room{}, db.RoomFile{}, false
 	}
-	stream, err := s.storages.Open(ctx, cfg, remotePath, rangeHeader)
+	fileID, err := uuid.Parse(c.Param("fileId"))
 	if err != nil {
-		switch {
-		case errors.Is(err, storage.ErrNotFound):
-			abortError(c, http.StatusNotFound, "cloud_file_not_found", "云端文件不存在或已移动")
-		case errors.Is(err, storage.ErrPermission):
-			abortError(c, http.StatusBadGateway, "cloud_storage_auth", "云存储认证失败或没有访问权限")
-		case errors.Is(err, storage.ErrInvalidConfig):
-			abortError(c, http.StatusBadGateway, "cloud_storage_config", "云存储连接配置不正确")
-		default:
-			s.log.Warn("open cloud room file", "storageId", storageID, "error", err)
-			abortError(c, http.StatusBadGateway, "cloud_storage_upstream", "云存储访问失败，请稍后重试")
-		}
-		return
+		abortError(c, http.StatusNotFound, "file_not_found", "文件不存在")
+		return db.Room{}, db.RoomFile{}, false
 	}
-	defer stream.Body.Close()
+	file, err := s.queries.GetRoomFile(c.Request.Context(), db.GetRoomFileParams{ID: fileID, RoomID: r.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		abortError(c, http.StatusNotFound, "file_not_found", "文件不存在")
+		return db.Room{}, db.RoomFile{}, false
+	}
+	if err != nil {
+		s.log.Error("get room file", "error", err)
+		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
+		return db.Room{}, db.RoomFile{}, false
+	}
+	return r, file, true
+}
+
+func writeCloudStreamError(c *gin.Context, s *Server, err error) {
+	switch {
+	case errors.Is(err, storage.ErrNotFound):
+		abortError(c, http.StatusNotFound, "cloud_file_not_found", "云端文件不存在或已移动")
+	case errors.Is(err, storage.ErrPermission):
+		abortError(c, http.StatusBadGateway, "cloud_storage_auth", "云存储认证失败或没有访问权限")
+	case errors.Is(err, storage.ErrInvalidConfig):
+		abortError(c, http.StatusBadRequest, "invalid_cloud_file", "云端文件路径或配置不正确")
+	default:
+		s.log.Warn("cloud room file stream failed", "error", err)
+		abortError(c, http.StatusBadGateway, "cloud_storage_upstream", "云存储访问失败，请稍后重试")
+	}
+}
+
+func writeUpstreamStream(c *gin.Context, stream *storage.Stream, fallbackName string) {
 	if stream.StatusCode == http.StatusRequestedRangeNotSatisfiable {
 		if stream.ContentRange != "" {
 			c.Header("Content-Range", stream.ContentRange)
@@ -764,7 +799,7 @@ func (s *Server) handleCloudFileStream(c *gin.Context) {
 	}
 	contentType := strings.TrimSpace(stream.ContentType)
 	if contentType == "" || strings.Contains(strings.ToLower(contentType), "text/html") {
-		if guess := mime.TypeByExtension(strings.ToLower(path.Ext(remotePath))); guess != "" {
+		if guess := mime.TypeByExtension(strings.ToLower(path.Ext(fallbackName))); guess != "" {
 			contentType = guess
 		} else {
 			contentType = "application/octet-stream"
@@ -810,4 +845,246 @@ func (s *Server) handleCloudFileStream(c *gin.Context) {
 			return
 		}
 	}
+}
+
+func cloudHLSProxyURL(roomCode string, fileID uuid.UUID, upstream, token string) string {
+	q := url.Values{}
+	q.Set("url", upstream)
+	if token != "" {
+		q.Set("token", token)
+	}
+	return "/api/v1/rooms/" + roomCode + "/files/" + fileID.String() + "/hls?" + q.Encode()
+}
+
+func (s *Server) writeRewriteHLSPlaylist(c *gin.Context, roomCode string, fileID uuid.UUID, cfg storage.Config, pl *storage.MediaPlaylist) {
+	token := requestToken(c)
+	rewritten := storage.RewriteMediaPlaylist(pl.Body, pl.BaseURL, func(abs *url.URL) string {
+		upstream, ok := storage.MediaTargetURL(cfg, abs.String())
+		if !ok {
+			return storage.CleanMediaTargetURL(abs)
+		}
+		return cloudHLSProxyURL(roomCode, fileID, upstream, token)
+	})
+	contentType := strings.TrimSpace(pl.ContentType)
+	if contentType == "" {
+		contentType = "application/vnd.apple.mpegurl"
+	}
+	c.Header("Content-Type", contentType)
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Content-Length", fmt.Sprintf("%d", len(rewritten)))
+	c.Status(http.StatusOK)
+	if c.Request.Method != http.MethodHead {
+		_, _ = c.Writer.Write(rewritten)
+	}
+}
+
+// handleCloudFileStream streams a cloud-backed room file. By default bytes
+// flow through the server with Range support; when direct playback is enabled
+// and the provider can build a public/presigned URL, it redirects there.
+// Emby/Jellyfin streams always stay proxied and can switch to media-server
+// HLS/audio transcoding fallback when requested.
+func (s *Server) handleCloudFileStream(c *gin.Context) {
+	r, file, ok := s.loadRoomFileForMember(c)
+	if !ok {
+		return
+	}
+	row, cfg, ok := s.roomFileCloudStorage(c, file)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	remotePath := *file.RemotePath
+	rangeHeader := c.GetHeader("Range")
+	if c.Request.Method == http.MethodHead && rangeHeader == "" {
+		rangeHeader = "bytes=0-0"
+	}
+	if storage.IsMediaServer(row.Kind) {
+		_, mediaType, _, parsed := storage.ParseMediaServerPath(remotePath)
+		if !parsed {
+			abortError(c, http.StatusBadRequest, "invalid_cloud_file", "云端文件路径不正确")
+			return
+		}
+		if mediaType == libraryMediaVOD && c.Query("hls") == "1" {
+			timeoutCtx, cancel := context.WithTimeout(ctx, cloudStorageScanTimeout)
+			defer cancel()
+			pl, err := s.storages.OpenHLSMaster(timeoutCtx, cfg, remotePath)
+			if err != nil {
+				writeCloudStreamError(c, s, err)
+				return
+			}
+			s.writeRewriteHLSPlaylist(c, r.Code, file.ID, cfg, pl)
+			return
+		}
+		var stream *storage.Stream
+		var err error
+		if mediaType == libraryMediaAudio && c.Query("transcode") == "1" {
+			stream, err = s.storages.OpenMediaAudioTranscode(ctx, cfg, remotePath, rangeHeader)
+		} else {
+			stream, err = s.storages.Open(ctx, cfg, remotePath, rangeHeader)
+		}
+		if err != nil {
+			writeCloudStreamError(c, s, err)
+			return
+		}
+		defer stream.Body.Close()
+		writeUpstreamStream(c, stream, remotePath)
+		return
+	}
+	if file.Direct {
+		if directURL, ok := s.storages.DirectURL(ctx, cfg, remotePath); ok {
+			c.Redirect(http.StatusFound, directURL)
+			return
+		}
+		// Direct playback is unavailable (e.g. WebDAV/OpenList without a
+		// public prefix); fall back to server streaming.
+	}
+	stream, err := s.storages.Open(ctx, cfg, remotePath, rangeHeader)
+	if err != nil {
+		writeCloudStreamError(c, s, err)
+		return
+	}
+	defer stream.Body.Close()
+	writeUpstreamStream(c, stream, remotePath)
+}
+
+func (s *Server) handleCloudFileHLS(c *gin.Context) {
+	_, file, ok := s.loadRoomFileForMember(c)
+	if !ok {
+		return
+	}
+	row, cfg, ok := s.roomFileCloudStorage(c, file)
+	if !ok {
+		return
+	}
+	if !storage.IsMediaServer(row.Kind) {
+		abortError(c, http.StatusNotFound, "file_not_found", "文件不存在")
+		return
+	}
+	rawTarget := strings.TrimSpace(c.Query("url"))
+	if rawTarget == "" {
+		abortError(c, http.StatusBadRequest, "invalid_url", "缺少代理地址")
+		return
+	}
+	timeoutCtx, cancel := context.WithTimeout(c.Request.Context(), cloudStorageScanTimeout)
+	defer cancel()
+	asset, err := s.storages.OpenHLSAsset(timeoutCtx, cfg, rawTarget, c.GetHeader("Range"))
+	if err != nil {
+		if errors.Is(err, storage.ErrInvalidConfig) {
+			abortError(c, http.StatusBadRequest, "invalid_url", "代理地址不正确")
+			return
+		}
+		writeCloudStreamError(c, s, err)
+		return
+	}
+	if asset.Playlist != nil {
+		s.writeRewriteHLSPlaylist(c, fileRoomCode(c), file.ID, cfg, asset.Playlist)
+		return
+	}
+	if asset.Stream == nil {
+		abortError(c, http.StatusBadGateway, "cloud_storage_upstream", "媒体服务器响应为空")
+		return
+	}
+	defer asset.Stream.Body.Close()
+	writeUpstreamStream(c, asset.Stream, c.Query("url"))
+}
+
+// fileRoomCode reads the room code route param (used by HLS playlist rewrite).
+func fileRoomCode(c *gin.Context) string {
+	return c.Param("code")
+}
+
+func (s *Server) handleCloudFileCover(c *gin.Context) {
+	_, file, ok := s.loadRoomFileForMember(c)
+	if !ok {
+		return
+	}
+	row, cfg, ok := s.roomFileCloudStorage(c, file)
+	if !ok {
+		return
+	}
+	if !storage.IsMediaServer(row.Kind) {
+		abortError(c, http.StatusNotFound, "file_not_found", "封面不存在")
+		return
+	}
+	timeoutCtx, cancel := context.WithTimeout(c.Request.Context(), cloudStorageTestTimeout)
+	defer cancel()
+	img, contentType, err := s.storages.FetchImage(timeoutCtx, cfg, *file.RemotePath, 160)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			abortError(c, http.StatusNotFound, "cover_not_found", "封面不存在")
+			return
+		}
+		writeCloudStreamError(c, s, err)
+		return
+	}
+	c.Header("Cache-Control", "private, max-age=3600")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Data(http.StatusOK, contentType, img)
+}
+
+func (s *Server) handleCloudStorageImage(c *gin.Context) {
+	_, row, ok := s.loadOwnedCloudStorage(c)
+	if !ok {
+		return
+	}
+	if !storage.IsMediaServer(row.Kind) {
+		abortError(c, http.StatusNotFound, "image_not_found", "图像不存在")
+		return
+	}
+	rel := strings.TrimSpace(c.Query("path"))
+	if rel == "" {
+		abortError(c, http.StatusBadRequest, "invalid_path", "缺少媒体路径")
+		return
+	}
+	cfg, err := s.cloudStorageConfig(row)
+	if err != nil {
+		abortError(c, http.StatusInternalServerError, "storage_credential_error", "云存储凭据无法读取，请重新编辑连接")
+		return
+	}
+	timeoutCtx, cancel := context.WithTimeout(c.Request.Context(), cloudStorageTestTimeout)
+	defer cancel()
+	img, contentType, err := s.storages.FetchImage(timeoutCtx, cfg, rel, 160)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			abortError(c, http.StatusNotFound, "image_not_found", "封面不存在")
+			return
+		}
+		if errors.Is(err, storage.ErrInvalidConfig) {
+			abortError(c, http.StatusBadRequest, "invalid_path", "媒体路径不正确")
+			return
+		}
+		writeCloudStorageError(c, s, err)
+		return
+	}
+	c.Header("Cache-Control", "private, max-age=3600")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Data(http.StatusOK, contentType, img)
+}
+
+func (s *Server) handleCloudRoomFileLyric(c *gin.Context) {
+	_, file, ok := s.loadRoomFileForMember(c)
+	if !ok {
+		return
+	}
+	row, cfg, ok := s.roomFileCloudStorage(c, file)
+	if !ok {
+		return
+	}
+	if !storage.IsMediaServer(row.Kind) {
+		c.JSON(http.StatusOK, map[string]string{"lyric": ""})
+		return
+	}
+	timeoutCtx, cancel := context.WithTimeout(c.Request.Context(), cloudStorageScanTimeout)
+	defer cancel()
+	lyric, err := s.storages.FetchLyrics(timeoutCtx, cfg, *file.RemotePath)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			c.JSON(http.StatusOK, map[string]string{"lyric": ""})
+			return
+		}
+		writeCloudStreamError(c, s, err)
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"lyric": lyric})
 }

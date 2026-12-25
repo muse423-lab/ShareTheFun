@@ -17,6 +17,7 @@ import (
 	"sharethefun/server/internal/bindingbox"
 	"sharethefun/server/internal/config"
 	"sharethefun/server/internal/db"
+	"sharethefun/server/internal/hongguo"
 	"sharethefun/server/internal/mediaproxy"
 	"sharethefun/server/internal/netease"
 	"sharethefun/server/internal/qqmusic"
@@ -28,20 +29,21 @@ import (
 
 // Server wires HTTP handlers to their dependencies.
 type Server struct {
-	cfg      config.Config
-	log      *slog.Logger
-	pool     *pgxpool.Pool
-	queries  *db.Queries
-	sessions *session.Manager
-	rdb      *redis.Client
-	hub      *realtime.Hub
-	activity *activity.Service
-	relay    *relay.Service
-	proxy    *mediaproxy.Proxy
-	bilibili *bilibili.Client
-	netease  *netease.Client
-	qqmusic  *qqmusic.Client
-	storages *storage.Service
+	cfg       config.Config
+	log       *slog.Logger
+	pool      *pgxpool.Pool
+	queries   *db.Queries
+	sessions  *session.Manager
+	rdb       *redis.Client
+	hub       *realtime.Hub
+	activity  *activity.Service
+	relay     *relay.Service
+	proxy     *mediaproxy.Proxy
+	bilibili  *bilibili.Client
+	netease   *netease.Client
+	qqmusic   *qqmusic.Client
+	storages  *storage.Service
+	hongguo   hongguo.Provider
 
 	iptvMu    sync.Mutex
 	iptvCache map[string]iptvCacheEntry
@@ -65,19 +67,34 @@ func NewServer(
 	activitySvc *activity.Service,
 	relaySvc *relay.Service,
 ) *Server {
+	if activitySvc != nil && queries != nil {
+		activitySvc.SetWatchNextResolver(newWatchNextResolver(queries, log))
+	}
 	return &Server{
 		cfg: cfg, log: log, pool: pool, queries: queries, sessions: sessions, rdb: rdb,
 		hub: hub, activity: activitySvc, relay: relaySvc, proxy: mediaproxy.New(),
-		bilibili: bilibili.NewClient(),
-		netease:  netease.NewClient(),
-		qqmusic:  qqmusic.NewClient(),
-		storages: storage.New(),
+		bilibili:  bilibili.NewClient(),
+		netease:   netease.NewClient(),
+		qqmusic:   qqmusic.NewClient(),
+		storages:  storage.New(),
+		hongguo:   newHongguoProvider(cfg, log),
 
 		iptvCache: make(map[string]iptvCacheEntry),
 
 		bindingBox:      bindingbox.New(cfg.BindingSecret),
 		bindingSessions: make(map[string]*pendingBinding),
 		searchCache:     make(map[string]searchCacheEntry),
+	}
+}
+
+// Close releases long-lived resources such as the headless browser used by
+// the Hongguo web provider.
+func (s *Server) Close() {
+	if s == nil {
+		return
+	}
+	if closer, ok := s.hongguo.(interface{ Close() error }); ok {
+		_ = closer.Close()
 	}
 }
 
@@ -103,8 +120,10 @@ func (s *Server) Router() *gin.Engine {
 			auth.POST("/register", s.handleRegister)
 			auth.POST("/login", s.handleLogin)
 			auth.POST("/logout", s.handleLogout)
-			auth.GET("/me", s.authRequired(), s.handleMe)
 		}
+		// Session lookups happen on every page load; only credential-changing
+		// endpoints are rate limited by the auth group above.
+		v1.GET("/auth/me", s.authRequired(), s.handleMe)
 
 		authed := v1.Group("")
 		authed.Use(s.authRequired())
@@ -117,12 +136,15 @@ func (s *Server) Router() *gin.Engine {
 			authed.POST("/auth/me/bindings/:platform/qr", s.handleStartBindingQR)
 			authed.GET("/auth/me/bindings/:platform/qr/:sessionId", s.handlePollBindingQR)
 			authed.POST("/auth/me/bindings/:platform/qr/:sessionId/captcha", s.handleSubmitBindingCaptcha)
+			authed.POST("/auth/me/bindings/hongguo/sms/send", s.rateLimit("hongguo-sms", 5, time.Minute), s.handleHongguoSmsSendCode)
+			authed.POST("/auth/me/bindings/hongguo/sms/login", s.handleHongguoSmsLogin)
 			authed.GET("/auth/me/storages", s.handleListCloudStorages)
 			authed.POST("/auth/me/storages", s.handleCreateCloudStorage)
 			authed.PATCH("/auth/me/storages/:storageId", s.handleUpdateCloudStorage)
 			authed.DELETE("/auth/me/storages/:storageId", s.handleDeleteCloudStorage)
 			authed.POST("/auth/me/storages/:storageId/test", s.handleTestCloudStorage)
 			authed.GET("/auth/me/storages/:storageId/entries", s.handleListCloudStorageEntries)
+			authed.GET("/auth/me/storages/:storageId/image", s.handleCloudStorageImage)
 			authed.GET("/auth/me/storages/:storageId/scan", s.handleScanCloudStorageMedia)
 			authed.GET("/auth/me/storages/:storageId/search", s.rateLimit("cloud-search", 60, time.Minute), s.handleSearchCloudStorageMedia)
 			authed.POST("/invites/:token/open", s.handleOpenRoomInvite)
@@ -144,6 +166,12 @@ func (s *Server) Router() *gin.Engine {
 			authed.GET("/qqmusic/search", s.rateLimit("search", 60, time.Minute), s.handleQQMusicSearch)
 			authed.GET("/qqmusic/play", s.handleQQMusicPlay)
 			authed.GET("/qqmusic/lyric", s.handleQQMusicLyric)
+			authed.GET("/hongguo/config", s.handleHongguoConfig)
+			authed.GET("/hongguo/search", s.rateLimit("search", 60, time.Minute), s.handleHongguoSearch)
+			authed.GET("/hongguo/episodes", s.handleHongguoEpisodes)
+			authed.GET("/hongguo/play", s.handleHongguoPlay)
+			authed.GET("/hongguo/media/:token", s.handleHongguoMedia)
+			authed.HEAD("/hongguo/media/:token", s.handleHongguoMedia)
 			authed.GET("/iptv/channels", s.handleIptvChannels)
 			authed.GET("/rtc/ice", s.handleRTCIce)
 			authed.GET("/relay/:file", s.handleRelayGet)
@@ -179,6 +207,9 @@ func (s *Server) Router() *gin.Engine {
 				rooms.GET("/:code/files", s.handleListRoomFiles)
 				rooms.GET("/:code/files/:fileId/stream", s.handleCloudFileStream)
 				rooms.HEAD("/:code/files/:fileId/stream", s.handleCloudFileStream)
+				rooms.GET("/:code/files/:fileId/hls", s.handleCloudFileHLS)
+				rooms.GET("/:code/files/:fileId/cover", s.handleCloudFileCover)
+				rooms.GET("/:code/files/:fileId/lyric", s.handleCloudRoomFileLyric)
 				rooms.POST("/:code/files/folders", s.handleCreateRoomFolder)
 				rooms.POST("/:code/files/items", s.handleCreateRoomItem)
 				rooms.PATCH("/:code/files/:fileId", s.handleRenameRoomFile)

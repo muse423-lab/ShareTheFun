@@ -29,6 +29,12 @@ export function detectMediaFormat(rawUrl: string, opts: { live?: boolean } = {})
   } catch {
     // keep raw string
   }
+  try {
+    const parsed = new URL(rawUrl, "http://localhost");
+    if (parsed.searchParams.get("hls") === "1") return "hls";
+  } catch {
+    // keep raw string
+  }
   const lower = (cloudName || pathname).toLowerCase();
   if (lower.endsWith(".m3u8")) return "hls";
   if (lower.endsWith(".flv")) return "flv";
@@ -46,9 +52,35 @@ export function isCloudStreamUrl(rawUrl: string): boolean {
   return /^\/api\/v1\/rooms\/[^/]+\/files\/[^/\s]+\/stream(?:\?|$)/.test(rawUrl);
 }
 
+/** Prepared Hongguo episodes stream from a same-origin server endpoint. */
+export function isHongguoMediaUrl(rawUrl: string): boolean {
+  return /^\/api\/v1\/hongguo\/media\/[0-9a-f]{32,64}$/.test(rawUrl.split("?")[0]);
+}
+
+/** Append a query parameter to a relative or absolute URL. */
+export function appendQueryParam(rawUrl: string, key: string, value: string): string {
+  const sep = rawUrl.includes("?") ? "&" : "?";
+  return `${rawUrl}${sep}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+}
+
+/** Attach the JWT to same-origin API media/cover URLs when rendered by <img>. */
+export function withMediaAuth(rawUrl: string): string {
+  if (!rawUrl) return rawUrl;
+  if (rawUrl.startsWith("/api/v1/")) {
+    try {
+      const parsed = new URL(rawUrl, "http://localhost");
+      if (parsed.searchParams.has("token")) return rawUrl;
+    } catch {
+      // fall through to append
+    }
+    return withAuthToken(rawUrl);
+  }
+  return rawUrl;
+}
+
 /** URLs served by this server itself (relay uploads and cloud file streams). */
 export function isLocalMediaUrl(rawUrl: string): boolean {
-  return isRelayUrl(rawUrl) || isCloudStreamUrl(rawUrl);
+  return isRelayUrl(rawUrl) || isCloudStreamUrl(rawUrl) || isHongguoMediaUrl(rawUrl);
 }
 
 /**

@@ -18,6 +18,7 @@ import (
 	"sharethefun/server/internal/api"
 	"sharethefun/server/internal/bilibili"
 	"sharethefun/server/internal/db"
+	"sharethefun/server/internal/hongguo"
 	"sharethefun/server/internal/qqmusic"
 	"sharethefun/server/internal/storage"
 )
@@ -39,6 +40,7 @@ const (
 	librarySourceNetease      = "netease"
 	librarySourceQQ           = "qq"
 	librarySourceStorage      = "storage"
+	librarySourceHongguo      = "hongguo"
 	relayURLPrefix            = "/api/v1/relay/"
 	maxListenDirectoryEntries = 500
 )
@@ -49,6 +51,10 @@ func cloudStreamURL(roomCode string, fileID uuid.UUID, fileName string) string {
 		raw += "?name=" + url.QueryEscape(fileName)
 	}
 	return raw
+}
+
+func cloudCoverURL(roomCode string, fileID uuid.UUID) string {
+	return "/api/v1/rooms/" + roomCode + "/files/" + fileID.String() + "/cover"
 }
 
 func normalizeLibraryName(raw string) (string, error) {
@@ -119,28 +125,32 @@ func toAPIRoomFile(f db.RoomFile) api.RoomFile {
 		source = librarySourceURL
 	}
 	return api.RoomFile{
-		Id:          f.ID.String(),
-		RoomId:      f.RoomID.String(),
-		ParentId:    parentID,
-		Kind:        f.Kind,
-		Name:        f.Name,
-		Category:    f.Category,
-		MediaType:   mediaType,
-		Url:         fileURL,
-		Duration:    f.Duration,
-		Direct:      f.Direct,
-		Source:      source,
-		Bvid:        f.Bvid,
-		Cid:         f.Cid,
-		NeteaseId:   f.NeteaseID,
-		QqMid:       f.QqMid,
-		LiveRoomId:  f.LiveRoomID,
-		Artist:      f.Artist,
-		Cover:       f.Cover,
-		StorageId:   uuidPtrString(f.StorageID),
-		StorageName: f.StorageName,
-		RemotePath:  f.RemotePath,
-		CreatedAt:   f.CreatedAt.UTC(),
+		Id:               f.ID.String(),
+		RoomId:           f.RoomID.String(),
+		ParentId:         parentID,
+		Kind:             f.Kind,
+		Name:             f.Name,
+		Category:         f.Category,
+		MediaType:        mediaType,
+		Url:              fileURL,
+		Duration:         f.Duration,
+		Direct:           f.Direct,
+		Source:           source,
+		Bvid:             f.Bvid,
+		Cid:              f.Cid,
+		NeteaseId:        f.NeteaseID,
+		QqMid:            f.QqMid,
+		LiveRoomId:       f.LiveRoomID,
+		Artist:           f.Artist,
+		Album:            f.Album,
+		Cover:            f.Cover,
+		StorageId:        uuidPtrString(f.StorageID),
+		StorageName:      f.StorageName,
+		StorageType:      f.StorageKind,
+		RemotePath:       f.RemotePath,
+		HongguoDramaId:   f.HongguoDramaID,
+		HongguoEpisodeId: f.HongguoEpisodeID,
+		CreatedAt:        f.CreatedAt.UTC(),
 	}
 }
 
@@ -311,6 +321,33 @@ func (s *Server) handleCreateRoomFolder(c *gin.Context) {
 	c.JSON(http.StatusCreated, toAPIRoomFile(folder))
 }
 
+// normalizeHongguoItemSource validates a Hongguo room item creation request.
+// It returns normalized drama/episode ids and the canonical page URL, or a 400
+// error code/message. The request url is ignored: Hongguo room items must
+// never persist a resolved playback address, only the stable page URL
+// generated from the drama and episode ids.
+func normalizeHongguoItemSource(req api.RoomItemCreateRequest, mediaType string) (dramaID, episodeID, mediaURL, code, message string) {
+	if mediaType != libraryMediaVOD {
+		return "", "", "", "invalid_media_type", "红果短剧只能作为视频点播添加"
+	}
+	if req.Direct != nil && *req.Direct {
+		return "", "", "", "invalid_input", "红果短剧不支持直连播放"
+	}
+	if req.HongguoDramaId != nil {
+		dramaID = strings.TrimSpace(*req.HongguoDramaId)
+	}
+	if req.HongguoEpisodeId != nil {
+		episodeID = strings.TrimSpace(*req.HongguoEpisodeId)
+	}
+	if !hongguo.ValidID(dramaID) || !hongguo.ValidID(episodeID) {
+		return "", "", "", "invalid_hongguo", "红果短剧信息不正确"
+	}
+	if strings.HasPrefix(strings.TrimSpace(req.Url), relayURLPrefix) {
+		return "", "", "", "invalid_url", "红果短剧链接格式不正确"
+	}
+	return dramaID, episodeID, hongguo.DramaURL(dramaID, episodeID), "", ""
+}
+
 func (s *Server) handleCreateRoomItem(c *gin.Context) {
 	user, _ := currentUser(c)
 	r, ok := s.roomByCode(c)
@@ -325,6 +362,10 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_request", "请求格式不正确")
 		return
 	}
+	source := librarySourceURL
+	if req.Source != nil && strings.TrimSpace(*req.Source) != "" {
+		source = strings.TrimSpace(*req.Source)
+	}
 	name, err := normalizeLibraryName(req.Name)
 	if err != nil {
 		abortError(c, http.StatusBadRequest, "invalid_name", err.Error())
@@ -335,13 +376,9 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_media_type", "媒体类型只能是 vod、live、audio 或 lyric")
 		return
 	}
-	source := librarySourceURL
-	if req.Source != nil && strings.TrimSpace(*req.Source) != "" {
-		source = strings.TrimSpace(*req.Source)
-	}
 	if source != librarySourceURL && source != librarySourceBilibili && source != librarySourceNetease &&
-		source != librarySourceQQ && source != librarySourceStorage {
-		abortError(c, http.StatusBadRequest, "invalid_source", "媒体来源只能是 url、bilibili、netease、qq 或 storage")
+		source != librarySourceQQ && source != librarySourceStorage && source != librarySourceHongguo {
+		abortError(c, http.StatusBadRequest, "invalid_source", "媒体来源只能是 url、bilibili、netease、qq、storage 或 hongguo")
 		return
 	}
 	var bilibiliBvid *string
@@ -349,6 +386,8 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 	var bilibiliLiveID *int64
 	var neteaseID *int64
 	var qqMid *string
+	var hongguoDramaID *string
+	var hongguoEpisodeID *string
 	if source == librarySourceBilibili {
 		if mediaType == libraryMediaLive {
 			if req.LiveRoomId == nil || *req.LiveRoomId <= 0 {
@@ -437,11 +476,23 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		}
 		req.Url = rawURL
 	}
+	if source == librarySourceHongguo {
+		dramaID, episodeID, mediaURL, code, msg := normalizeHongguoItemSource(req, mediaType)
+		if code != "" {
+			abortError(c, http.StatusBadRequest, code, msg)
+			return
+		}
+		hongguoDramaID = &dramaID
+		hongguoEpisodeID = &episodeID
+		req.Url = mediaURL
+	}
 	itemID := uuid.New()
 	var storageID *uuid.UUID
 	var storageName *string
+	var storageKind *string
 	var remotePath *string
 	mediaURL := ""
+	var storageKindValue string
 	if source == librarySourceStorage {
 		if mediaType == libraryMediaLive {
 			abortError(c, http.StatusBadRequest, "invalid_media_type", "云存储内容只能作为视频点播、音频或歌词添加")
@@ -475,13 +526,16 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 			abortError(c, http.StatusBadRequest, "invalid_storage_path", "云端文件路径不正确")
 			return
 		}
-		if !storage.MediaTypeMatches(mediaType, normalized) {
+		if !storage.MediaTypeMatchesKind(row.Kind, mediaType, normalized) {
 			abortError(c, http.StatusBadRequest, "invalid_media_type", "云端文件类型与媒体类型不匹配")
 			return
 		}
 		storageID = &sid
 		nameCopy := row.Name
 		storageName = &nameCopy
+		kindCopy := row.Kind
+		storageKind = &kindCopy
+		storageKindValue = row.Kind
 		pathCopy := normalized
 		remotePath = &pathCopy
 		mediaURL = cloudStreamURL(r.Code, itemID, storage.BaseName(normalized))
@@ -511,13 +565,15 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 	if !s.ensureListenDirectoryCapacity(c, r.ID, category, parentID) {
 		return
 	}
-	// Direct playback only applies to remote links; relay uploads are served
-	// by this server anyway and always stay in proxy/same-origin mode.
+	// Direct playback only applies to remote links; relay uploads and Hongguo
+	// short-drama entries always stay in proxy/same-origin mode.
 	direct := false
-	if req.Direct != nil && !strings.HasPrefix(mediaURL, relayURLPrefix) {
+	if storage.IsMediaServer(storageKindValue) || source == librarySourceHongguo {
+		direct = false
+	} else if req.Direct != nil && !strings.HasPrefix(mediaURL, relayURLPrefix) {
 		direct = *req.Direct
 	}
-	var artistPtr, coverPtr *string
+	var artistPtr, albumPtr, coverPtr *string
 	if req.Artist != nil {
 		artist := strings.TrimSpace(*req.Artist)
 		if utf8.RuneCountInString(artist) > 200 {
@@ -526,6 +582,16 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		}
 		if artist != "" {
 			artistPtr = &artist
+		}
+	}
+	if req.Album != nil {
+		album := strings.TrimSpace(*req.Album)
+		if utf8.RuneCountInString(album) > 200 {
+			abortError(c, http.StatusBadRequest, "invalid_album", "专辑名不能超过 200 个字符")
+			return
+		}
+		if album != "" {
+			albumPtr = &album
 		}
 	}
 	if req.Cover != nil {
@@ -539,29 +605,37 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 			coverPtr = &cover
 		}
 	}
+	if storage.IsMediaServer(storageKindValue) && mediaType == libraryMediaAudio {
+		coverURL := cloudCoverURL(r.Code, itemID)
+		coverPtr = &coverURL
+	}
 	createdBy := user.ID
 	item, err := s.queries.CreateRoomItem(c.Request.Context(), db.CreateRoomItemParams{
-		ID:          itemID,
-		RoomID:      r.ID,
-		ParentID:    parentID,
-		Name:        name,
-		Category:    category,
-		MediaType:   &mediaType,
-		Url:         &mediaURL,
-		Duration:    duration,
-		Direct:      direct,
-		Source:      source,
-		Bvid:        bilibiliBvid,
-		Cid:         bilibiliCid,
-		NeteaseID:   neteaseID,
-		QqMid:       qqMid,
-		LiveRoomID:  bilibiliLiveID,
-		Artist:      artistPtr,
-		Cover:       coverPtr,
-		CreatedBy:   &createdBy,
-		StorageID:   storageID,
-		StorageName: storageName,
-		RemotePath:  remotePath,
+		ID:               itemID,
+		RoomID:           r.ID,
+		ParentID:         parentID,
+		Name:             name,
+		Category:         category,
+		MediaType:        &mediaType,
+		Url:              &mediaURL,
+		Duration:         duration,
+		Direct:           direct,
+		Source:           source,
+		Bvid:             bilibiliBvid,
+		Cid:              bilibiliCid,
+		NeteaseID:        neteaseID,
+		QqMid:            qqMid,
+		LiveRoomID:       bilibiliLiveID,
+		Artist:           artistPtr,
+		Album:            albumPtr,
+		Cover:            coverPtr,
+		CreatedBy:        &createdBy,
+		StorageID:        storageID,
+		StorageName:      storageName,
+		StorageKind:      storageKind,
+		RemotePath:       remotePath,
+		HongguoDramaID:   hongguoDramaID,
+		HongguoEpisodeID: hongguoEpisodeID,
 	})
 	if err != nil {
 		s.log.Error("create room item", "error", err)

@@ -55,6 +55,19 @@ func normalizeMediaSource(source, bvid string, cid int64) (string, string, int64
 	}
 }
 
+func normalizeStorageType(raw string) (string, error) {
+	switch strings.TrimSpace(raw) {
+	case "":
+		return "", nil
+	case "emby":
+		return "emby", nil
+	case "jellyfin":
+		return "jellyfin", nil
+	default:
+		return "", userErr("invalid_storage_type", "不支持的媒体服务器类型")
+	}
+}
+
 func validBVChars(s string) bool {
 	for i, r := range s {
 		if i < 2 {

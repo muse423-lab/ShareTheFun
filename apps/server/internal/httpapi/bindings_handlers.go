@@ -16,6 +16,7 @@ import (
 
 	"sharethefun/server/internal/api"
 	"sharethefun/server/internal/db"
+	"sharethefun/server/internal/hongguo"
 	"sharethefun/server/internal/netease"
 	"sharethefun/server/internal/qqmusic"
 	"sharethefun/server/internal/room"
@@ -89,6 +90,9 @@ func (s *Server) checkBindingStatus(ctx context.Context, platform, credential st
 		ok, err = s.netease.CheckLogin(ctx, cookie)
 	case "qq":
 		ok, err = s.qqmusic.CheckLogin(ctx, cookie)
+	case "hongguo":
+		storedCookie, _ := hongguo.ParseCredential(cookie)
+		ok = hongguo.ValidCredentialCookie(storedCookie)
 	default:
 		return api.PlatformBindingStatusUnknown
 	}
@@ -103,7 +107,7 @@ func (s *Server) checkBindingStatus(ctx context.Context, platform, credential st
 }
 
 func validBindingPlatform(platform string) bool {
-	return platform == "bilibili" || platform == "netease" || platform == "qq"
+	return platform == "bilibili" || platform == "netease" || platform == "qq" || platform == "hongguo"
 }
 
 // bindingCookie returns the decrypted cookie header for a user's platform
@@ -124,11 +128,27 @@ func (s *Server) bindingCookie(ctx context.Context, userID uuid.UUID, platform s
 	return string(raw)
 }
 
+// userBindingCookie returns the signed-in user's decrypted binding cookie for
+// platform, or "" when unavailable (including in unit tests without a store).
+func (s *Server) userBindingCookie(c *gin.Context, platform string) string {
+	if s == nil || s.queries == nil {
+		return ""
+	}
+	user, ok := currentUser(c)
+	if !ok {
+		return ""
+	}
+	return s.bindingCookie(c.Request.Context(), user.ID, platform)
+}
+
 // roomSharedBinding returns the room owner's binding cookie for platform when
 // the requesting user is a member of the room identified by roomCode. This
 // lets room members share the owner's bound account privileges (for example
 // NetEase VIP playback) without binding accounts of their own.
 func (s *Server) roomSharedBinding(ctx context.Context, roomCode, platform string, userID uuid.UUID) string {
+	if s == nil || s.queries == nil {
+		return ""
+	}
 	code := room.NormalizeCode(roomCode)
 	if code == "" || !room.ValidateCode(code) {
 		return ""
@@ -183,6 +203,10 @@ func (s *Server) handleStartBindingQR(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_platform", "不支持的第三方平台")
 		return
 	}
+	if platform == "hongguo" {
+		abortError(c, http.StatusBadRequest, "invalid_platform", "红果短剧请使用手机验证码登录")
+		return
+	}
 	ctx := c.Request.Context()
 	if _, err := s.queries.GetUserBinding(ctx, db.GetUserBindingParams{UserID: user.ID, Platform: platform}); err == nil {
 		abortError(c, http.StatusConflict, "already_bound", "该平台已绑定，请先解除绑定")
@@ -195,6 +219,7 @@ func (s *Server) handleStartBindingQR(c *gin.Context) {
 
 	var qrKey, qrURL, qrCookie, qrChainID string
 	var qqCookies map[string]string
+	expiresIn := int(pendingBindingTTL.Seconds())
 	switch platform {
 	case "bilibili":
 		session, err := s.bilibili.QRGenerate(ctx)
@@ -238,14 +263,14 @@ func (s *Server) handleStartBindingQR(c *gin.Context) {
 		qrCookie:  qrCookie,
 		qrChainID: qrChainID,
 		qqCookies: qqCookies,
-		expiresAt: now.Add(pendingBindingTTL),
+		expiresAt: now.Add(time.Duration(expiresIn) * time.Second),
 	}
 	s.bindingMu.Unlock()
 
 	c.JSON(http.StatusOK, api.BindingQrStartResponse{
 		SessionId: sessionID,
 		QrUrl:     qrURL,
-		ExpiresIn: int(pendingBindingTTL.Seconds()),
+		ExpiresIn: expiresIn,
 	})
 }
 
@@ -255,6 +280,10 @@ func (s *Server) handlePollBindingQR(c *gin.Context) {
 	sessionID := strings.TrimSpace(c.Param("sessionId"))
 	if !validBindingPlatform(platform) || sessionID == "" {
 		abortError(c, http.StatusBadRequest, "invalid_request", "参数不正确")
+		return
+	}
+	if platform == "hongguo" {
+		abortError(c, http.StatusBadRequest, "invalid_platform", "红果短剧请使用手机验证码登录")
 		return
 	}
 	now := time.Now()
@@ -441,7 +470,8 @@ func (s *Server) handlePollBindingQR(c *gin.Context) {
 		})
 		return
 	}
-	sealed, err := s.bindingBox.Seal([]byte(cookieHeader))
+	storedCredential := cookieHeader
+	sealed, err := s.bindingBox.Seal([]byte(storedCredential))
 	if err != nil {
 		s.log.Error("seal binding credential", "error", err)
 		abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")

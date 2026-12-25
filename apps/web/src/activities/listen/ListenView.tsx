@@ -42,7 +42,7 @@ import {
   parseLrcWithTranslation,
   type LyricLine,
 } from "@/lib/lrc";
-import { detectMediaFormat } from "@/lib/media-source";
+import { appendQueryParam, detectMediaFormat, withMediaAuth } from "@/lib/media-source";
 import { isListenFile, listenTrackFromFile } from "@/lib/room-file-play";
 import { formatClock, playbackPosition } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
@@ -54,6 +54,7 @@ function trackSignature(track: {
   fileId?: string;
   title: string;
   artist?: string;
+  album?: string;
   cover?: string;
   url: string;
   duration?: number;
@@ -63,11 +64,13 @@ function trackSignature(track: {
   cid?: number;
   neteaseId?: number;
   qqMid?: string;
+  storageType?: string;
 }): string {
   return [
     track.fileId ?? "",
     track.title,
     track.artist ?? "",
+    track.album ?? "",
     track.cover ?? "",
     track.url,
     track.duration ?? 0,
@@ -76,7 +79,44 @@ function trackSignature(track: {
     track.bvid ?? "",
     track.cid ?? 0,
     track.neteaseId ?? 0,
+    track.qqMid ?? "",
+    track.storageType ?? "",
   ].join("\u001f");
+}
+
+function TrackCover({
+  src,
+  className,
+  fallbackClassName,
+}: {
+  src?: string;
+  className: string;
+  fallbackClassName: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+  if (!src || failed) {
+    return (
+      <img
+        src="/icons/vinyl-player.svg"
+        alt=""
+        draggable={false}
+        className={fallbackClassName}
+      />
+    );
+  }
+  return (
+    <img
+      src={withMediaAuth(src)}
+      alt=""
+      draggable={false}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  );
 }
 
 function modeLabelKey(mode: ListenPlayMode): MessageKey {
@@ -195,9 +235,21 @@ export function ListenView({
       ? current.neteaseId
       : 0;
   const qqMid = current?.source === "qq" ? (current.qqMid ?? "") : "";
+  const mediaServerFileId =
+    (current?.storageType === "emby" || current?.storageType === "jellyfin") &&
+    current?.fileId
+      ? current.fileId
+      : "";
   const lyricUrl = lyricFile?.url ?? "";
   const lyricKey =
-    lyricFile?.id ?? (neteaseId ? `netease:${neteaseId}` : qqMid ? `qq:${qqMid}` : "");
+    lyricFile?.id ??
+    (neteaseId
+      ? `netease:${neteaseId}`
+      : qqMid
+        ? `qq:${qqMid}`
+        : mediaServerFileId
+          ? `media:${mediaServerFileId}`
+          : "");
   const trackId = current?.id ?? "";
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
   const [lyricsStatus, setLyricsStatus] = useState<"idle" | "loading" | "ready" | "empty">(
@@ -235,6 +287,25 @@ export function ListenView({
         cancelled = true;
       };
     }
+    if (mediaServerFileId) {
+      setLyricsStatus("loading");
+      api.rooms
+        .lyric(roomCode, mediaServerFileId)
+        .then((res) => {
+          if (cancelled) return;
+          const parsed = parseLrc(res.lyric ?? "");
+          setLyrics(parsed);
+          setLyricsStatus(parsed.length > 0 ? "ready" : "empty");
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setLyrics([]);
+          setLyricsStatus("empty");
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
     if (!lyricUrl) {
       setLyrics([]);
       setLyricsStatus("empty");
@@ -256,7 +327,7 @@ export function ListenView({
     return () => {
       cancelled = true;
     };
-  }, [trackId, lyricUrl, lyricKey, neteaseId, qqMid]);
+  }, [trackId, lyricUrl, lyricKey, neteaseId, qqMid, mediaServerFileId, roomCode]);
 
   const [scrubPos, setScrubPos] = useState<number | null>(null);
   const effectivePosition = scrubPos ?? pos;
@@ -347,7 +418,20 @@ export function ListenView({
     [],
   );
 
-  const activeUrl = current?.url ?? "";
+  const canAudioFallback =
+    (current?.storageType === "emby" || current?.storageType === "jellyfin") &&
+    Boolean(current?.url?.includes("/stream"));
+  const [audioFallback, setAudioFallback] = useState(false);
+  const [audioElementError, setAudioElementError] = useState<string | null>(null);
+  useEffect(() => {
+    setAudioFallback(false);
+    setAudioElementError(null);
+  }, [current?.id, current?.fileId]);
+  const baseUrl = current?.url ?? "";
+  const activeUrl =
+    audioFallback && canAudioFallback
+      ? appendQueryParam(baseUrl, "transcode", "1")
+      : baseUrl;
   const format = activeUrl ? detectMediaFormat(activeUrl, { live: false }) : "native";
   const { mediaUrl, error: resolveError } = useMediaSourceUrl({
     url: activeUrl,
@@ -359,6 +443,14 @@ export function ListenView({
     qqMid: current?.qqMid,
     roomCode,
   });
+  function handleAudioMediaError() {
+    if (canAudioFallback && !audioFallback) {
+      setAudioElementError(null);
+      setAudioFallback(true);
+      return;
+    }
+    setAudioElementError(t("media.error.load"));
+  }
 
   useEffect(() => {
     const el = audioRef.current;
@@ -409,7 +501,7 @@ export function ListenView({
     void send("seek", { position: target });
   }
 
-  const shownError = engine.error ?? error ?? resolveError;
+  const shownError = audioElementError ?? engine.error ?? error ?? resolveError;
   const compatHint =
     activeUrl && compatibilityWarning(activeUrl) ? t("media.compat.playbackHint") : "";
   const displayError = shownError
@@ -424,7 +516,7 @@ export function ListenView({
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
-      <audio ref={audioRef} preload="auto" />
+      <audio ref={audioRef} preload="auto" onError={handleAudioMediaError} />
 
       {!current ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4 py-12 text-center">
@@ -470,22 +562,11 @@ export function ListenView({
                     data-stf-vinyl-icon
                     className="relative flex aspect-square h-[52%] w-[52%] items-center justify-center overflow-hidden rounded-full border-2 border-white/65 bg-sleeve"
                   >
-                    {current.cover ? (
-                      <img
-                        src={current.cover}
-                        alt=""
-                        draggable={false}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full select-none object-cover"
-                      />
-                    ) : (
-                      <img
-                        src="/icons/vinyl-player.svg"
-                        alt=""
-                        draggable={false}
-                        className="h-[82%] w-[82%] select-none object-contain"
-                      />
-                    )}
+                    <TrackCover
+                      src={current.cover}
+                      className="h-full w-full select-none object-cover"
+                      fallbackClassName="h-[82%] w-[82%] select-none object-contain"
+                    />
                   </div>
                 </div>
               </div>
@@ -616,22 +697,11 @@ export function ListenView({
                               active ? "border-primary/50" : "border-white/10",
                             )}
                           >
-                            {track.cover ? (
-                              <img
-                                src={track.cover}
-                                alt=""
-                                draggable={false}
-                                referrerPolicy="no-referrer"
-                                className="h-full w-full select-none object-cover"
-                              />
-                            ) : (
-                              <img
-                                src="/icons/vinyl-player.svg"
-                                alt=""
-                                draggable={false}
-                                className="h-[82%] w-[82%] select-none object-contain"
-                              />
-                            )}
+                            <TrackCover
+                              src={track.cover}
+                              className="h-full w-full select-none object-cover"
+                              fallbackClassName="h-[82%] w-[82%] select-none object-contain"
+                            />
                             {active && isPlaying && (
                               <span className="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full bg-primary ring-1 ring-night" />
                             )}
@@ -689,6 +759,7 @@ export function ListenView({
               </p>
               <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                 {current.artist || "—"}
+                {current.album ? ` · ${current.album}` : ""}
               </p>
             </div>
 

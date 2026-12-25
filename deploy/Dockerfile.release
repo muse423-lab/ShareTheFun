@@ -2,7 +2,9 @@
 # root containing `sharethefun-server`, `web/` and `deploy/`). Uses the
 # cross-compiled binary and built frontend directly — no compilation needed.
 FROM postgres:17-alpine
-RUN apk add --no-cache ca-certificates tzdata redis coturn supervisor \
+# Chromium backs the real Hongguo short-drama website provider (headless
+# browser); without it the Hongguo feature stays disabled at runtime.
+RUN apk add --no-cache ca-certificates tzdata redis coturn supervisor chromium \
     && addgroup -S app && adduser -S -G app app
 
 COPY sharethefun-server /usr/local/bin/sharethefun-server

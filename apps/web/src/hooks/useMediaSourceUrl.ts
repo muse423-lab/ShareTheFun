@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { t } from "@/i18n";
 import { api, ApiError } from "@/lib/api";
 import {
+  detectMediaFormat,
   isCloudStreamUrl,
   playbackMediaUrl,
   withAuthToken,
@@ -18,6 +19,10 @@ export interface MediaSourceDescriptor {
   liveRoomId?: number;
   neteaseId?: number;
   qqMid?: string;
+  /** Hongguo short-drama id when source is "hongguo". */
+  dramaId?: string;
+  /** Hongguo episode id when source is "hongguo". */
+  episodeId?: string;
   /** Room code used to share the room owner's NetEase binding (VIP tracks). */
   roomCode?: string;
 }
@@ -47,6 +52,8 @@ export function useMediaSourceUrl({
   liveRoomId,
   neteaseId,
   qqMid,
+  dramaId,
+  episodeId,
   roomCode,
 }: MediaSourceDescriptor): ResolvedMediaSource {
   const isBilibiliLive =
@@ -59,11 +66,25 @@ export function useMediaSourceUrl({
     cid > 0;
   const isNetease = source === "netease" && typeof neteaseId === "number" && neteaseId > 0;
   const isQQMusic = source === "qq" && Boolean(qqMid);
+  const isHongguo = source === "hongguo" && Boolean(dramaId) && Boolean(episodeId);
+  const [nonce, setNonce] = useState(0);
+  // Identity of the current resolver request; errors are tagged with it so a
+  // source switch never surfaces the previous source's error.
+  const resolverKey = [
+    isHongguo ? `hongguo:${dramaId ?? ""}:${episodeId ?? ""}` : "",
+    isBilibiliLive ? `biliLive:${liveRoomId ?? ""}` : "",
+    isBilibili ? `bili:${bvid ?? ""}:${cid ?? ""}` : "",
+    isQQMusic ? `qq:${qqMid ?? ""}` : "",
+    isNetease ? `netease:${neteaseId ?? ""}` : "",
+    direct ? "direct" : "proxy",
+    String(nonce),
+    roomCode ?? "",
+  ].join("|");
   const [cdnUrl, setCdnUrl] = useState("");
   const [formatHint, setFormatHint] = useState<MediaFormat | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [nonce, setNonce] = useState(0);
+  const [errorState, setErrorState] = useState<{ key: string; message: string } | null>(null);
+  const error = errorState && errorState.key === resolverKey ? errorState.message : null;
   const isCloudStream = Boolean(url) && isCloudStreamUrl(url);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [cloudError, setCloudError] = useState<string | null>(null);
@@ -111,20 +132,22 @@ export function useMediaSourceUrl({
   }, [isCloudStream, url, nonce]);
 
   useEffect(() => {
-    if (!isBilibili && !isNetease && !isBilibiliLive && !isQQMusic) return;
+    if (!isBilibili && !isNetease && !isBilibiliLive && !isQQMusic && !isHongguo) return;
     let cancelled = false;
     setLoading(true);
-    setError(null);
+    setErrorState(null);
     setCdnUrl("");
     setFormatHint(null);
     const load = async () => {
-      const res = isBilibiliLive
-        ? await api.bilibili.livePlay(liveRoomId!, direct)
-        : isBilibili && bvid && cid
-          ? await api.bilibili.play(bvid, cid, roomCode)
-          : isQQMusic
-            ? await api.qqmusic.play(qqMid!, roomCode)
-            : await api.netease.play(neteaseId!, roomCode);
+      const res = isHongguo
+        ? await api.hongguo.play(dramaId!, episodeId!, roomCode)
+        : isBilibiliLive
+          ? await api.bilibili.livePlay(liveRoomId!, direct)
+          : isBilibili && bvid && cid
+            ? await api.bilibili.play(bvid, cid, roomCode)
+            : isQQMusic
+              ? await api.qqmusic.play(qqMid!, roomCode)
+              : await api.netease.play(neteaseId!, roomCode);
       return res;
     };
     load()
@@ -133,22 +156,28 @@ export function useMediaSourceUrl({
         setCdnUrl(res.url);
         if (isBilibiliLive && "format" in res) {
           setFormatHint(res.format === "hls" ? "hls" : "flv");
+        } else if (isHongguo) {
+          const detected = detectMediaFormat(res.url);
+          if (detected === "hls" || detected === "flv") setFormatHint(detected);
         }
         setLoading(false);
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof ApiError ? err.message : t("media.error.load"));
+        setErrorState({
+          key: resolverKey,
+          message: err instanceof ApiError ? err.message : t("media.error.load"),
+        });
         setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [isBilibili, isNetease, isBilibiliLive, isQQMusic, bvid, cid, liveRoomId, neteaseId, qqMid, direct, nonce, roomCode]);
+  }, [resolverKey]);
 
   const refresh = useCallback(() => setNonce((n) => n + 1), []);
 
-  if (!isBilibili && !isNetease && !isBilibiliLive && !isQQMusic) {
+  if (!isBilibili && !isNetease && !isBilibiliLive && !isQQMusic && !isHongguo) {
     if (cloudError) {
       return {
         mediaUrl: "",
@@ -167,7 +196,8 @@ export function useMediaSourceUrl({
     };
   }
   return {
-    mediaUrl: cdnUrl ? playbackMediaUrl(cdnUrl, direct) : "",
+    // Hongguo stream URLs are always served through the server proxy.
+    mediaUrl: cdnUrl ? playbackMediaUrl(cdnUrl, isHongguo ? false : direct) : "",
     loading,
     error,
     refresh,

@@ -29,6 +29,10 @@ Thumbs.db
 # logs
 *.log
 
+# python bridge helpers
+__pycache__/
+*.pyc
+
 # playwright
 test-results/
 playwright-report/
@@ -36,5 +40,6 @@ blob-report/
 
 # docker / local runtime data
 .run/
+.runtime/
 
 .hallmark/

@@ -39,12 +39,12 @@ Open <http://localhost:5173> (or `http://<LAN-IP>:5173` from another device), re
 
 ## Features
 
-- **Accounts & Rooms**: Register/sign in, public/private rooms, 6-character room codes, plaza search, my rooms and history; owner/admin/member permissions, ownership transfer, admin grant/revoke, kick; profile and password settings; Bilibili / NetEase / QQ Music account binding plus MinIO / WebDAV / OpenList cloud storage connections.
+- **Accounts & Rooms**: Register/sign in, public/private rooms, 6-character room codes, plaza search, my rooms and history; owner/admin/member permissions, ownership transfer, admin grant/revoke, kick; profile and password settings; Bilibili / NetEase / QQ Music account binding plus MinIO / WebDAV / OpenList cloud storage and Emby / Jellyfin media server connections.
 - **Invites & Notifications**: Any member can generate a reusable 7-day invite link (copy, QR code, native share); joining a private room through a valid invite link skips the room password. The in-app notification center covers invites, accepted invites, role changes, kicks, ownership transfers, and room dissolution, with an unread badge and real-time updates.
 - **Synchronized Playback**: Progress, pause/resume, track switching, and play mode are controlled by the room with automatic drift correction and state restore after reconnect or refresh.
 - **Watch Together**: Common video/live formats, Bilibili video/bangumi/live parsing and keyword search (supports BV/av IDs and share text, shows covers, and lets each result pick direct or proxied playback), IPTV M3U playlist import (such as iptv-org); room-owner platform privileges are shared with members.
-- **Listen Together**: Vinyl + scrolling-lyrics stage; supports audio links, local uploads, cloud storage, NetEase and QQ Music song/playlist parsing and keyword search (expand playlists to pick songs); foreign-language songs display Chinese translated bilingual lyrics; list/single/shuffle modes and batch adding.
-- **File Manager**: Separate Watch/Listen folder trees with nested folders, rename/delete, adding while playing, and multi-file uploads; browse, cross-directory search, and pick audio/video/lyrics from bound MinIO / WebDAV / OpenList storage as read-only references; each Listen directory holds at most **500** files/folders with live remaining-capacity feedback while adding.
+- **Listen Together**: Vinyl + scrolling-lyrics stage; supports audio links, local uploads, cloud storage, Emby / Jellyfin music libraries, NetEase and QQ Music song/playlist parsing and keyword search (expand playlists to pick songs); foreign-language songs display Chinese translated bilingual lyrics; list/single/shuffle modes and batch adding.
+- **File Manager**: Separate Watch/Listen folder trees with nested folders, rename/delete, adding while playing, and multi-file uploads; browse, search, and pick audio/video/lyrics from bound MinIO / WebDAV / OpenList storage and Emby / Jellyfin libraries as read-only references (Emby/Jellyfin playback is proxied by the server and transcoded by the media server when needed); each Listen directory holds at most **500** files/folders with live remaining-capacity feedback while adding.
 - **Play Together**: Gomoku, Draw & Guess, Chinese Chess, Go, and Dou Dizhu with synchronized canvas, scoring/rotation, side selection, and full game rules.
 - **Voice & Screen Share**: Multi-user voice (muted by default, speaking highlight), screen sharing with automatic quality adjustment.
 - **Chat & Files**: Text, emoji, image, voice, and arbitrary file messages; reactions and recall within 2 minutes; files and images transfer peer-to-peer without consuming server storage.
@@ -109,7 +109,7 @@ Prebuilt bundles are available on [Releases](https://github.com/muse423-lab/Shar
 4. **Add media** under Manage → File Manager, selecting Watch or Listen, then Add:
    - Paste a direct/live URL or upload local files;
    - Parse a Bilibili / NetEase / QQ Music link or directly type keywords to search (load more pages, open playlists/seasons, add-and-play one result or batch add selected);
-   - Pick a bound MinIO/S3, WebDAV, or OpenList connection in the Cloud tab to browse directories, search across directories, or import folders.
+   - Pick a bound MinIO/S3, WebDAV, OpenList, or Emby / Jellyfin connection in the Cloud tab to browse directories or libraries, search, or import folders.
 5. **Play and read lyrics**: click Watch / Listen on a file row to start synchronized playback; foreign-language NetEase and QQ Music tracks display original + Chinese translated bilingual lyrics.
 6. **Notifications and settings**: the header bell shows invites, role changes, kicks, and room dissolution notifications; open the avatar menu to manage profile, password, account bindings, and cloud storage connections.
 

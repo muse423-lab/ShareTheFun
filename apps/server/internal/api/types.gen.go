@@ -104,6 +104,8 @@ func (e CloudStorageStatus) Valid() bool {
 
 // Defines values for CloudStorageType.
 const (
+	CloudStorageTypeEmby     CloudStorageType = "emby"
+	CloudStorageTypeJellyfin CloudStorageType = "jellyfin"
 	CloudStorageTypeMinio    CloudStorageType = "minio"
 	CloudStorageTypeOpenlist CloudStorageType = "openlist"
 	CloudStorageTypeWebdav   CloudStorageType = "webdav"
@@ -112,6 +114,10 @@ const (
 // Valid indicates whether the value is a known member of the CloudStorageType enum.
 func (e CloudStorageType) Valid() bool {
 	switch e {
+	case CloudStorageTypeEmby:
+		return true
+	case CloudStorageTypeJellyfin:
+		return true
 	case CloudStorageTypeMinio:
 		return true
 	case CloudStorageTypeOpenlist:
@@ -125,6 +131,8 @@ func (e CloudStorageType) Valid() bool {
 
 // Defines values for CloudStorageCreateRequestType.
 const (
+	CloudStorageCreateRequestTypeEmby     CloudStorageCreateRequestType = "emby"
+	CloudStorageCreateRequestTypeJellyfin CloudStorageCreateRequestType = "jellyfin"
 	CloudStorageCreateRequestTypeMinio    CloudStorageCreateRequestType = "minio"
 	CloudStorageCreateRequestTypeOpenlist CloudStorageCreateRequestType = "openlist"
 	CloudStorageCreateRequestTypeWebdav   CloudStorageCreateRequestType = "webdav"
@@ -133,6 +141,10 @@ const (
 // Valid indicates whether the value is a known member of the CloudStorageCreateRequestType enum.
 func (e CloudStorageCreateRequestType) Valid() bool {
 	switch e {
+	case CloudStorageCreateRequestTypeEmby:
+		return true
+	case CloudStorageCreateRequestTypeJellyfin:
+		return true
 	case CloudStorageCreateRequestTypeMinio:
 		return true
 	case CloudStorageCreateRequestTypeOpenlist:
@@ -258,6 +270,7 @@ func (e NotificationType) Valid() bool {
 // Defines values for PlatformBindingPlatform.
 const (
 	Bilibili PlatformBindingPlatform = "bilibili"
+	Hongguo  PlatformBindingPlatform = "hongguo"
 	Netease  PlatformBindingPlatform = "netease"
 	Qq       PlatformBindingPlatform = "qq"
 )
@@ -266,6 +279,8 @@ const (
 func (e PlatformBindingPlatform) Valid() bool {
 	switch e {
 	case Bilibili:
+		return true
+	case Hongguo:
 		return true
 	case Netease:
 		return true
@@ -642,7 +657,7 @@ type BindingQrStartResponse struct {
 	// ExpiresIn Seconds until the QR code expires
 	ExpiresIn int `json:"expiresIn"`
 
-	// QrUrl Content to encode into the QR code
+	// QrUrl Content to encode into the QR code, or a data:image/... URL (e.g. a PNG data URL returned by Hongguo/Douyin) that clients should render directly as the QR image
 	QrUrl     string `json:"qrUrl"`
 	SessionId string `json:"sessionId"`
 }
@@ -669,25 +684,31 @@ type ChangePasswordRequest struct {
 	NewPassword     string `json:"newPassword"`
 }
 
+// CloudRoomLyricResponse defines model for CloudRoomLyricResponse.
+type CloudRoomLyricResponse struct {
+	// Lyric LRC lyric text from the media server; empty when unavailable
+	Lyric string `json:"lyric"`
+}
+
 // CloudStorage defines model for CloudStorage.
 type CloudStorage struct {
-	// Bucket MinIO/S3 bucket (empty for WebDAV/OpenList)
+	// Bucket MinIO/S3 bucket (empty for WebDAV/OpenList/Emby/Jellyfin)
 	Bucket    string    `json:"bucket"`
 	CreatedAt time.Time `json:"createdAt"`
 
-	// Endpoint Storage service endpoint/base URL
+	// Endpoint Storage service endpoint/base URL or Emby/Jellyfin server URL
 	Endpoint      string     `json:"endpoint"`
 	Id            string     `json:"id"`
 	LastCheckedAt *time.Time `json:"lastCheckedAt"`
 	Name          string     `json:"name"`
 
-	// PublicBaseUrl Optional public URL prefix used for direct playback on WebDAV/OpenList
+	// PublicBaseUrl Optional public URL prefix used for direct playback on WebDAV/OpenList (empty for Emby/Jellyfin)
 	PublicBaseUrl string `json:"publicBaseUrl"`
 
 	// ReferenceCount Number of room files currently referencing this connection
 	ReferenceCount int `json:"referenceCount"`
 
-	// RootPath Optional directory prefix/root inside the storage
+	// RootPath Optional directory prefix/root inside the storage (empty for Emby/Jellyfin)
 	RootPath      string             `json:"rootPath"`
 	Status        CloudStorageStatus `json:"status"`
 	StatusMessage string             `json:"statusMessage"`
@@ -701,6 +722,12 @@ type CloudStorageStatus string
 // CloudStorageType defines model for CloudStorage.Type.
 type CloudStorageType string
 
+// CloudStorageBreadcrumb defines model for CloudStorageBreadcrumb.
+type CloudStorageBreadcrumb struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
 // CloudStorageCreateRequest defines model for CloudStorageCreateRequest.
 type CloudStorageCreateRequest struct {
 	// AccessKey MinIO access key; omit/empty on update to keep the stored value
@@ -709,11 +736,11 @@ type CloudStorageCreateRequest struct {
 	// Bucket MinIO bucket name
 	Bucket *string `json:"bucket,omitempty"`
 
-	// Endpoint MinIO endpoint (scheme://host:port) or WebDAV/OpenList base URL
+	// Endpoint MinIO endpoint (scheme://host:port) or WebDAV/OpenList/Emby/Jellyfin base URL
 	Endpoint string `json:"endpoint"`
 	Name     string `json:"name"`
 
-	// Password WebDAV/OpenList password; omit/empty on update to keep the stored value
+	// Password WebDAV/OpenList/Emby/Jellyfin password; omit/empty on update to keep the stored value
 	Password *string `json:"password,omitempty"`
 
 	// PublicBaseUrl Optional public URL prefix for WebDAV/OpenList direct playback
@@ -728,11 +755,11 @@ type CloudStorageCreateRequest struct {
 	// SecretKey MinIO secret key; omit/empty on update to keep the stored value
 	SecretKey *string `json:"secretKey,omitempty"`
 
-	// Token OpenList API token (or omitted when using username/password)
+	// Token OpenList API token or Emby/Jellyfin API key (optional; priority over username/password for media servers)
 	Token *string                       `json:"token,omitempty"`
 	Type  CloudStorageCreateRequestType `json:"type"`
 
-	// Username WebDAV/OpenList username; omit/empty on update to keep the stored value
+	// Username WebDAV/OpenList/Emby/Jellyfin username; omit/empty on update to keep the stored value
 	Username *string `json:"username,omitempty"`
 }
 
@@ -741,22 +768,43 @@ type CloudStorageCreateRequestType string
 
 // CloudStorageEntry defines model for CloudStorageEntry.
 type CloudStorageEntry struct {
-	IsDir bool `json:"isDir"`
+	// Album Album title for audio entries
+	Album *string `json:"album,omitempty"`
 
-	// MediaType vod, audio or lyric for scan results; empty otherwise
+	// Artist Artist label for audio entries
+	Artist *string `json:"artist,omitempty"`
+
+	// Container Upstream container/extension hint (e.g. mkv, mp4, mp3)
+	Container *string `json:"container,omitempty"`
+
+	// DisplayPath Human-readable context for the entry (series/season, album/artist); may be empty
+	DisplayPath *string `json:"displayPath,omitempty"`
+
+	// Duration Media duration in seconds when known
+	Duration *float64 `json:"duration,omitempty"`
+
+	// HasThumbnail Whether a cover image is available through the storage image endpoint
+	HasThumbnail *bool `json:"hasThumbnail,omitempty"`
+	IsDir        bool  `json:"isDir"`
+
+	// ItemType Media-server entity type (movie, series, season, episode, musicArtist, musicAlbum, audio, video, musicVideo, library or folder)
+	ItemType *string `json:"itemType,omitempty"`
+
+	// MediaType vod, audio or lyric for playable media; empty otherwise
 	MediaType  *string    `json:"mediaType,omitempty"`
 	ModifiedAt *time.Time `json:"modifiedAt"`
 	Name       string     `json:"name"`
 
-	// Path Path relative to the storage connection root
+	// Path Path relative to the storage connection root (for Emby/Jellyfin, an opaque item-id path)
 	Path string `json:"path"`
 	Size int64  `json:"size"`
 }
 
 // CloudStorageEntryListResponse defines model for CloudStorageEntryListResponse.
 type CloudStorageEntryListResponse struct {
-	Items []CloudStorageEntry `json:"items"`
-	Path  string              `json:"path"`
+	Breadcrumbs *[]CloudStorageBreadcrumb `json:"breadcrumbs,omitempty"`
+	Items       []CloudStorageEntry       `json:"items"`
+	Path        string                    `json:"path"`
 }
 
 // CloudStorageListResponse defines model for CloudStorageListResponse.
@@ -821,6 +869,78 @@ type ErrorResponse struct {
 type HealthResponse struct {
 	// Status Example: ok
 	Status string `json:"status"`
+}
+
+// HongguoConfigResponse defines model for HongguoConfigResponse.
+type HongguoConfigResponse struct {
+	// Enabled Whether Hongguo search and playback are configured on the server
+	Enabled bool `json:"enabled"`
+}
+
+// HongguoDrama defines model for HongguoDrama.
+type HongguoDrama struct {
+	Cover         *string   `json:"cover"`
+	Description   *string   `json:"description"`
+	Id            string    `json:"id"`
+	Tags          *[]string `json:"tags"`
+	Title         string    `json:"title"`
+	TotalEpisodes int       `json:"totalEpisodes"`
+}
+
+// HongguoEpisode defines model for HongguoEpisode.
+type HongguoEpisode struct {
+	Cover *string `json:"cover"`
+
+	// Duration Episode duration in seconds
+	Duration float64 `json:"duration"`
+	Id       string  `json:"id"`
+
+	// Locked Whether the episode is locked (cannot be resolved)
+	Locked bool    `json:"locked"`
+	Number int     `json:"number"`
+	Title  *string `json:"title"`
+}
+
+// HongguoEpisodesResponse defines model for HongguoEpisodesResponse.
+type HongguoEpisodesResponse struct {
+	Cover       *string          `json:"cover"`
+	Description *string          `json:"description"`
+	DramaId     string           `json:"dramaId"`
+	Episodes    []HongguoEpisode `json:"episodes"`
+	Title       string           `json:"title"`
+}
+
+// HongguoPlayResponse defines model for HongguoPlayResponse.
+type HongguoPlayResponse struct {
+	Duration float64 `json:"duration"`
+	Url      string  `json:"url"`
+}
+
+// HongguoSearchResponse defines model for HongguoSearchResponse.
+type HongguoSearchResponse struct {
+	HasMore bool           `json:"hasMore"`
+	Items   []HongguoDrama `json:"items"`
+	Page    int            `json:"page"`
+}
+
+// HongguoSmsLoginRequest defines model for HongguoSmsLoginRequest.
+type HongguoSmsLoginRequest struct {
+	Code   string `json:"code"`
+	Mobile string `json:"mobile"`
+}
+
+// HongguoSmsSendRequest defines model for HongguoSmsSendRequest.
+type HongguoSmsSendRequest struct {
+	Mobile string `json:"mobile"`
+}
+
+// HongguoSmsSendResponse defines model for HongguoSmsSendResponse.
+type HongguoSmsSendResponse struct {
+	Error     *string `json:"error,omitempty"`
+	ErrorCode *string `json:"errorCode,omitempty"`
+	HasTicket *bool   `json:"hasTicket,omitempty"`
+	Ok        bool    `json:"ok"`
+	RetryTime *int    `json:"retryTime,omitempty"`
 }
 
 // IceConfigResponse defines model for IceConfigResponse.
@@ -1151,6 +1271,9 @@ type RoomDetail struct {
 
 // RoomFile defines model for RoomFile.
 type RoomFile struct {
+	// Album Album title for audio items
+	Album *string `json:"album"`
+
 	// Artist Artist name for audio items (shown in the player)
 	Artist *string `json:"artist"`
 
@@ -1172,7 +1295,13 @@ type RoomFile struct {
 	// Direct true = client connects to the media URL directly; false = streamed through the server proxy
 	Direct   bool    `json:"direct"`
 	Duration float64 `json:"duration"`
-	Id       string  `json:"id"`
+
+	// HongguoDramaId Hongguo short-drama id when source is hongguo
+	HongguoDramaId *string `json:"hongguoDramaId"`
+
+	// HongguoEpisodeId Hongguo episode id when source is hongguo
+	HongguoEpisodeId *string `json:"hongguoEpisodeId"`
+	Id               string  `json:"id"`
 
 	// Kind folder or item
 	//
@@ -1201,7 +1330,7 @@ type RoomFile struct {
 	RemotePath *string `json:"remotePath"`
 	RoomId     string  `json:"roomId"`
 
-	// Source url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId), qq (resolved on demand from qqMid) or storage (remote cloud storage reference)
+	// Source url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId), qq (resolved on demand from qqMid), hongguo (resolved on demand from hongguoDramaId/hongguoEpisodeId) or storage (remote cloud storage reference)
 	//
 	// Example: url
 	Source string `json:"source"`
@@ -1212,7 +1341,10 @@ type RoomFile struct {
 	// StorageName Display name of the cloud storage connection
 	StorageName *string `json:"storageName"`
 
-	// Url Media URL (http/https or /api/v1/relay/...), empty for folders
+	// StorageType Cloud storage connection kind snapshot (minio, webdav, openlist, emby or jellyfin)
+	StorageType *string `json:"storageType"`
+
+	// Url Media URL (http/https or /api/v1/relay/...); for hongguo items the normalized page URL https://www.hongguo.com/drama/{dramaId}?episode={episodeId}; empty for folders
 	Url string `json:"url"`
 }
 
@@ -1264,6 +1396,9 @@ type RoomInviteInfo struct {
 
 // RoomItemCreateRequest defines model for RoomItemCreateRequest.
 type RoomItemCreateRequest struct {
+	// Album Album title for audio items
+	Album *string `json:"album"`
+
 	// Artist Artist name for audio items
 	Artist *string `json:"artist"`
 
@@ -1279,6 +1414,12 @@ type RoomItemCreateRequest struct {
 	// Direct Playback mode for media links; true = direct client connection, false/omitted = server proxy
 	Direct   *bool   `json:"direct,omitempty"`
 	Duration float64 `json:"duration"`
+
+	// HongguoDramaId Hongguo short-drama id (required when source is hongguo)
+	HongguoDramaId *string `json:"hongguoDramaId"`
+
+	// HongguoEpisodeId Hongguo episode id (required when source is hongguo)
+	HongguoEpisodeId *string `json:"hongguoEpisodeId"`
 
 	// LiveRoomId Bilibili live room id (required when source is bilibili and mediaType is live)
 	LiveRoomId *int64 `json:"liveRoomId"`
@@ -1299,14 +1440,16 @@ type RoomItemCreateRequest struct {
 	// RemotePath Path relative to the connection root (required when source is storage; url is generated by the server)
 	RemotePath *string `json:"remotePath"`
 
-	// Source url (default), bilibili, netease, qq or storage
+	// Source url (default), bilibili, netease, qq, hongguo or storage
 	//
 	// Example: url
 	Source *string `json:"source,omitempty"`
 
 	// StorageId Cloud storage connection id (required when source is storage)
 	StorageId *string `json:"storageId"`
-	Url       string  `json:"url"`
+
+	// Url Media URL; for source=hongguo use the normalized page URL https://www.hongguo.com/drama/{dramaId}?episode={episodeId}
+	Url string `json:"url"`
 }
 
 // RoomListResponse defines model for RoomListResponse.
@@ -1423,6 +1566,15 @@ type ListCloudStorageEntriesParams struct {
 	Path *string `form:"path,omitempty" json:"path,omitempty"`
 }
 
+// GetCloudStorageImageParams defines parameters for GetCloudStorageImage.
+type GetCloudStorageImageParams struct {
+	// Path Entry path returned by the entries/search endpoints
+	Path string `form:"path" json:"path"`
+
+	// Token JWT for img elements that cannot attach Authorization headers
+	Token *string `form:"token,omitempty" json:"token,omitempty"`
+}
+
 // ScanCloudStorageMediaParams defines parameters for ScanCloudStorageMedia.
 type ScanCloudStorageMediaParams struct {
 	Path     *string                              `form:"path,omitempty" json:"path,omitempty"`
@@ -1481,6 +1633,26 @@ type SearchBilibiliParams struct {
 
 // SearchBilibiliParamsType defines parameters for SearchBilibili.
 type SearchBilibiliParamsType string
+
+// ListHongguoEpisodesParams defines parameters for ListHongguoEpisodes.
+type ListHongguoEpisodesParams struct {
+	DramaId string `form:"dramaId" json:"dramaId"`
+}
+
+// ResolveHongguoPlayParams defines parameters for ResolveHongguoPlay.
+type ResolveHongguoPlayParams struct {
+	DramaId   string `form:"dramaId" json:"dramaId"`
+	EpisodeId string `form:"episodeId" json:"episodeId"`
+
+	// Room Optional room code providing room context only; it does not change response field semantics (clients still play the returned url through /api/v1/proxy/media)
+	Room *string `form:"room,omitempty" json:"room,omitempty"`
+}
+
+// SearchHongguoParams defines parameters for SearchHongguo.
+type SearchHongguoParams struct {
+	Q    string `form:"q" json:"q"`
+	Page *int   `form:"page,omitempty" json:"page,omitempty"`
+}
 
 // ListIptvChannelsParams defines parameters for ListIptvChannels.
 type ListIptvChannelsParams struct {
@@ -1574,10 +1746,32 @@ type ListMyRoomsParams struct {
 	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// GetCloudRoomFileCoverParams defines parameters for GetCloudRoomFileCover.
+type GetCloudRoomFileCoverParams struct {
+	Token *string `form:"token,omitempty" json:"token,omitempty"`
+}
+
+// ProxyCloudRoomFileHLSAssetParams defines parameters for ProxyCloudRoomFileHLSAsset.
+type ProxyCloudRoomFileHLSAssetParams struct {
+	Url   string  `form:"url" json:"url"`
+	Token *string `form:"token,omitempty" json:"token,omitempty"`
+}
+
+// GetCloudRoomFileLyricParams defines parameters for GetCloudRoomFileLyric.
+type GetCloudRoomFileLyricParams struct {
+	Token *string `form:"token,omitempty" json:"token,omitempty"`
+}
+
 // StreamCloudRoomFileParams defines parameters for StreamCloudRoomFile.
 type StreamCloudRoomFileParams struct {
 	// Token JWT for media elements that cannot attach Authorization headers
 	Token *string `form:"token,omitempty" json:"token,omitempty"`
+
+	// Hls Set to 1 on Emby/Jellyfin video items to request HLS transcode fallback
+	Hls *string `form:"hls,omitempty" json:"hls,omitempty"`
+
+	// Transcode Set to 1 on Emby/Jellyfin audio items to request transcoded audio fallback
+	Transcode *string `form:"transcode,omitempty" json:"transcode,omitempty"`
 }
 
 // ListMessagesParams defines parameters for ListMessages.
@@ -1603,6 +1797,12 @@ type LoginJSONRequestBody = LoginRequest
 
 // UpdateProfileJSONRequestBody defines body for UpdateProfile for application/json ContentType.
 type UpdateProfileJSONRequestBody = UpdateProfileRequest
+
+// LoginHongguoSmsJSONRequestBody defines body for LoginHongguoSms for application/json ContentType.
+type LoginHongguoSmsJSONRequestBody = HongguoSmsLoginRequest
+
+// SendHongguoSmsCodeJSONRequestBody defines body for SendHongguoSmsCode for application/json ContentType.
+type SendHongguoSmsCodeJSONRequestBody = HongguoSmsSendRequest
 
 // SubmitBindingCaptchaJSONRequestBody defines body for SubmitBindingCaptcha for application/json ContentType.
 type SubmitBindingCaptchaJSONRequestBody = BindingQrCaptchaRequest

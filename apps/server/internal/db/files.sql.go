@@ -42,7 +42,7 @@ VALUES (
     $4,
     $5
 )
-RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path
+RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path, storage_kind, album, hongguo_drama_id, hongguo_episode_id
 `
 
 type CreateRoomFolderParams struct {
@@ -87,12 +87,16 @@ func (q *Queries) CreateRoomFolder(ctx context.Context, arg CreateRoomFolderPara
 		&i.StorageID,
 		&i.StorageName,
 		&i.RemotePath,
+		&i.StorageKind,
+		&i.Album,
+		&i.HongguoDramaID,
+		&i.HongguoEpisodeID,
 	)
 	return i, err
 }
 
 const createRoomItem = `-- name: CreateRoomItem :one
-INSERT INTO room_files (id, room_id, parent_id, kind, name, category, media_type, url, duration, direct, source, bvid, cid, netease_id, qq_mid, live_room_id, artist, cover, created_by, storage_id, storage_name, remote_path)
+INSERT INTO room_files (id, room_id, parent_id, kind, name, category, media_type, url, duration, direct, source, bvid, cid, netease_id, qq_mid, live_room_id, artist, cover, album, created_by, storage_id, storage_name, storage_kind, remote_path, hongguo_drama_id, hongguo_episode_id)
 VALUES (
     $1,
     $2,
@@ -115,33 +119,41 @@ VALUES (
     $18,
     $19,
     $20,
-    $21
+    $21,
+    $22,
+    $23,
+    $24,
+    $25
 )
-RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path
+RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path, storage_kind, album, hongguo_drama_id, hongguo_episode_id
 `
 
 type CreateRoomItemParams struct {
-	ID          uuid.UUID  `json:"id"`
-	RoomID      uuid.UUID  `json:"room_id"`
-	ParentID    *uuid.UUID `json:"parent_id"`
-	Name        string     `json:"name"`
-	Category    string     `json:"category"`
-	MediaType   *string    `json:"media_type"`
-	Url         *string    `json:"url"`
-	Duration    float64    `json:"duration"`
-	Direct      bool       `json:"direct"`
-	Source      string     `json:"source"`
-	Bvid        *string    `json:"bvid"`
-	Cid         *int64     `json:"cid"`
-	NeteaseID   *int64     `json:"netease_id"`
-	QqMid       *string    `json:"qq_mid"`
-	LiveRoomID  *int64     `json:"live_room_id"`
-	Artist      *string    `json:"artist"`
-	Cover       *string    `json:"cover"`
-	CreatedBy   *uuid.UUID `json:"created_by"`
-	StorageID   *uuid.UUID `json:"storage_id"`
-	StorageName *string    `json:"storage_name"`
-	RemotePath  *string    `json:"remote_path"`
+	ID               uuid.UUID  `json:"id"`
+	RoomID           uuid.UUID  `json:"room_id"`
+	ParentID         *uuid.UUID `json:"parent_id"`
+	Name             string     `json:"name"`
+	Category         string     `json:"category"`
+	MediaType        *string    `json:"media_type"`
+	Url              *string    `json:"url"`
+	Duration         float64    `json:"duration"`
+	Direct           bool       `json:"direct"`
+	Source           string     `json:"source"`
+	Bvid             *string    `json:"bvid"`
+	Cid              *int64     `json:"cid"`
+	NeteaseID        *int64     `json:"netease_id"`
+	QqMid            *string    `json:"qq_mid"`
+	LiveRoomID       *int64     `json:"live_room_id"`
+	Artist           *string    `json:"artist"`
+	Cover            *string    `json:"cover"`
+	Album            *string    `json:"album"`
+	CreatedBy        *uuid.UUID `json:"created_by"`
+	StorageID        *uuid.UUID `json:"storage_id"`
+	StorageName      *string    `json:"storage_name"`
+	StorageKind      *string    `json:"storage_kind"`
+	RemotePath       *string    `json:"remote_path"`
+	HongguoDramaID   *string    `json:"hongguo_drama_id"`
+	HongguoEpisodeID *string    `json:"hongguo_episode_id"`
 }
 
 func (q *Queries) CreateRoomItem(ctx context.Context, arg CreateRoomItemParams) (RoomFile, error) {
@@ -163,10 +175,14 @@ func (q *Queries) CreateRoomItem(ctx context.Context, arg CreateRoomItemParams) 
 		arg.LiveRoomID,
 		arg.Artist,
 		arg.Cover,
+		arg.Album,
 		arg.CreatedBy,
 		arg.StorageID,
 		arg.StorageName,
+		arg.StorageKind,
 		arg.RemotePath,
+		arg.HongguoDramaID,
+		arg.HongguoEpisodeID,
 	)
 	var i RoomFile
 	err := row.Scan(
@@ -194,6 +210,10 @@ func (q *Queries) CreateRoomItem(ctx context.Context, arg CreateRoomItemParams) 
 		&i.StorageID,
 		&i.StorageName,
 		&i.RemotePath,
+		&i.StorageKind,
+		&i.Album,
+		&i.HongguoDramaID,
+		&i.HongguoEpisodeID,
 	)
 	return i, err
 }
@@ -217,7 +237,7 @@ func (q *Queries) DeleteRoomFile(ctx context.Context, arg DeleteRoomFileParams) 
 }
 
 const getRoomFile = `-- name: GetRoomFile :one
-SELECT id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path
+SELECT id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path, storage_kind, album, hongguo_drama_id, hongguo_episode_id
 FROM room_files
 WHERE id = $1 AND room_id = $2
 `
@@ -255,12 +275,16 @@ func (q *Queries) GetRoomFile(ctx context.Context, arg GetRoomFileParams) (RoomF
 		&i.StorageID,
 		&i.StorageName,
 		&i.RemotePath,
+		&i.StorageKind,
+		&i.Album,
+		&i.HongguoDramaID,
+		&i.HongguoEpisodeID,
 	)
 	return i, err
 }
 
 const listRoomFiles = `-- name: ListRoomFiles :many
-SELECT id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path
+SELECT id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path, storage_kind, album, hongguo_drama_id, hongguo_episode_id
 FROM room_files
 WHERE room_id = $1
 ORDER BY CASE kind WHEN 'folder' THEN 0 ELSE 1 END, lower(name), created_at ASC
@@ -300,7 +324,11 @@ func (q *Queries) ListRoomFiles(ctx context.Context, roomID uuid.UUID) ([]RoomFi
 			&i.StorageID,
 			&i.StorageName,
 			&i.RemotePath,
-		); err != nil {
+			&i.StorageKind,
+			&i.Album,
+			&i.HongguoDramaID,
+			&i.HongguoEpisodeID,
+			); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -315,7 +343,7 @@ const renameRoomFile = `-- name: RenameRoomFile :one
 UPDATE room_files
 SET name = $1, updated_at = now()
 WHERE id = $2 AND room_id = $3
-RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path
+RETURNING id, room_id, parent_id, kind, name, media_type, url, duration, created_by, created_at, updated_at, category, direct, source, bvid, cid, netease_id, artist, cover, live_room_id, qq_mid, storage_id, storage_name, remote_path, storage_kind, album, hongguo_drama_id, hongguo_episode_id
 `
 
 type RenameRoomFileParams struct {
@@ -352,6 +380,10 @@ func (q *Queries) RenameRoomFile(ctx context.Context, arg RenameRoomFileParams) 
 		&i.StorageID,
 		&i.StorageName,
 		&i.RemotePath,
+		&i.StorageKind,
+		&i.Album,
+		&i.HongguoDramaID,
+		&i.HongguoEpisodeID,
 	)
 	return i, err
 }

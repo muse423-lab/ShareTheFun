@@ -129,7 +129,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                platform: "bilibili" | "netease" | "qq";
+                platform: "bilibili" | "netease" | "qq" | "hongguo";
             };
             cookie?: never;
         };
@@ -196,6 +196,40 @@ export interface paths {
         put?: never;
         /** Submit a Yidun captcha token for a QR binding session awaiting behavior verification */
         post: operations["submitBindingCaptcha"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/bindings/hongguo/sms/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a Hongguo mobile SMS login verification code */
+        post: operations["sendHongguoSmsCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/bindings/hongguo/sms/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete Hongguo mobile SMS login and bind the account */
+        post: operations["loginHongguoSms"];
         delete?: never;
         options?: never;
         head?: never;
@@ -887,6 +921,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/me/storages/{storageId}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proxy an item cover image from an Emby/Jellyfin connection */
+        get: operations["getCloudStorageImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me/storages/{storageId}/scan": {
         parameters: {
             query?: never;
@@ -913,6 +964,57 @@ export interface paths {
         };
         /** Stream a cloud-backed room file (proxied with Range, or redirect when direct) */
         get: operations["streamCloudRoomFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{code}/files/{fileId}/lyric": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch lyrics for an Emby/Jellyfin-backed audio room file */
+        get: operations["getCloudRoomFileLyric"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{code}/files/{fileId}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proxy a cover image for an Emby/Jellyfin-backed audio room file */
+        get: operations["getCloudRoomFileCover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{code}/files/{fileId}/hls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proxy HLS playlists and segments for an Emby/Jellyfin room file */
+        get: operations["proxyCloudRoomFileHLSAsset"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1091,6 +1193,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hongguo/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether Hongguo short-drama search is enabled on this server */
+        get: operations["getHongguoConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hongguo/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Hongguo short dramas by keyword (20 items per page) */
+        get: operations["searchHongguo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hongguo/episodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the episodes of a Hongguo short drama */
+        get: operations["listHongguoEpisodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hongguo/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve a playable URL for a Hongguo episode */
+        get: operations["resolveHongguoPlay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1153,7 +1323,7 @@ export interface components {
         };
         PlatformBinding: {
             /** @enum {string} */
-            platform: "bilibili" | "netease" | "qq";
+            platform: "bilibili" | "netease" | "qq" | "hongguo";
             displayName: string;
             avatarUrl?: string | null;
             /** Format: date-time */
@@ -1169,7 +1339,7 @@ export interface components {
         };
         BindingQrStartResponse: {
             sessionId: string;
-            /** @description Content to encode into the QR code */
+            /** @description Content to encode into the QR code, or a data:image/... URL that clients should render directly as the QR image */
             qrUrl: string;
             /** @description Seconds until the QR code expires */
             expiresIn: number;
@@ -1184,6 +1354,20 @@ export interface components {
             binding?: components["schemas"]["PlatformBinding"];
             message?: string;
         };
+        HongguoSmsSendRequest: {
+            mobile: string;
+        };
+        HongguoSmsSendResponse: {
+            ok: boolean;
+            error?: string;
+            errorCode?: string;
+            retryTime?: number;
+            hasTicket?: boolean;
+        };
+        HongguoSmsLoginRequest: {
+            mobile: string;
+            code: string;
+        };
         BindingQrCaptchaRequest: {
             /** @description Validate token produced by the Yidun captcha widget */
             captcha: string;
@@ -1192,14 +1376,14 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            type: "minio" | "openlist" | "webdav";
-            /** @description Storage service endpoint/base URL */
+            type: "minio" | "openlist" | "webdav" | "emby" | "jellyfin";
+            /** @description Storage service endpoint/base URL or Emby/Jellyfin server URL */
             endpoint: string;
-            /** @description MinIO/S3 bucket (empty for WebDAV/OpenList) */
+            /** @description MinIO/S3 bucket (empty for WebDAV/OpenList/Emby/Jellyfin) */
             bucket: string;
-            /** @description Optional directory prefix/root inside the storage */
+            /** @description Optional directory prefix/root inside the storage (empty for Emby/Jellyfin) */
             rootPath: string;
-            /** @description Optional public URL prefix used for direct playback on WebDAV/OpenList */
+            /** @description Optional public URL prefix used for direct playback on WebDAV/OpenList (empty for Emby/Jellyfin) */
             publicBaseUrl: string;
             /** @enum {string} */
             status: "valid" | "invalid" | "untested";
@@ -1219,8 +1403,8 @@ export interface components {
         CloudStorageCreateRequest: {
             name: string;
             /** @enum {string} */
-            type: "minio" | "openlist" | "webdav";
-            /** @description MinIO endpoint (scheme://host:port) or WebDAV/OpenList base URL */
+            type: "minio" | "openlist" | "webdav" | "emby" | "jellyfin";
+            /** @description MinIO endpoint (scheme://host:port) or WebDAV/OpenList/Emby/Jellyfin base URL */
             endpoint: string;
             /** @description MinIO bucket name */
             bucket?: string;
@@ -1234,27 +1418,53 @@ export interface components {
             secretKey?: string;
             /** @description Optional MinIO region */
             region?: string;
-            /** @description OpenList API token (or omitted when using username/password) */
+            /** @description OpenList API token or Emby/Jellyfin API key (optional; priority over username/password for media servers) */
             token?: string;
-            /** @description WebDAV/OpenList username; omit/empty on update to keep the stored value */
+            /** @description WebDAV/OpenList/Emby/Jellyfin username; omit/empty on update to keep the stored value */
             username?: string;
-            /** @description WebDAV/OpenList password; omit/empty on update to keep the stored value */
+            /** @description WebDAV/OpenList/Emby/Jellyfin password; omit/empty on update to keep the stored value */
             password?: string;
         };
         CloudStorageEntry: {
             name: string;
-            /** @description Path relative to the storage connection root */
+            /** @description Path relative to the storage connection root (for Emby/Jellyfin, an opaque item-id path) */
             path: string;
             isDir: boolean;
             /** Format: int64 */
             size: number;
             /** Format: date-time */
             modifiedAt?: string | null;
-            /** @description vod, audio or lyric for scan results; empty otherwise */
+            /** @description vod, audio or lyric for playable media; empty otherwise */
             mediaType?: string;
+            /** @description Media-server entity type (movie, series, season, episode, musicArtist, musicAlbum, audio, video, musicVideo, library or folder) */
+            itemType?: string;
+            /** @description Whether a cover image is available through the storage image endpoint */
+            hasThumbnail?: boolean;
+            /** @description Human-readable context for the entry (series/season, album/artist); may be empty */
+            displayPath?: string;
+            /** @description Artist label for audio entries */
+            artist?: string;
+            /** @description Album title for audio entries */
+            album?: string;
+            /**
+             * Format: double
+             * @description Media duration in seconds when known
+             */
+            duration?: number;
+            /** @description Upstream container/extension hint (e.g. mkv, mp4, mp3) */
+            container?: string;
+        };
+        CloudRoomLyricResponse: {
+            /** @description LRC lyric text from the media server; empty when unavailable */
+            lyric: string;
+        };
+        CloudStorageBreadcrumb: {
+            name: string;
+            path: string;
         };
         CloudStorageEntryListResponse: {
             path: string;
+            breadcrumbs?: components["schemas"]["CloudStorageBreadcrumb"][];
             items: components["schemas"]["CloudStorageEntry"][];
         };
         CloudStorageScanResponse: {
@@ -1533,14 +1743,14 @@ export interface components {
              * @example vod
              */
             mediaType: string;
-            /** @description Media URL (http/https or /api/v1/relay/...), empty for folders */
+            /** @description Media URL (http/https or /api/v1/relay/...); for hongguo items the normalized page URL https://www.hongguo.com/drama/{dramaId}?episode={episodeId}; empty for folders */
             url: string;
             /** Format: double */
             duration: number;
             /** @description true = client connects to the media URL directly; false = streamed through the server proxy */
             direct: boolean;
             /**
-             * @description url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId), qq (resolved on demand from qqMid) or storage (remote cloud storage reference)
+             * @description url (default external link / upload), bilibili (resolved on demand from bvid/cid), netease (resolved on demand from neteaseId), qq (resolved on demand from qqMid), hongguo (resolved on demand from hongguoDramaId/hongguoEpisodeId) or storage (remote cloud storage reference)
              * @example url
              */
             source: string;
@@ -1565,14 +1775,22 @@ export interface components {
             liveRoomId?: number | null;
             /** @description Artist name for audio items (shown in the player) */
             artist?: string | null;
+            /** @description Album title for audio items */
+            album?: string | null;
             /** @description Cover image URL for audio items (shown in the player) */
             cover?: string | null;
             /** @description Cloud storage connection id when source is storage (null after the connection is deleted) */
             storageId?: string | null;
             /** @description Display name of the cloud storage connection */
             storageName?: string | null;
+            /** @description Cloud storage connection kind snapshot (minio, webdav, openlist, emby or jellyfin) */
+            storageType?: string | null;
             /** @description Path of the cloud object relative to the connection root */
             remotePath?: string | null;
+            /** @description Hongguo short-drama id when source is hongguo */
+            hongguoDramaId?: string | null;
+            /** @description Hongguo episode id when source is hongguo */
+            hongguoEpisodeId?: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -1596,13 +1814,14 @@ export interface components {
              * @example vod
              */
             mediaType: string;
+            /** @description Media URL; for source=hongguo use the normalized page URL https://www.hongguo.com/drama/{dramaId}?episode={episodeId} */
             url: string;
             /** Format: double */
             duration: number;
             /** @description Playback mode for media links; true = direct client connection, false/omitted = server proxy */
             direct?: boolean;
             /**
-             * @description url (default), bilibili, netease, qq or storage
+             * @description url (default), bilibili, netease, qq, hongguo or storage
              * @example url
              */
             source?: string;
@@ -1627,12 +1846,18 @@ export interface components {
             liveRoomId?: number | null;
             /** @description Artist name for audio items */
             artist?: string | null;
+            /** @description Album title for audio items */
+            album?: string | null;
             /** @description Cover image URL for audio items */
             cover?: string | null;
             /** @description Cloud storage connection id (required when source is storage) */
             storageId?: string | null;
             /** @description Path relative to the connection root (required when source is storage; url is generated by the server) */
             remotePath?: string | null;
+            /** @description Hongguo short-drama id (required when source is hongguo) */
+            hongguoDramaId?: string | null;
+            /** @description Hongguo episode id (required when source is hongguo) */
+            hongguoEpisodeId?: string | null;
         };
         RoomFileUpdateRequest: {
             name: string;
@@ -1818,6 +2043,48 @@ export interface components {
         };
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
+        };
+        HongguoConfigResponse: {
+            /** @description Whether Hongguo search and playback are configured on the server */
+            enabled: boolean;
+        };
+        HongguoDrama: {
+            id: string;
+            title: string;
+            cover?: string | null;
+            description?: string | null;
+            tags?: string[] | null;
+            totalEpisodes: number;
+        };
+        HongguoSearchResponse: {
+            items: components["schemas"]["HongguoDrama"][];
+            page: number;
+            hasMore: boolean;
+        };
+        HongguoEpisode: {
+            id: string;
+            number: number;
+            title?: string | null;
+            /**
+             * Format: double
+             * @description Episode duration in seconds
+             */
+            duration: number;
+            cover?: string | null;
+            /** @description Whether the episode is locked (cannot be resolved) */
+            locked: boolean;
+        };
+        HongguoEpisodesResponse: {
+            dramaId: string;
+            title: string;
+            cover?: string | null;
+            description?: string | null;
+            episodes: components["schemas"]["HongguoEpisode"][];
+        };
+        HongguoPlayResponse: {
+            url: string;
+            /** Format: double */
+            duration: number;
         };
     };
     responses: {
@@ -2087,7 +2354,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                platform: "bilibili" | "netease" | "qq";
+                platform: "bilibili" | "netease" | "qq" | "hongguo";
             };
             cookie?: never;
         };
@@ -2188,6 +2455,112 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    sendHongguoSmsCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HongguoSmsSendRequest"];
+            };
+        };
+        responses: {
+            /** @description SMS send result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HongguoSmsSendResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Hongguo platform already bound */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo login upstream failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo login is disabled */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    loginHongguoSms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HongguoSmsLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Login/binding result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingQrStatusResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Hongguo platform already bound or account taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo login upstream failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo login is disabled */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     listPublicRooms: {
@@ -3494,6 +3867,44 @@ export interface operations {
             };
         };
     };
+    getCloudStorageImage: {
+        parameters: {
+            query: {
+                /** @description Entry path returned by the entries/search endpoints */
+                path: string;
+                /** @description JWT for img elements that cannot attach Authorization headers */
+                token?: string;
+            };
+            header?: never;
+            path: {
+                storageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description Storage upstream failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     scanCloudStorageMedia: {
         parameters: {
             query?: {
@@ -3537,6 +3948,10 @@ export interface operations {
             query?: {
                 /** @description JWT for media elements that cannot attach Authorization headers */
                 token?: string;
+                /** @description Set to 1 on Emby/Jellyfin video items to request HLS transcode fallback */
+                hls?: string;
+                /** @description Set to 1 on Emby/Jellyfin audio items to request transcoded audio fallback */
+                transcode?: string;
             };
             header?: never;
             path: {
@@ -3592,6 +4007,134 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Storage upstream failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCloudRoomFileLyric: {
+        parameters: {
+            query?: {
+                token?: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lyric text (empty when the media server has none) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudRoomLyricResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not a room member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description Storage upstream failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCloudRoomFileCover: {
+        parameters: {
+            query?: {
+                token?: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    proxyCloudRoomFileHLSAsset: {
+        parameters: {
+            query: {
+                url: string;
+                token?: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playlist or media segment bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Partial segment bytes */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Not a room member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
             /** @description Storage upstream failed */
             502: {
                 headers: {
@@ -3885,6 +4428,159 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /** @description Storage upstream failed */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getHongguoConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hongguo feature configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HongguoConfigResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    searchHongguo: {
+        parameters: {
+            query: {
+                q: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HongguoSearchResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Upstream Hongguo request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo feature is disabled (error code hongguo_disabled) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listHongguoEpisodes: {
+        parameters: {
+            query: {
+                dramaId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Drama metadata and episode list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HongguoEpisodesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description Upstream Hongguo request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo feature is disabled (error code hongguo_disabled) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resolveHongguoPlay: {
+        parameters: {
+            query: {
+                dramaId: string;
+                episodeId: string;
+                /** @description Optional room code providing room context only; it does not change response field semantics (clients still play the returned url through /api/v1/proxy/media) */
+                room?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playable stream URL and duration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HongguoPlayResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description Upstream Hongguo request failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo feature is disabled (error code hongguo_disabled) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

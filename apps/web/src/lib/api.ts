@@ -53,11 +53,16 @@ export type AdminRoom = components["schemas"]["AdminRoom"];
 export type AdminRoomListResponse = components["schemas"]["AdminRoomListResponse"];
 export type UpdateProfileRequest = components["schemas"]["UpdateProfileRequest"];
 export type ChangePasswordRequest = components["schemas"]["ChangePasswordRequest"];
+/** Third-party platforms that can be bound to the current account. */
+export type BindingPlatform = "bilibili" | "netease" | "qq" | "hongguo";
 export type PlatformBinding = components["schemas"]["PlatformBinding"];
 export type PlatformBindingListResponse =
   components["schemas"]["PlatformBindingListResponse"];
 export type BindingQrStartResponse = components["schemas"]["BindingQrStartResponse"];
 export type BindingQrStatusResponse = components["schemas"]["BindingQrStatusResponse"];
+export type HongguoSmsSendRequest = components["schemas"]["HongguoSmsSendRequest"];
+export type HongguoSmsSendResponse = components["schemas"]["HongguoSmsSendResponse"];
+export type HongguoSmsLoginRequest = components["schemas"]["HongguoSmsLoginRequest"];
 export type CloudStorage = components["schemas"]["CloudStorage"];
 export type CloudStorageListResponse = components["schemas"]["CloudStorageListResponse"];
 export type CloudStorageCreateRequest = components["schemas"]["CloudStorageCreateRequest"];
@@ -69,6 +74,8 @@ export type CloudStorageType = components["schemas"]["CloudStorage"]["type"];
 export type CloudStorageStatus = components["schemas"]["CloudStorage"]["status"];
 export type CloudStorageSearchResponse =
   components["schemas"]["CloudStorageSearchResponse"];
+export type CloudRoomLyricResponse =
+  components["schemas"]["CloudRoomLyricResponse"];
 export type BilibiliSearchItem = components["schemas"]["BilibiliSearchItem"];
 export type BilibiliSearchResponse = components["schemas"]["BilibiliSearchResponse"];
 export type NeteaseSearchItem = components["schemas"]["NeteaseSearchItem"];
@@ -77,6 +84,12 @@ export type NeteaseSearchResponse = components["schemas"]["NeteaseSearchResponse
 export type QqSearchItem = components["schemas"]["QqSearchItem"];
 export type QqSearchPlaylist = components["schemas"]["QqSearchPlaylist"];
 export type QqSearchResponse = components["schemas"]["QqSearchResponse"];
+export type HongguoConfigResponse = components["schemas"]["HongguoConfigResponse"];
+export type HongguoDrama = components["schemas"]["HongguoDrama"];
+export type HongguoSearchResponse = components["schemas"]["HongguoSearchResponse"];
+export type HongguoEpisode = components["schemas"]["HongguoEpisode"];
+export type HongguoEpisodesResponse = components["schemas"]["HongguoEpisodesResponse"];
+export type HongguoPlayResponse = components["schemas"]["HongguoPlayResponse"];
 export type RoomInvite = components["schemas"]["RoomInvite"];
 export type RoomInviteInfo = components["schemas"]["RoomInviteInfo"];
 export type Notification = components["schemas"]["Notification"];
@@ -195,19 +208,29 @@ export const api = {
     }),
   bindings: {
     list: () => request<PlatformBindingListResponse>("/auth/me/bindings"),
-    startQr: (platform: "bilibili" | "netease" | "qq") =>
+    startQr: (platform: BindingPlatform) =>
       request<BindingQrStartResponse>(`/auth/me/bindings/${platform}/qr`, { method: "POST" }),
-    pollQr: (platform: "bilibili" | "netease" | "qq", sessionId: string) =>
+    pollQr: (platform: BindingPlatform, sessionId: string) =>
       request<BindingQrStatusResponse>(
         `/auth/me/bindings/${platform}/qr/${encodeURIComponent(sessionId)}`,
       ),
-    submitCaptcha: (platform: "bilibili" | "netease" | "qq", sessionId: string, captcha: string) =>
+    submitCaptcha: (platform: BindingPlatform, sessionId: string, captcha: string) =>
       request<void>(
         `/auth/me/bindings/${platform}/qr/${encodeURIComponent(sessionId)}/captcha`,
         { method: "POST", body: JSON.stringify({ captcha }) },
       ),
-    remove: (platform: "bilibili" | "netease" | "qq") =>
+    remove: (platform: BindingPlatform) =>
       request<void>(`/auth/me/bindings/${platform}`, { method: "DELETE" }),
+    sendHongguoSms: (body: HongguoSmsSendRequest) =>
+      request<HongguoSmsSendResponse>("/auth/me/bindings/hongguo/sms/send", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    loginHongguoSms: (body: HongguoSmsLoginRequest) =>
+      request<BindingQrStatusResponse>("/auth/me/bindings/hongguo/sms/login", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
   },
 
   storage: {
@@ -371,6 +394,19 @@ export const api = {
       request<QqLyricResponse>("/qqmusic/lyric", { query: { mid } }),
   },
 
+  hongguo: {
+    config: () => request<HongguoConfigResponse>("/hongguo/config"),
+    search: (q: string, page = 1) =>
+      request<HongguoSearchResponse>("/hongguo/search", { query: { q, page } }),
+    episodes: (dramaId: string) =>
+      request<HongguoEpisodesResponse>("/hongguo/episodes", { query: { dramaId } }),
+    play: (dramaId: string, episodeId: string, room?: string) =>
+      request<HongguoPlayResponse>("/hongguo/play", {
+        query: { dramaId, episodeId, ...(room ? { room } : {}) },
+        cache: "no-store",
+      }),
+  },
+
   rooms: {
     listPublic: (opts: { limit?: number; offset?: number; q?: string } = {}) =>
       request<RoomListResponse>("/rooms", { query: opts }),
@@ -428,6 +464,10 @@ export const api = {
         method: "POST",
         body: JSON.stringify(body),
       }),
+    lyric: (code: string, fileId: string) =>
+      request<CloudRoomLyricResponse>(
+        `/rooms/${encodeURIComponent(code)}/files/${encodeURIComponent(fileId)}/lyric`,
+      ),
     renameFile: (code: string, fileId: string, body: RoomFileUpdateRequest) =>
       request<RoomFile>(
         `/rooms/${encodeURIComponent(code)}/files/${encodeURIComponent(fileId)}`,

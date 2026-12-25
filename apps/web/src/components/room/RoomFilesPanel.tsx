@@ -599,6 +599,11 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                               {t("room.files.source.qq")}
                             </span>
                           )}
+                          {entry.source === "hongguo" && (
+                            <span className="ml-1.5 rounded border border-honey/30 bg-honey/10 px-1 py-px text-[9px] font-semibold text-honey">
+                              {t("room.files.source.hongguo")}
+                            </span>
+                          )}
                           {entry.source === "storage" && (
                             <span
                               title={entry.storageName ?? undefined}
@@ -618,7 +623,9 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
                               {t("room.files.linkMode.direct")}
                             </span>
                           )}
-                          {entry.kind === "item" && compatibilityWarning(entry.name) && (
+                          {entry.kind === "item" &&
+                            entry.source !== "hongguo" &&
+                            compatibilityWarning(entry.name) && (
                             <span
                               data-stf-compat-warning
                               role="img"

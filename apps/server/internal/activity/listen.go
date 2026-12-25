@@ -19,6 +19,7 @@ type Track struct {
 	ID       string  `json:"id"`
 	Title    string  `json:"title"`
 	Artist   string  `json:"artist,omitempty"`
+	Album    string  `json:"album,omitempty"`
 	URL      string  `json:"url"`
 	Duration float64 `json:"duration,omitempty"`
 	AddedBy  string  `json:"addedBy,omitempty"`
@@ -30,12 +31,13 @@ type Track struct {
 	// Source is "" for a normal media URL, "bilibili" when BVid/Cid are
 	// resolved at playback time, "netease" when NeteaseID is resolved, or "qq"
 	// when QqMid is resolved.
-	Source    string `json:"source,omitempty"`
-	BVid      string `json:"bvid,omitempty"`
-	Cid       int64  `json:"cid,omitempty"`
-	NeteaseID int64  `json:"neteaseId,omitempty"`
-	QqMid     string `json:"qqMid,omitempty"`
-	Cover     string `json:"cover,omitempty"`
+	Source      string `json:"source,omitempty"`
+	BVid        string `json:"bvid,omitempty"`
+	Cid         int64  `json:"cid,omitempty"`
+	NeteaseID   int64  `json:"neteaseId,omitempty"`
+	QqMid       string `json:"qqMid,omitempty"`
+	Cover       string `json:"cover,omitempty"`
+	StorageType string `json:"storageType,omitempty"`
 }
 
 // ListenState is the authoritative state of the "listen" background audio channel.
@@ -54,18 +56,33 @@ type ListenState struct {
 }
 
 type trackInput struct {
-	FileID    string  `json:"fileId"`
-	Title     string  `json:"title"`
-	Artist    string  `json:"artist"`
-	URL       string  `json:"url"`
-	Duration  float64 `json:"duration"`
-	Direct    bool    `json:"direct"`
-	Source    string  `json:"source"`
-	BVid      string  `json:"bvid"`
-	Cid       int64   `json:"cid"`
-	NeteaseID int64   `json:"neteaseId"`
-	QqMid     string  `json:"qqMid"`
-	Cover     string  `json:"cover"`
+	FileID      string  `json:"fileId"`
+	Title       string  `json:"title"`
+	Artist      string  `json:"artist"`
+	Album       string  `json:"album"`
+	URL         string  `json:"url"`
+	Duration    float64 `json:"duration"`
+	Direct      bool    `json:"direct"`
+	Source      string  `json:"source"`
+	BVid        string  `json:"bvid"`
+	Cid         int64   `json:"cid"`
+	NeteaseID   int64   `json:"neteaseId"`
+	QqMid       string  `json:"qqMid"`
+	Cover       string  `json:"cover"`
+	StorageType string  `json:"storageType"`
+}
+
+func validTrackCover(cover string) bool {
+	if cover == "" {
+		return true
+	}
+	if len(cover) > 2048 {
+		return false
+	}
+	if strings.HasPrefix(cover, "http://") || strings.HasPrefix(cover, "https://") {
+		return true
+	}
+	return strings.HasPrefix(cover, "/api/v1/rooms/") && !strings.Contains(cover, "..")
 }
 
 func buildTrack(p trackInput, actorName string) (Track, error) {
@@ -74,12 +91,20 @@ func buildTrack(p trackInput, actorName string) (Track, error) {
 		return Track{}, userErr("invalid_title", "歌曲名称需为 1–80 个字符")
 	}
 	artist := strings.TrimSpace(p.Artist)
-	if utf8.RuneCountInString(artist) > 60 {
-		return Track{}, userErr("invalid_artist", "歌手名不能超过 60 个字符")
+	if utf8.RuneCountInString(artist) > 200 {
+		return Track{}, userErr("invalid_artist", "歌手名不能超过 200 个字符")
+	}
+	album := strings.TrimSpace(p.Album)
+	if utf8.RuneCountInString(album) > 200 {
+		return Track{}, userErr("invalid_album", "专辑名不能超过 200 个字符")
 	}
 	cover := strings.TrimSpace(p.Cover)
-	if cover != "" && (len(cover) > 2048 || (!strings.HasPrefix(cover, "http://") && !strings.HasPrefix(cover, "https://"))) {
+	if !validTrackCover(cover) {
 		return Track{}, userErr("invalid_cover", "封面链接格式不正确")
+	}
+	storageType, err := normalizeStorageType(p.StorageType)
+	if err != nil {
+		return Track{}, err
 	}
 	urlVal, err := validateMediaURL(p.URL)
 	if err != nil {
@@ -97,20 +122,22 @@ func buildTrack(p trackInput, actorName string) (Track, error) {
 		return Track{}, userErr("invalid_file_id", "文件标识不正确")
 	}
 	return Track{
-		ID:        uuid.NewString(),
-		Title:     title,
-		Artist:    artist,
-		URL:       urlVal,
-		Duration:  p.Duration,
-		AddedBy:   actorName,
-		FileID:    fileID,
-		Direct:    p.Direct,
-		Source:    source,
-		BVid:      bvid,
-		Cid:       cid,
-		NeteaseID: neteaseID,
-		QqMid:     qqMid,
-		Cover:     cover,
+		ID:          uuid.NewString(),
+		Title:       title,
+		Artist:      artist,
+		Album:       album,
+		URL:         urlVal,
+		Duration:    p.Duration,
+		AddedBy:     actorName,
+		FileID:      fileID,
+		Direct:      p.Direct,
+		Source:      source,
+		BVid:        bvid,
+		Cid:         cid,
+		NeteaseID:   neteaseID,
+		QqMid:       qqMid,
+		Cover:       cover,
+		StorageType: storageType,
 	}, nil
 }
 
@@ -270,17 +297,19 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 
 	case "queue.add":
 		var p struct {
-			Title     string  `json:"title"`
-			Artist    string  `json:"artist"`
-			URL       string  `json:"url"`
-			Duration  float64 `json:"duration"`
-			Direct    bool    `json:"direct"`
-			Source    string  `json:"source"`
-			BVid      string  `json:"bvid"`
-			Cid       int64   `json:"cid"`
-			NeteaseID int64   `json:"neteaseId"`
-			QqMid     string  `json:"qqMid"`
-			Cover     string  `json:"cover"`
+			Title       string  `json:"title"`
+			Artist      string  `json:"artist"`
+			Album       string  `json:"album"`
+			URL         string  `json:"url"`
+			Duration    float64 `json:"duration"`
+			Direct      bool    `json:"direct"`
+			Source      string  `json:"source"`
+			BVid        string  `json:"bvid"`
+			Cid         int64   `json:"cid"`
+			NeteaseID   int64   `json:"neteaseId"`
+			QqMid       string  `json:"qqMid"`
+			Cover       string  `json:"cover"`
+			StorageType string  `json:"storageType"`
 		}
 		if err := decodePayload(act.Payload, &p); err != nil {
 			return nil, err
@@ -290,12 +319,20 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			return nil, userErr("invalid_title", "歌曲名称需为 1–80 个字符")
 		}
 		artist := strings.TrimSpace(p.Artist)
-		if utf8.RuneCountInString(artist) > 60 {
-			return nil, userErr("invalid_artist", "歌手名不能超过 60 个字符")
+		if utf8.RuneCountInString(artist) > 200 {
+			return nil, userErr("invalid_artist", "歌手名不能超过 200 个字符")
+		}
+		album := strings.TrimSpace(p.Album)
+		if utf8.RuneCountInString(album) > 200 {
+			return nil, userErr("invalid_album", "专辑名不能超过 200 个字符")
 		}
 		cover := strings.TrimSpace(p.Cover)
-		if cover != "" && (len(cover) > 2048 || (!strings.HasPrefix(cover, "http://") && !strings.HasPrefix(cover, "https://"))) {
+		if !validTrackCover(cover) {
 			return nil, userErr("invalid_cover", "封面链接格式不正确")
+		}
+		storageType, err := normalizeStorageType(p.StorageType)
+		if err != nil {
+			return nil, err
 		}
 		urlVal, err := validateMediaURL(p.URL)
 		if err != nil {
@@ -312,19 +349,21 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			return nil, userErr("queue_full", "播放队列已满")
 		}
 		track := Track{
-			ID:        uuid.NewString(),
-			Title:     title,
-			Artist:    artist,
-			URL:       urlVal,
-			Duration:  p.Duration,
-			AddedBy:   act.ActorName,
-			Direct:    p.Direct,
-			Source:    source,
-			BVid:      bvid,
-			Cid:       cid,
-			NeteaseID: neteaseID,
-			QqMid:     qqMid,
-			Cover:     cover,
+			ID:          uuid.NewString(),
+			Title:       title,
+			Artist:      artist,
+			Album:       album,
+			URL:         urlVal,
+			Duration:    p.Duration,
+			AddedBy:     act.ActorName,
+			Direct:      p.Direct,
+			Source:      source,
+			BVid:        bvid,
+			Cid:         cid,
+			NeteaseID:   neteaseID,
+			QqMid:       qqMid,
+			Cover:       cover,
+			StorageType: storageType,
 		}
 		wasEmpty := len(st.Queue) == 0
 		st.Queue = append(st.Queue, track)
@@ -338,17 +377,19 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		// Append a file to the queue and immediately switch playback to it
 		// (used by "文件管理" to switch the currently playing song/audio).
 		var p struct {
-			Title     string  `json:"title"`
-			Artist    string  `json:"artist"`
-			URL       string  `json:"url"`
-			Duration  float64 `json:"duration"`
-			Direct    bool    `json:"direct"`
-			Source    string  `json:"source"`
-			BVid      string  `json:"bvid"`
-			Cid       int64   `json:"cid"`
-			NeteaseID int64   `json:"neteaseId"`
-			QqMid     string  `json:"qqMid"`
-			Cover     string  `json:"cover"`
+			Title       string  `json:"title"`
+			Artist      string  `json:"artist"`
+			Album       string  `json:"album"`
+			URL         string  `json:"url"`
+			Duration    float64 `json:"duration"`
+			Direct      bool    `json:"direct"`
+			Source      string  `json:"source"`
+			BVid        string  `json:"bvid"`
+			Cid         int64   `json:"cid"`
+			NeteaseID   int64   `json:"neteaseId"`
+			QqMid       string  `json:"qqMid"`
+			Cover       string  `json:"cover"`
+			StorageType string  `json:"storageType"`
 		}
 		if err := decodePayload(act.Payload, &p); err != nil {
 			return nil, err
@@ -358,12 +399,20 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			return nil, userErr("invalid_title", "歌曲名称需为 1–80 个字符")
 		}
 		artist := strings.TrimSpace(p.Artist)
-		if utf8.RuneCountInString(artist) > 60 {
-			return nil, userErr("invalid_artist", "歌手名不能超过 60 个字符")
+		if utf8.RuneCountInString(artist) > 200 {
+			return nil, userErr("invalid_artist", "歌手名不能超过 200 个字符")
+		}
+		album := strings.TrimSpace(p.Album)
+		if utf8.RuneCountInString(album) > 200 {
+			return nil, userErr("invalid_album", "专辑名不能超过 200 个字符")
 		}
 		cover := strings.TrimSpace(p.Cover)
-		if cover != "" && (len(cover) > 2048 || (!strings.HasPrefix(cover, "http://") && !strings.HasPrefix(cover, "https://"))) {
+		if !validTrackCover(cover) {
 			return nil, userErr("invalid_cover", "封面链接格式不正确")
+		}
+		storageType, err := normalizeStorageType(p.StorageType)
+		if err != nil {
+			return nil, err
 		}
 		urlVal, err := validateMediaURL(p.URL)
 		if err != nil {
@@ -392,19 +441,21 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 			return nil, userErr("queue_full", "播放队列已满")
 		}
 		track := Track{
-			ID:        uuid.NewString(),
-			Title:     title,
-			Artist:    artist,
-			URL:       urlVal,
-			Duration:  p.Duration,
-			AddedBy:   act.ActorName,
-			Direct:    p.Direct,
-			Source:    source,
-			BVid:      bvid,
-			Cid:       cid,
-			NeteaseID: neteaseID,
-			QqMid:     qqMid,
-			Cover:     cover,
+			ID:          uuid.NewString(),
+			Title:       title,
+			Artist:      artist,
+			Album:       album,
+			URL:         urlVal,
+			Duration:    p.Duration,
+			AddedBy:     act.ActorName,
+			Direct:      p.Direct,
+			Source:      source,
+			BVid:        bvid,
+			Cid:         cid,
+			NeteaseID:   neteaseID,
+			QqMid:       qqMid,
+			Cover:       cover,
+			StorageType: storageType,
 		}
 		st.Queue = append(st.Queue, track)
 		st.CurrentIndex = len(st.Queue) - 1

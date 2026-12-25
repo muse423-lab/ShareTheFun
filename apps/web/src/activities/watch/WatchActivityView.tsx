@@ -21,7 +21,7 @@ import { useServerNowTicker } from "@/hooks/useServerNow";
 import { t } from "@/i18n";
 import type { WatchState } from "@/lib/activity-types";
 import { compatibilityWarning } from "@/lib/media-compat";
-import { detectMediaFormat } from "@/lib/media-source";
+import { appendQueryParam, detectMediaFormat } from "@/lib/media-source";
 import { playbackPosition } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
 import type { ActivityViewProps } from "@/activities/types";
@@ -55,28 +55,118 @@ export function WatchActivityView({
   const playback = state?.playback;
   const hasSource = Boolean(source?.url);
   const activeUrl = hasSource ? (source?.url ?? "") : "";
+  // Stable identity of the current source for de-duplicating auto-next failure reports.
+  const sourceKey = source?.fileId || source?.url || activeUrl;
   const isLive = source?.kind === "live";
   const direct = Boolean(source?.direct);
-  const detectedFormat = activeUrl ? detectMediaFormat(activeUrl, { live: isLive }) : "native";
+  const canHlsFallback =
+    !isLive &&
+    (source?.storageType === "emby" || source?.storageType === "jellyfin") &&
+    activeUrl.includes("/stream");
+  const [hlsFallback, setHlsFallback] = useState(false);
+  useEffect(() => {
+    setHlsFallback(false);
+  }, [activeUrl]);
+  const effectiveUrl = hlsFallback ? appendQueryParam(activeUrl, "hls", "1") : activeUrl;
+  const detectedFormat = effectiveUrl
+    ? detectMediaFormat(effectiveUrl, { live: isLive })
+    : "native";
   const {
     mediaUrl,
     loading: resolvingSource,
     error: resolveError,
     formatHint,
   } = useMediaSourceUrl({
-    url: activeUrl,
+    url: effectiveUrl,
     direct,
     source: source?.source,
     bvid: source?.bvid,
     cid: source?.cid,
     liveRoomId: source?.liveRoomId,
+    dramaId: source?.dramaId,
+    episodeId: source?.episodeId,
     roomCode,
   });
   const format = formatHint ?? detectedFormat;
+  useEffect(() => {
+    if (resolveError && canHlsFallback && !hlsFallback) {
+      setHlsFallback(true);
+    }
+  }, [resolveError, canHlsFallback, hlsFallback]);
 
   const { toast } = useToast();
   const [error, setError] = useState<string | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
+  // Auto-next failure reporting: a failing source with autoNext=true reports
+  // `autoNext.failed` once so the server can skip at most one failing item; a
+  // repeated failure of the same source falls back to showing the error.
+  const [autoNextSuppressKey, setAutoNextSuppressKey] = useState<string | null>(null);
+  const autoNextReportedRef = useRef<Set<string>>(new Set());
+  const autoNextFailureMessagesRef = useRef<Map<string, string>>(new Map());
+  const autoNextKeyRef = useRef(sourceKey);
+  autoNextKeyRef.current = sourceKey;
+  const autoNextFileIdRef = useRef<string | undefined>(source?.fileId);
+  autoNextFileIdRef.current = source?.fileId;
+  const autoNextRef = useRef(Boolean(source?.autoNext));
+  autoNextRef.current = Boolean(source?.autoNext);
+  const failureHandlerRef = useRef<(message: string) => boolean>(() => false);
+
+  function handlePlaybackFailure(message: string): boolean {
+    const key = autoNextKeyRef.current;
+    if (autoNextRef.current && key) {
+      if (!autoNextReportedRef.current.has(key)) {
+        autoNextReportedRef.current.add(key);
+        autoNextFailureMessagesRef.current.set(key, message);
+        setAutoNextSuppressKey(key);
+        const fileId = autoNextFileIdRef.current;
+        const restoreError = (fallback: string) => {
+          setAutoNextSuppressKey((cur) => (cur === key ? null : cur));
+          if (autoNextKeyRef.current === key) setPlayerError(fallback);
+        };
+        // Include the current fileId when available so the server can ignore
+        // stale failure reports after the source has already advanced.
+        const report = fileId
+          ? sendAction("stage", "autoNext.failed", { fileId })
+          : sendAction("stage", "autoNext.failed");
+        void report
+          .then((res) => {
+            if (!res.ok) restoreError(res.error || message);
+          })
+          .catch(() => restoreError(message));
+        return true;
+      }
+      // Already reported for this source: a second failure surfaces the error.
+      setAutoNextSuppressKey((cur) => (cur === key ? null : cur));
+    }
+    return false;
+  }
+  failureHandlerRef.current = handlePlaybackFailure;
+
+  // Resolver errors (Hongguo/Bilibili/NetEase/QQ and play response failures).
+  useEffect(() => {
+    if (!resolveError) return;
+    failureHandlerRef.current(resolveError);
+  }, [resolveError]);
+
+  // If the server accepts the failure report but cannot advance (it stops on
+  // the current source and moves playback to idle), surface the error instead
+  // of waiting indefinitely.
+  useEffect(() => {
+    if (!sourceKey || autoNextSuppressKey !== sourceKey) return;
+    if (playback?.status !== "idle") return;
+    const message =
+      autoNextFailureMessagesRef.current.get(sourceKey) ?? t("media.error.load");
+    setAutoNextSuppressKey(null);
+    setPlayerError(message);
+  }, [playback?.status, sourceKey, autoNextSuppressKey]);
+
+  // The displayed resolve error is hidden while waiting for the server to skip
+  // an auto-next failure, and shown otherwise.
+  const displayedResolveError =
+    resolveError && !(source?.autoNext && autoNextSuppressKey === sourceKey)
+      ? resolveError
+      : null;
+
   const bilibiliCid =
     source?.source === "bilibili" && typeof source?.cid === "number" && source.cid > 0
       ? source.cid
@@ -84,6 +174,31 @@ export function WatchActivityView({
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+
+  // Fall back to media-server HLS transcoding when the browser cannot decode
+  // or load the direct-play source.
+  useEffect(() => {
+    if (!video) return;
+    const handleMediaError = () => {
+      if (!video.error) return;
+      if (canHlsFallback && !hlsFallback) {
+        setPlayerError(null);
+        setHlsFallback(true);
+        return;
+      }
+      const message = t("media.error.load");
+      if (!failureHandlerRef.current(message)) setPlayerError(message);
+    };
+    video.addEventListener("error", handleMediaError);
+    return () => video.removeEventListener("error", handleMediaError);
+  }, [video, canHlsFallback, hlsFallback]);
+
+  // A new source starts clean; pending auto-next failure suppression belongs
+  // to the previous source only.
+  useEffect(() => {
+    setPlayerError(null);
+    setAutoNextSuppressKey(null);
+  }, [sourceKey]);
 
   // Refs read by ArtPlayer event handlers / customType closures.
   const playbackRef = useRef(playback);
@@ -118,6 +233,7 @@ export function WatchActivityView({
     },
     holdRef,
   });
+
   syncRef.current = sync;
 
   const tick = useServerNowTicker(serverNow, 250);
@@ -211,6 +327,10 @@ export function WatchActivityView({
     void sendControl("pause");
   }
 
+  function currentDuration(): number {
+    return sourceRef.current?.duration ?? 0;
+  }
+
   function onLocalSeek(time: number) {
     if (!canControlRef.current || liveRef.current) {
       syncRef.current?.syncNow();
@@ -220,7 +340,7 @@ export function WatchActivityView({
     // Keep the hold active immediately while dragging the progress bar.
     beginHold();
     if (seekTimerRef.current !== null) window.clearTimeout(seekTimerRef.current);
-    const durNow = sourceRef.current?.duration ?? 0;
+    const durNow = currentDuration();
     const clamped = Math.max(0, durNow > 0 ? Math.min(durNow, time) : time);
     seekTimerRef.current = window.setTimeout(() => {
       seekTimerRef.current = null;
@@ -233,7 +353,7 @@ export function WatchActivityView({
     const pb = playbackRef.current;
     const now = serverNowRef.current();
     const basePos = pb && pb.status !== "idle" ? playbackPosition(pb, now) : 0;
-    const durNow = sourceRef.current?.duration ?? 0;
+    const durNow = currentDuration();
     const target = basePos + delta;
     const clamped = Math.max(0, durNow > 0 ? Math.min(durNow, target) : target);
     if (seekTimerRef.current !== null) {
@@ -244,7 +364,7 @@ export function WatchActivityView({
   }
 
   function handleSync() {
-    sync.syncNow();
+    syncRef.current?.syncNow();
     toast(t("activity.sync.done"), "success");
   }
 
@@ -269,7 +389,14 @@ export function WatchActivityView({
     let hls: Hls | null = null;
     let flv: mpegts.Player | null = null;
     const fail = (message: string) => {
-      if (!disposed) setPlayerError(message);
+      if (disposed) return;
+      if (canHlsFallback && !hlsFallback) {
+        setPlayerError(null);
+        setHlsFallback(true);
+        return;
+      }
+      if (failureHandlerRef.current(message)) return;
+      setPlayerError(message);
     };
     const proxied = mediaUrl;
     const type = format === "hls" ? "m3u8" : format === "flv" ? "flv" : "native";
@@ -503,11 +630,15 @@ export function WatchActivityView({
       art.destroy(true);
       setVideo(null);
     };
-  }, [mediaUrl, format, isLive, canControl, bilibiliCid]);
+  }, [mediaUrl, format, isLive, canControl, bilibiliCid, canHlsFallback, hlsFallback]);
 
-  const shownError = playerError ?? error ?? resolveError;
+  const shownError = playerError ?? error ?? displayedResolveError;
   const compatHint =
-    activeUrl && compatibilityWarning(activeUrl) ? t("media.compat.playbackHint") : "";
+    activeUrl &&
+    source?.source !== "hongguo" &&
+    compatibilityWarning(activeUrl)
+      ? t("media.compat.playbackHint")
+      : "";
   const displayError = shownError
     ? compatHint && !shownError.includes(compatHint)
       ? `${shownError} · ${compatHint}`
@@ -538,6 +669,7 @@ export function WatchActivityView({
         <div
           data-stf-watch-pos={pos.toFixed(3)}
           data-stf-watch-duration={dur}
+          data-stf-watch-source={source?.source ?? ""}
           className="force-dark relative min-h-0 w-full flex-1 overflow-hidden bg-stage-dark"
         >
             <div
