@@ -110,8 +110,6 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
-          # Remove mis-versioned v0.0.5 release/tag superseded by v0.0.4.
-          gh release delete v0.0.5 --yes --cleanup-tag || true
           # Replace any previous release bound to this tag (e.g. source-only v0.0.1).
           gh release delete "$TAG" --yes || true
           gh release create "$TAG" dist/ShareTheFun-*.tar.gz dist/ShareTheFun-*.zip dist/SHA256SUMS \
