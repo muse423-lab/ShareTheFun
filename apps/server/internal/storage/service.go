@@ -19,6 +19,12 @@ type Service struct {
 	tokens map[string]cachedToken
 	// Emby/Jellyfin authenticated sessions cached by connection fingerprint.
 	mediaSessions map[string]mediaSession
+	// fnOS video/music sessions cached by connection fingerprint + subsystem.
+	fnosSessions map[string]fnosSession
+	// fnOS metadata (titles, poster paths, cover ids) cached by connection + entity.
+	fnosMeta map[string]fnosMetaEntry
+	// Per-key login locks to avoid concurrent login storms.
+	fnosLocks map[string]*sync.Mutex
 }
 
 type cachedToken struct {
@@ -44,6 +50,9 @@ func New() *Service {
 		http:          &http.Client{Transport: transport},
 		tokens:        make(map[string]cachedToken),
 		mediaSessions: make(map[string]mediaSession),
+		fnosSessions:  make(map[string]fnosSession),
+		fnosMeta:      make(map[string]fnosMetaEntry),
+		fnosLocks:     make(map[string]*sync.Mutex),
 	}
 }
 

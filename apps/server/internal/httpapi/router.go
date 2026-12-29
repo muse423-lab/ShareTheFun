@@ -29,21 +29,21 @@ import (
 
 // Server wires HTTP handlers to their dependencies.
 type Server struct {
-	cfg       config.Config
-	log       *slog.Logger
-	pool      *pgxpool.Pool
-	queries   *db.Queries
-	sessions  *session.Manager
-	rdb       *redis.Client
-	hub       *realtime.Hub
-	activity  *activity.Service
-	relay     *relay.Service
-	proxy     *mediaproxy.Proxy
-	bilibili  *bilibili.Client
-	netease   *netease.Client
-	qqmusic   *qqmusic.Client
-	storages  *storage.Service
-	hongguo   hongguo.Provider
+	cfg      config.Config
+	log      *slog.Logger
+	pool     *pgxpool.Pool
+	queries  *db.Queries
+	sessions *session.Manager
+	rdb      *redis.Client
+	hub      *realtime.Hub
+	activity *activity.Service
+	relay    *relay.Service
+	proxy    *mediaproxy.Proxy
+	bilibili *bilibili.Client
+	netease  *netease.Client
+	qqmusic  *qqmusic.Client
+	storages *storage.Service
+	hongguo  hongguo.Provider
 
 	iptvMu    sync.Mutex
 	iptvCache map[string]iptvCacheEntry
@@ -51,6 +51,17 @@ type Server struct {
 	bindingBox      *bindingbox.Box
 	bindingMu       sync.Mutex
 	bindingSessions map[string]*pendingBinding
+
+	hongguoSMSMfaMu         sync.Mutex
+	hongguoSMSMfaChallenges map[string]*hongguoSMSMFAChallenge
+	hongguoSMSMfaNow        func() time.Time
+
+	hongguoMFAQRMu       sync.Mutex
+	hongguoMFAQRAttempts map[string]*hongguoMFAQRAttempt
+	hongguoMFAQRNow      func() time.Time
+
+	hongguoProfileBackfillMu   sync.Mutex
+	hongguoProfileBackfillNext map[string]time.Time
 
 	searchMu    sync.Mutex
 	searchCache map[string]searchCacheEntry
@@ -73,11 +84,11 @@ func NewServer(
 	return &Server{
 		cfg: cfg, log: log, pool: pool, queries: queries, sessions: sessions, rdb: rdb,
 		hub: hub, activity: activitySvc, relay: relaySvc, proxy: mediaproxy.New(),
-		bilibili:  bilibili.NewClient(),
-		netease:   netease.NewClient(),
-		qqmusic:   qqmusic.NewClient(),
-		storages:  storage.New(),
-		hongguo:   newHongguoProvider(cfg, log),
+		bilibili: bilibili.NewClient(),
+		netease:  netease.NewClient(),
+		qqmusic:  qqmusic.NewClient(),
+		storages: storage.New(),
+		hongguo:  newHongguoProvider(cfg, log),
 
 		iptvCache: make(map[string]iptvCacheEntry),
 
@@ -138,6 +149,9 @@ func (s *Server) Router() *gin.Engine {
 			authed.POST("/auth/me/bindings/:platform/qr/:sessionId/captcha", s.handleSubmitBindingCaptcha)
 			authed.POST("/auth/me/bindings/hongguo/sms/send", s.rateLimit("hongguo-sms", 5, time.Minute), s.handleHongguoSmsSendCode)
 			authed.POST("/auth/me/bindings/hongguo/sms/login", s.handleHongguoSmsLogin)
+			authed.POST("/auth/me/bindings/hongguo/sms/mfa/verify", s.rateLimit("hongguo-sms-mfa", 10, time.Minute), s.handleHongguoSmsMFAVerify)
+			authed.POST("/auth/me/bindings/hongguo/sms/mfa/qr", s.rateLimit("hongguo-sms-mfa-qr", 5, time.Minute), s.handleHongguoSmsMFAQRStart)
+			authed.GET("/auth/me/bindings/hongguo/sms/mfa/qr/:sessionId", s.rateLimit("hongguo-sms-mfa-qr-poll", 120, time.Minute), s.handleHongguoSmsMFAQRPoll)
 			authed.GET("/auth/me/storages", s.handleListCloudStorages)
 			authed.POST("/auth/me/storages", s.handleCreateCloudStorage)
 			authed.PATCH("/auth/me/storages/:storageId", s.handleUpdateCloudStorage)

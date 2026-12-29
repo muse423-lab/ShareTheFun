@@ -8,6 +8,7 @@ import {
   Film,
   FolderOpen,
   HardDrive,
+  Library,
   Loader2,
   Pencil,
   Plus,
@@ -31,10 +32,19 @@ import {
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type StorageKind = "minio" | "webdav" | "openlist" | "emby" | "jellyfin";
+type StorageKind = "minio" | "webdav" | "openlist" | "emby" | "jellyfin" | "fnos";
 
 function isMediaServerKind(kind: StorageKind): boolean {
   return kind === "emby" || kind === "jellyfin";
+}
+
+function isFnosKind(kind: StorageKind): boolean {
+  return kind === "fnos";
+}
+
+/** Kinds without bucket/root path/public URL fields. */
+function isPathlessKind(kind: StorageKind): boolean {
+  return isMediaServerKind(kind) || isFnosKind(kind);
 }
 
 interface StorageFormState {
@@ -70,7 +80,7 @@ const EMPTY_FORM: StorageFormState = {
 
 const KIND_META: Record<
   StorageKind,
-  { labelKey: "profile.storages.kind.minio" | "profile.storages.kind.webdav" | "profile.storages.kind.openlist" | "profile.storages.kind.emby" | "profile.storages.kind.jellyfin"; descKey: "profile.storages.kind.minioDesc" | "profile.storages.kind.webdavDesc" | "profile.storages.kind.openlistDesc" | "profile.storages.kind.embyDesc" | "profile.storages.kind.jellyfinDesc"; badge: string; icon: typeof Database }
+  { labelKey: "profile.storages.kind.minio" | "profile.storages.kind.webdav" | "profile.storages.kind.openlist" | "profile.storages.kind.emby" | "profile.storages.kind.jellyfin" | "profile.storages.kind.fnos"; descKey: "profile.storages.kind.minioDesc" | "profile.storages.kind.webdavDesc" | "profile.storages.kind.openlistDesc" | "profile.storages.kind.embyDesc" | "profile.storages.kind.jellyfinDesc" | "profile.storages.kind.fnosDesc"; badge: string; icon: typeof Database }
 > = {
   minio: {
     labelKey: "profile.storages.kind.minio",
@@ -102,9 +112,22 @@ const KIND_META: Record<
     badge: "JF",
     icon: Film,
   },
+  fnos: {
+    labelKey: "profile.storages.kind.fnos",
+    descKey: "profile.storages.kind.fnosDesc",
+    badge: "FN",
+    icon: Library,
+  },
 };
 
-const STORAGE_KINDS: StorageKind[] = ["minio", "webdav", "openlist", "emby", "jellyfin"];
+const STORAGE_KINDS: StorageKind[] = [
+  "minio",
+  "webdav",
+  "openlist",
+  "emby",
+  "jellyfin",
+  "fnos",
+];
 
 function statusLabelKey(status: CloudStorage["status"]) {
   if (status === "valid") return "profile.storages.status.valid" as const;
@@ -183,12 +206,16 @@ export function StorageSettingsPanel() {
       setFormError(t("profile.storages.error.mediaServerAuthRequired"));
       return;
     }
-    const mediaServer = isMediaServerKind(form.type);
+    if (!editing && isFnosKind(form.type) && (!form.username.trim() || !form.password)) {
+      setFormError(t("profile.storages.error.fnosAuthRequired"));
+      return;
+    }
+    const pathless = isPathlessKind(form.type);
     const body: CloudStorageCreateRequest = {
       name,
       type: form.type,
       endpoint,
-      ...(mediaServer
+      ...(pathless
         ? {}
         : {
             rootPath: form.rootPath.trim(),
@@ -201,6 +228,9 @@ export function StorageSettingsPanel() {
       if (form.secretKey.trim()) body.secretKey = form.secretKey.trim();
       if (form.region.trim()) body.region = form.region.trim();
     } else if (form.type === "webdav") {
+      if (form.username.trim()) body.username = form.username.trim();
+      if (form.password) body.password = form.password;
+    } else if (isFnosKind(form.type)) {
       if (form.username.trim()) body.username = form.username.trim();
       if (form.password) body.password = form.password;
     } else {
@@ -321,7 +351,7 @@ export function StorageSettingsPanel() {
 
           <div className="flex flex-col gap-1.5">
             <Label>{t("profile.storages.type")}</Label>
-            <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {STORAGE_KINDS.map((kind) => {
                 const meta = KIND_META[kind];
                 const active = form.type === kind;
@@ -337,9 +367,13 @@ export function StorageSettingsPanel() {
                         type: kind,
                         // Clear kind-specific non-secret fields when switching.
                         bucket: kind === "minio" ? form.bucket : "",
-                        rootPath: isMediaServerKind(kind) ? "" : form.rootPath,
+                        token:
+                          kind === "openlist" || isMediaServerKind(kind)
+                            ? form.token
+                            : "",
+                        rootPath: isPathlessKind(kind) ? "" : form.rootPath,
                         publicBaseUrl:
-                          kind === "minio" || isMediaServerKind(kind)
+                          kind === "minio" || isPathlessKind(kind)
                             ? ""
                             : form.publicBaseUrl,
                       })
@@ -383,9 +417,11 @@ export function StorageSettingsPanel() {
                 {t(
                   form.type === "minio"
                     ? "profile.storages.endpointMinio"
-                    : isMediaServerKind(form.type)
-                      ? "profile.storages.endpointMedia"
-                      : "profile.storages.endpointUrl",
+                    : isFnosKind(form.type)
+                      ? "profile.storages.endpointFnos"
+                      : isMediaServerKind(form.type)
+                        ? "profile.storages.endpointMedia"
+                        : "profile.storages.endpointUrl",
                 )}
               </Label>
               <Input
@@ -397,14 +433,21 @@ export function StorageSettingsPanel() {
                     ? "http://192.168.1.10:9000"
                     : form.type === "webdav"
                       ? "https://nas.example.com/dav"
-                      : isMediaServerKind(form.type)
-                        ? "http://192.168.1.10:8096"
-                        : "https://openlist.example.com"
+                      : isFnosKind(form.type)
+                        ? t("profile.storages.endpointFnosPlaceholder")
+                        : isMediaServerKind(form.type)
+                          ? "http://192.168.1.10:8096"
+                          : "https://openlist.example.com"
                 }
                 maxLength={2048}
                 inputMode="url"
                 disabled={saving}
               />
+              {isFnosKind(form.type) && (
+                <p className="text-[10px] leading-relaxed text-muted-foreground/75">
+                  {t("profile.storages.endpointFnosHint")}
+                </p>
+              )}
             </div>
           </div>
 
@@ -556,6 +599,49 @@ export function StorageSettingsPanel() {
             </div>
           )}
 
+          {isFnosKind(form.type) && (
+            <div className="flex flex-col gap-3" data-stf-fnos-auth>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="storage-fnos-username">{t("profile.storages.username")}</Label>
+                  <Input
+                    id="storage-fnos-username"
+                    value={form.username}
+                    onChange={(e) => patchForm({ username: e.target.value })}
+                    placeholder={
+                      editing
+                        ? t("profile.storages.secretKeep")
+                        : t("profile.storages.fnosUsernamePlaceholder")
+                    }
+                    autoComplete="off"
+                    maxLength={256}
+                    disabled={saving}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="storage-fnos-password">{t("profile.storages.password")}</Label>
+                  <Input
+                    id="storage-fnos-password"
+                    type="password"
+                    value={form.password}
+                    onChange={(e) => patchForm({ password: e.target.value })}
+                    placeholder={
+                      editing
+                        ? t("profile.storages.secretKeep")
+                        : t("profile.storages.fnosPasswordPlaceholder")
+                    }
+                    autoComplete="new-password"
+                    maxLength={256}
+                    disabled={saving}
+                  />
+                </div>
+              </div>
+              <p className="text-[10px] leading-relaxed text-muted-foreground/75">
+                {t("profile.storages.fnosAuthHint")}
+              </p>
+            </div>
+          )}
+
           {isMediaServerKind(form.type) && (
             <div className="flex flex-col gap-3" data-stf-mediaserver-auth>
               <div className="flex flex-col gap-1.5">
@@ -610,7 +696,7 @@ export function StorageSettingsPanel() {
             </div>
           )}
 
-          {!isMediaServerKind(form.type) && (
+          {!isPathlessKind(form.type) && (
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="storage-root">{t("profile.storages.rootPath")}</Label>

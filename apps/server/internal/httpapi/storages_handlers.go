@@ -152,6 +152,34 @@ func validateEndpointURL(raw, label string) (string, error) {
 	return trimmed, nil
 }
 
+func normalizeFnosEndpoint(raw string) (string, error) {
+	endpoint, err := validateEndpointURL(raw, "服务地址")
+	if err != nil {
+		return "", err
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return "", errors.New("服务地址格式不正确")
+	}
+	p := strings.TrimRight(u.Path, "/")
+	lower := strings.ToLower(p)
+	if strings.HasSuffix(lower, "/v") {
+		p = p[:len(p)-len("/v")]
+	} else if strings.HasSuffix(lower, "/music") {
+		p = p[:len(p)-len("/music")]
+	}
+	p = strings.TrimRight(p, "/")
+	u.Path = p
+	u.RawPath = ""
+	u.RawQuery = ""
+	u.Fragment = ""
+	out := u.String()
+	if len(out) > maxLibraryURLBytes {
+		return "", errors.New("服务地址格式不正确")
+	}
+	return out, nil
+}
+
 func appendCredValue(req *string) string {
 	if req == nil {
 		return ""
@@ -172,11 +200,19 @@ func (s *Server) validateCloudStorageRequest(
 	if !storage.ValidKind(kind) {
 		return out, errors.New("不支持的存储类型")
 	}
-	endpoint, err := validateEndpointURL(req.Endpoint, "服务地址")
+	var endpoint string
+	var err error
+	if kind == storage.KindFnos {
+		endpoint, err = normalizeFnosEndpoint(req.Endpoint)
+	} else {
+		endpoint, err = validateEndpointURL(req.Endpoint, "服务地址")
+		if err == nil {
+			endpoint = strings.TrimRight(endpoint, "/")
+		}
+	}
 	if err != nil {
 		return out, err
 	}
-	endpoint = strings.TrimRight(endpoint, "/")
 	bucket := ""
 	if req.Bucket != nil {
 		bucket = strings.TrimSpace(*req.Bucket)
@@ -258,6 +294,11 @@ func (s *Server) validateCloudStorageRequest(
 		if cred.Token == "" && (cred.Username == "" || cred.Password == "") {
 			return out, errors.New("Emby/Jellyfin 需要填写 API Key，或同时填写用户名和密码")
 		}
+	case storage.KindFnos:
+		cred.AccessKey, cred.SecretKey, cred.Region, cred.Token = "", "", "", ""
+		if cred.Username == "" || cred.Password == "" {
+			return out, errors.New("飞牛 fnOS 需要填写用户名和密码")
+		}
 	}
 	rawCred, err := json.Marshal(cred)
 	if err != nil {
@@ -278,6 +319,10 @@ func (s *Server) validateCloudStorageRequest(
 }
 
 func (s *Server) storageErrorMessage(err error) string {
+	var fnosErr *storage.FnosTestError
+	if errors.As(err, &fnosErr) {
+		return fnosErr.Message()
+	}
 	switch {
 	case errors.Is(err, storage.ErrInvalidConfig):
 		return "存储配置不正确，请检查地址、路径或凭据"
@@ -409,7 +454,7 @@ func (s *Server) handleUpdateCloudStorage(c *gin.Context) {
 	}
 	existingCred, err := s.decodeCloudStorageCredential(existing.Credential)
 	if err != nil {
-		abortError(c, http.StatusInternalServerError, "internal_error", "云存储凭据损坏，请重新创建连接")
+		abortError(c, http.StatusInternalServerError, "storage_credential_error", "云存储凭据无法读取，请重新编辑连接")
 		return
 	}
 	params, err := s.validateCloudStorageRequest(req, &existingCred)
@@ -502,6 +547,8 @@ func (s *Server) loadOwnedCloudStorage(c *gin.Context) (uuid.UUID, db.CloudStora
 
 func writeCloudStorageError(c *gin.Context, s *Server, err error) {
 	switch {
+	case errors.Is(err, storage.ErrInvalidPath):
+		abortError(c, http.StatusBadRequest, "invalid_path", "目录路径不正确")
 	case errors.Is(err, storage.ErrInvalidConfig):
 		abortError(c, http.StatusBadRequest, "invalid_storage_path", "路径或存储配置不正确")
 	case errors.Is(err, storage.ErrNotFound):
@@ -584,6 +631,11 @@ func (s *Server) handleListCloudStorageEntries(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_path", "目录路径不正确")
 		return
 	}
+	category := strings.TrimSpace(c.Query("category"))
+	if category != "" && category != libraryCategoryWatch && category != libraryCategoryListen {
+		abortError(c, http.StatusBadRequest, "invalid_category", "分类只能是 watch 或 listen")
+		return
+	}
 	cfg, err := s.cloudStorageConfig(row)
 	if err != nil {
 		abortError(c, http.StatusInternalServerError, "storage_credential_error", "云存储凭据无法读取，请重新编辑连接")
@@ -591,7 +643,16 @@ func (s *Server) handleListCloudStorageEntries(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), cloudStorageTestTimeout)
 	defer cancel()
-	entries, err := s.storages.List(ctx, cfg, dir)
+	var entries []storage.Entry
+	if row.Kind == storage.KindFnos {
+		listCategory := category
+		if listCategory == "" {
+			listCategory = libraryCategoryWatch
+		}
+		entries, err = s.storages.ListCategory(ctx, cfg, dir, listCategory)
+	} else {
+		entries, err = s.storages.List(ctx, cfg, dir)
+	}
 	if err != nil {
 		writeCloudStorageError(c, s, err)
 		return
@@ -637,6 +698,10 @@ func (s *Server) handleScanCloudStorageMedia(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_category", "分类只能是 watch 或 listen")
 		return
 	}
+	if row.Kind == storage.KindFnos && startPath == "" {
+		abortError(c, http.StatusBadRequest, "invalid_path", "目录路径不正确")
+		return
+	}
 	limit := cloudStorageScanLimit
 	if rawLimit := strings.TrimSpace(c.Query("limit")); rawLimit != "" {
 		if n, convErr := strconvAtoiPositive(rawLimit); convErr == nil {
@@ -657,6 +722,7 @@ func (s *Server) handleScanCloudStorageMedia(c *gin.Context) {
 	queue := []string{startPath}
 	truncated := false
 	visited := 0
+	seenFnosItems := make(map[string]bool)
 	for len(queue) > 0 && len(items) < limit {
 		dir := queue[0]
 		queue = queue[1:]
@@ -665,7 +731,13 @@ func (s *Server) handleScanCloudStorageMedia(c *gin.Context) {
 			break
 		}
 		visited++
-		entries, listErr := s.storages.List(ctx, cfg, dir)
+		var entries []storage.Entry
+		var listErr error
+		if row.Kind == storage.KindFnos {
+			entries, listErr = s.storages.ListCategory(ctx, cfg, dir, category)
+		} else {
+			entries, listErr = s.storages.List(ctx, cfg, dir)
+		}
 		if listErr != nil {
 			writeCloudStorageError(c, s, listErr)
 			return
@@ -685,6 +757,12 @@ func (s *Server) handleScanCloudStorageMedia(c *gin.Context) {
 			}
 			if !accept {
 				continue
+			}
+			if row.Kind == storage.KindFnos {
+				if seenFnosItems[entry.Path] {
+					continue
+				}
+				seenFnosItems[entry.Path] = true
 			}
 			apiEntry := cloudEntryToAPI(entry, true)
 			items = append(items, apiEntry)
@@ -791,15 +869,28 @@ func writeCloudStreamError(c *gin.Context, s *Server, err error) {
 
 func writeUpstreamStream(c *gin.Context, stream *storage.Stream, fallbackName string) {
 	if stream.StatusCode == http.StatusRequestedRangeNotSatisfiable {
-		if stream.ContentRange != "" {
-			c.Header("Content-Range", stream.ContentRange)
+		contentRange := stream.ContentRange
+		if contentRange == "" && stream.Size > 0 {
+			contentRange = fmt.Sprintf("bytes */%d", stream.Size)
 		}
+		if contentRange != "" {
+			c.Header("Content-Range", contentRange)
+		}
+		c.Header("Accept-Ranges", "bytes")
+		c.Header("Cache-Control", "private, no-store")
+		c.Header("X-Content-Type-Options", "nosniff")
 		c.Status(stream.StatusCode)
 		return
 	}
 	contentType := strings.TrimSpace(stream.ContentType)
-	if contentType == "" || strings.Contains(strings.ToLower(contentType), "text/html") {
-		if guess := mime.TypeByExtension(strings.ToLower(path.Ext(fallbackName))); guess != "" {
+	lowerContentType := strings.ToLower(contentType)
+	if contentType == "" || lowerContentType == "application/octet-stream" ||
+		strings.Contains(lowerContentType, "text/html") || strings.Contains(lowerContentType, "application/xhtml") {
+		guessName := fallbackName
+		if stream.Name != "" {
+			guessName = stream.Name
+		}
+		if guess := mime.TypeByExtension(strings.ToLower(path.Ext(guessName))); guess != "" {
 			contentType = guess
 		} else {
 			contentType = "application/octet-stream"
@@ -879,11 +970,53 @@ func (s *Server) writeRewriteHLSPlaylist(c *gin.Context, roomCode string, fileID
 	}
 }
 
+// tryFnosDirectRedirect redirects fnOS direct-playback room files to the
+// upstream authenticated media URL. Music paths/failures return false so the
+// caller falls back to the server-side proxy stream.
+func (s *Server) tryFnosDirectRedirect(c *gin.Context, row db.CloudStorage, cfg storage.Config, file db.RoomFile, remotePath string) bool {
+	if row.Kind != storage.KindFnos || !file.Direct {
+		return false
+	}
+	// Direct URLs embed the connection owner's upstream session token. Only the
+	// owner of the referenced fnos connection (who is also a room member, checked
+	// by the caller) may receive the 302; other members fall back to the proxy.
+	user, ok := currentUser(c)
+	if !ok || user.ID != row.UserID {
+		return false
+	}
+	directURL, ok := s.storages.DirectURL(c.Request.Context(), cfg, remotePath)
+	if !ok {
+		return false
+	}
+	// Avoid http.Redirect's HTML body so the token only appears in Location.
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Location", directURL)
+	c.Status(http.StatusFound)
+	return true
+}
+
+func (s *Server) serveFnosStorageStream(c *gin.Context, cfg storage.Config, remotePath, rangeHeader string) {
+	stream, err := s.storages.Open(c.Request.Context(), cfg, remotePath, rangeHeader)
+	if err != nil {
+		writeCloudStreamError(c, s, err)
+		return
+	}
+	defer stream.Body.Close()
+	fallback := remotePath
+	if stream.Name != "" {
+		fallback = stream.Name
+	}
+	writeUpstreamStream(c, stream, fallback)
+}
+
 // handleCloudFileStream streams a cloud-backed room file. By default bytes
 // flow through the server with Range support; when direct playback is enabled
 // and the provider can build a public/presigned URL, it redirects there.
 // Emby/Jellyfin streams always stay proxied and can switch to media-server
-// HLS/audio transcoding fallback when requested.
+// HLS/audio transcoding fallback when requested. fnOS video items may use
+// direct playback when saved with direct=true; music always falls back to the
+// server-side proxy.
 func (s *Server) handleCloudFileStream(c *gin.Context) {
 	r, file, ok := s.loadRoomFileForMember(c)
 	if !ok {
@@ -899,7 +1032,14 @@ func (s *Server) handleCloudFileStream(c *gin.Context) {
 	if c.Request.Method == http.MethodHead && rangeHeader == "" {
 		rangeHeader = "bytes=0-0"
 	}
+	if s.tryFnosDirectRedirect(c, row, cfg, file, remotePath) {
+		return
+	}
 	if storage.IsMediaServer(row.Kind) {
+		if row.Kind == storage.KindFnos {
+			s.serveFnosStorageStream(c, cfg, remotePath, rangeHeader)
+			return
+		}
 		_, mediaType, _, parsed := storage.ParseMediaServerPath(remotePath)
 		if !parsed {
 			abortError(c, http.StatusBadRequest, "invalid_cloud_file", "云端文件路径不正确")
@@ -1071,7 +1211,7 @@ func (s *Server) handleCloudRoomFileLyric(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !storage.IsMediaServer(row.Kind) {
+	if row.Kind == storage.KindFnos || !storage.IsMediaServer(row.Kind) {
 		c.JSON(http.StatusOK, map[string]string{"lyric": ""})
 		return
 	}

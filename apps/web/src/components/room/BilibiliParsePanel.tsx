@@ -115,6 +115,7 @@ interface CandidateListProps {
   candidates: BilibiliCandidate[];
   selections: Record<string, BilibiliSelection>;
   batchMode: LinkPlaybackMode;
+  busy?: boolean;
   onToggle: (key: string) => void;
   onToggleAll: (keys: string[], select: boolean) => void;
   onToggleMode: (key: string) => void;
@@ -125,6 +126,7 @@ function CandidateList({
   candidates,
   selections,
   batchMode,
+  busy = false,
   onToggle,
   onToggleAll,
   onToggleMode,
@@ -183,6 +185,7 @@ function CandidateList({
                   <input
                     type="checkbox"
                     checked={Boolean(sel?.selected)}
+                    disabled={busy}
                     onChange={() => onToggle(c.key)}
                     className="h-3.5 w-3.5 shrink-0 accent-primary"
                   />
@@ -207,6 +210,7 @@ function CandidateList({
                 <button
                   type="button"
                   data-stf-bili-mode={c.key}
+                  disabled={busy}
                   onClick={() => onToggleMode(c.key)}
                   title={t(
                     effective === "direct"
@@ -239,6 +243,7 @@ interface BilibiliParsePanelProps {
   info: BilibiliResolveResponse | null;
   loading: boolean;
   error: string | null;
+  busy?: boolean;
   batchMode: LinkPlaybackMode;
   onBatchModeChange: (mode: LinkPlaybackMode) => void;
   selections: Record<string, BilibiliSelection>;
@@ -255,6 +260,7 @@ export function BilibiliParsePanel({
   info,
   loading,
   error,
+  busy = false,
   batchMode,
   onBatchModeChange,
   selections,
@@ -286,7 +292,7 @@ export function BilibiliParsePanel({
         data-stf-bili-panel
       >
         <p className="text-xs font-medium text-danger-ink">{error}</p>
-        <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onRetry}>
           <RefreshCw className="h-3.5 w-3.5" />
           {t("bilibili.parse.retry")}
         </Button>
@@ -362,6 +368,7 @@ export function BilibiliParsePanel({
             key={value}
             type="button"
             aria-pressed={batchMode === value}
+            disabled={busy}
             onClick={() => onBatchModeChange(value)}
             className={cn(
               "h-7 cursor-pointer rounded-lg border px-2.5 text-[11px] font-semibold transition-colors",
@@ -392,6 +399,7 @@ export function BilibiliParsePanel({
             candidates={current}
             selections={selections}
             batchMode={batchMode}
+            busy={busy}
             onToggle={onToggle}
             onToggleAll={onToggleAll}
             onToggleMode={onToggleMode}
@@ -424,6 +432,7 @@ export function BilibiliParsePanel({
               candidates={season}
               selections={selections}
               batchMode={batchMode}
+              busy={busy}
               onToggle={onToggle}
               onToggleAll={onToggleAll}
               onToggleMode={onToggleMode}

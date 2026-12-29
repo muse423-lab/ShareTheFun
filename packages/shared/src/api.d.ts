@@ -228,8 +228,74 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Complete Hongguo mobile SMS login and bind the account */
+        /**
+         * Complete Hongguo mobile SMS login and bind the account
+         * @description Returns status confirmed with the saved binding on success, status error with a readable message on normal login failure, or status mfa_required with mfaRequired and an mfa challenge when the account requires an additional security verification (no binding is created in that case).
+         */
         post: operations["loginHongguoSms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/bindings/hongguo/sms/mfa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Hongguo mobile SMS login MFA verification and bind the account
+         * @description Verifies the additional security challenge using the original login SMS code and a manual SMS confirmation. Returns status confirmed with the saved binding on success, status mfa_pending with pending and mfa when the verification can be retried, or status error with a readable message.
+         */
+        post: operations["verifyHongguoSmsMfa"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/bindings/hongguo/sms/mfa/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a Hongguo App QR-code security verification for SMS MFA
+         * @description Starts a Hongguo mobile App QR-code verification flow when the Hongguo SMS login requires additional security verification (risk control). Returns a QR image data URL (data:image/png;base64,... or data:image/jpeg;base64,...) and a polling session id (the MFA attempt id). Confirming the login in the Hongguo App clears the risk control and the server completes the binding automatically.
+         */
+        post: operations["startHongguoSmsMfaQr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/bindings/hongguo/sms/mfa/qr/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 32-character hex MFA QR verification attempt id returned by startHongguoSmsMfaQr */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Poll a Hongguo App QR-code security verification session
+         * @description Polls the status of a Hongguo risk-control QR verification session. waiting means waiting for a scan, scanned means the App must confirm, verify means the phone has confirmed and the server is connecting the account, confirmed includes the saved binding (the server writes the encrypted binding automatically), expired requires a new QR code, and error carries a readable message and can be retried.
+         */
+        get: operations["pollHongguoSmsMfaQr"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -481,7 +547,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** List the room media library (flat list of folders and media items) */
+        /**
+         * List the room media library (flat list of folders and media items)
+         * @description Returns all room library nodes in the unified room-file order (folders first, then episode-aware season/episode and natural name ordering, created_at ascending, then id ascending). Clients display the returned order directly without re-sorting.
+         */
         get: operations["listRoomFiles"];
         put?: never;
         post?: never;
@@ -911,7 +980,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List entries in a directory of a storage connection */
+        /** List entries in a directory of a storage connection (fnos uses category to select watch/listen) */
         get: operations["listCloudStorageEntries"];
         put?: never;
         post?: never;
@@ -928,7 +997,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Proxy an item cover image from an Emby/Jellyfin connection */
+        /** Proxy an item cover image from an Emby/Jellyfin/fnos connection */
         get: operations["getCloudStorageImage"];
         put?: never;
         post?: never;
@@ -945,7 +1014,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Recursively collect playable media under a remote directory (up to 200) */
+        /** Recursively collect playable media under a remote directory (up to 200; fnos uses category to scan watch/listen) */
         get: operations["scanCloudStorageMedia"];
         put?: never;
         post?: never;
@@ -1183,7 +1252,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Recursively search playable media under a storage connection by filename/path */
+        /** Recursively search playable media under a storage connection by filename/path (fnos uses category to search watch/listen) */
         get: operations["searchCloudStorage"];
         put?: never;
         post?: never;
@@ -1344,15 +1413,44 @@ export interface components {
             /** @description Seconds until the QR code expires */
             expiresIn: number;
         };
+        /** @description Binding status envelope. Hongguo SMS MFA QR verification uses waiting (waiting for scan), scanned (scanned, confirm in the Hongguo App), verify (phone confirmed, connecting the account), expired (refresh the QR code), confirmed (binding saved by the server) and error (readable message, retryable). */
         BindingQrStatusResponse: {
             /** @enum {string} */
-            status: "waiting" | "scanned" | "captcha" | "verify" | "expired" | "confirmed" | "error";
+            status: "waiting" | "scanned" | "captcha" | "verify" | "expired" | "confirmed" | "error" | "mfa_required" | "mfa_pending";
             /** @description Yidun captcha id to render when status is captcha */
             captchaId?: string;
             /** @description Verification QR content to scan in the NetEase app when status is verify (or as fallback for captcha) */
             verifyUrl?: string;
             binding?: components["schemas"]["PlatformBinding"];
             message?: string;
+            /** @description True when the Hongguo SMS login requires an additional security verification challenge */
+            mfaRequired?: boolean;
+            /** @description True when an MFA verification is still pending and can be retried */
+            pending?: boolean;
+            mfa?: components["schemas"]["HongguoSmsMfaChallenge"];
+        };
+        HongguoSmsMfaDirection: {
+            /** @description Recipient phone number for the manual verification SMS */
+            recipient: string;
+            /** @description SMS body text the user must send to complete manual verification */
+            text: string;
+        };
+        HongguoSmsMfaChallenge: {
+            /** @description Opaque MFA challenge identifier (not logged) */
+            challengeId: string;
+            /** @description Masked mobile number (for example 138****0000); full mobile numbers are never returned */
+            mobile: string;
+            /** @description Whether the user must send an SMS according to directions */
+            requiresManualSms: boolean;
+            directions: components["schemas"]["HongguoSmsMfaDirection"][];
+            /** @description User-facing Chinese guidance for completing the security verification */
+            message: string;
+        };
+        HongguoSmsMfaVerifyRequest: {
+            mobile: string;
+            /** @description Original login SMS verification code */
+            code: string;
+            challengeId: string;
         };
         HongguoSmsSendRequest: {
             mobile: string;
@@ -1376,14 +1474,14 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            type: "minio" | "openlist" | "webdav" | "emby" | "jellyfin";
-            /** @description Storage service endpoint/base URL or Emby/Jellyfin server URL */
+            type: "minio" | "openlist" | "webdav" | "emby" | "jellyfin" | "fnos";
+            /** @description Storage service endpoint/base URL, Emby/Jellyfin server URL, or fnOS base URL (e.g. http://<fnos-host>:5666) */
             endpoint: string;
-            /** @description MinIO/S3 bucket (empty for WebDAV/OpenList/Emby/Jellyfin) */
+            /** @description MinIO/S3 bucket (empty for WebDAV/OpenList/Emby/Jellyfin/fnos) */
             bucket: string;
-            /** @description Optional directory prefix/root inside the storage (empty for Emby/Jellyfin) */
+            /** @description Optional directory prefix/root inside the storage (empty for Emby/Jellyfin/fnos) */
             rootPath: string;
-            /** @description Optional public URL prefix used for direct playback on WebDAV/OpenList (empty for Emby/Jellyfin) */
+            /** @description Optional public URL prefix used for direct playback on WebDAV/OpenList (empty for Emby/Jellyfin/fnos) */
             publicBaseUrl: string;
             /** @enum {string} */
             status: "valid" | "invalid" | "untested";
@@ -1403,14 +1501,14 @@ export interface components {
         CloudStorageCreateRequest: {
             name: string;
             /** @enum {string} */
-            type: "minio" | "openlist" | "webdav" | "emby" | "jellyfin";
-            /** @description MinIO endpoint (scheme://host:port) or WebDAV/OpenList/Emby/Jellyfin base URL */
+            type: "minio" | "openlist" | "webdav" | "emby" | "jellyfin" | "fnos";
+            /** @description MinIO endpoint (scheme://host:port), WebDAV/OpenList/Emby/Jellyfin base URL, or fnOS base URL (e.g. http://<fnos-host>:5666; no /music or /v suffix) */
             endpoint: string;
-            /** @description MinIO bucket name */
+            /** @description MinIO bucket name (empty/ignored for fnos) */
             bucket?: string;
-            /** @description Optional root directory/prefix inside the storage */
+            /** @description Optional root directory/prefix inside the storage (empty/ignored for fnos) */
             rootPath?: string;
-            /** @description Optional public URL prefix for WebDAV/OpenList direct playback */
+            /** @description Optional public URL prefix for WebDAV/OpenList direct playback (empty/ignored for fnos) */
             publicBaseUrl?: string;
             /** @description MinIO access key; omit/empty on update to keep the stored value */
             accessKey?: string;
@@ -1418,16 +1516,16 @@ export interface components {
             secretKey?: string;
             /** @description Optional MinIO region */
             region?: string;
-            /** @description OpenList API token or Emby/Jellyfin API key (optional; priority over username/password for media servers) */
+            /** @description OpenList API token or Emby/Jellyfin API key (optional; priority over username/password for media servers; not used by fnos) */
             token?: string;
-            /** @description WebDAV/OpenList/Emby/Jellyfin username; omit/empty on update to keep the stored value */
+            /** @description WebDAV/OpenList/Emby/Jellyfin/fnos username; required on fnos create; omit/empty on update to keep the stored value */
             username?: string;
-            /** @description WebDAV/OpenList/Emby/Jellyfin password; omit/empty on update to keep the stored value */
+            /** @description WebDAV/OpenList/Emby/Jellyfin/fnos password; required on fnos create; omit/empty on update to keep the stored value */
             password?: string;
         };
         CloudStorageEntry: {
             name: string;
-            /** @description Path relative to the storage connection root (for Emby/Jellyfin, an opaque item-id path) */
+            /** @description Path relative to the storage connection root (for Emby/Jellyfin/fnos, an opaque server-generated path) */
             path: string;
             isDir: boolean;
             /** Format: int64 */
@@ -1436,7 +1534,7 @@ export interface components {
             modifiedAt?: string | null;
             /** @description vod, audio or lyric for playable media; empty otherwise */
             mediaType?: string;
-            /** @description Media-server entity type (movie, series, season, episode, musicArtist, musicAlbum, audio, video, musicVideo, library or folder) */
+            /** @description Media-server entity type (movie, series, season, episode, musicArtist, musicAlbum, musicPlaylist, audio, video, musicVideo, library or folder) */
             itemType?: string;
             /** @description Whether a cover image is available through the storage image endpoint */
             hasThumbnail?: boolean;
@@ -1783,7 +1881,7 @@ export interface components {
             storageId?: string | null;
             /** @description Display name of the cloud storage connection */
             storageName?: string | null;
-            /** @description Cloud storage connection kind snapshot (minio, webdav, openlist, emby or jellyfin) */
+            /** @description Cloud storage connection kind snapshot (minio, webdav, openlist, emby, jellyfin or fnos) */
             storageType?: string | null;
             /** @description Path of the cloud object relative to the connection root */
             remotePath?: string | null;
@@ -2523,7 +2621,161 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Login/binding result */
+            /** @description Login/binding result, MFA challenge, or readable login error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingQrStatusResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Hongguo platform already bound or account taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo login upstream failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo login is disabled */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    verifyHongguoSmsMfa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HongguoSmsMfaVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description MFA verification result, pending state, or readable error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingQrStatusResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Hongguo platform already bound or account taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo login upstream failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo login is disabled */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startHongguoSmsMfaQr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description QR image data URL and polling session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingQrStartResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Hongguo platform already bound or account taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo login upstream failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Hongguo login is disabled */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pollHongguoSmsMfaQr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 32-character hex MFA QR verification attempt id returned by startHongguoSmsMfaQr */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current QR verification status */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3036,7 +3288,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description All library nodes for the room */
+            /** @description All library nodes for the room in unified sort order */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3833,8 +4085,10 @@ export interface operations {
     listCloudStorageEntries: {
         parameters: {
             query?: {
-                /** @description Directory path relative to the connection root (empty for root) */
+                /** @description Directory path relative to the connection root (empty for root); fnos entries use opaque virtual paths returned by the server */
                 path?: string;
+                /** @description Optional media category selecting the fnos subsystem (watch for fnOS video, listen for fnOS music). Defaults to watch for fnos when omitted; ignored by other storage types. Invalid values return 400 invalid_category. */
+                category?: "watch" | "listen";
             };
             header?: never;
             path: {

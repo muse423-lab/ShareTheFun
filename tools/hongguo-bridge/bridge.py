@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import copy
 import ctypes
 import hashlib
 import ipaddress
@@ -63,11 +64,383 @@ MEDIA_MAX_BYTES = 512 * 1024 * 1024
 MEDIA_CACHE_MAX_FILES = 12
 MEDIA_CACHE_MAX_BYTES = 1536 * 1024 * 1024
 
+MFA_CHALLENGE_TTL_SECONDS = 900
+MFA_MAX_CHALLENGES = 64
+MFA_MAX_CHALLENGES_PER_MOBILE = 3
+MFA_MAX_CHALLENGES_PER_ORIGIN = 8
+MFA_CHALLENGE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+MFA_MOBILE_RE = re.compile(r"^1[3-9][0-9]{9}$")
+MFA_CODE_RE = re.compile(r"^[0-9]{4,8}$")
+MFA_DIRECTION_RECIPIENT_RE = re.compile(r"^\+?[0-9]{3,24}$")
+MFA_MAX_DIRECTIONS = 5
+MFA_MAX_DIRECTION_TEXT = 256
+MFA_ERROR_CODES = (2046, 2139, 2148, 4023)
+MFA_GUIDANCE_MESSAGE = "使用登录手机号的系统短信应用发送以下文字，然后在当前页面完成验证。无需安装红果手机应用。"
+MFA_PENDING_MESSAGE = "尚未确认收到验证短信，请确认已向指定号码发送短信后稍后再试"
+MFA_UNSUPPORTED_MESSAGE = "该账号要求的安全验证方式暂不支持，无法通过短信验证完成绑定"
+MFA_CONTEXT_MISSING_MESSAGE = "安全验证上下文缺失，请重新发送验证码后重试"
+MFA_ERROR_MESSAGES = {
+    "mfa_expired": "安全验证已过期，请重新发送验证码后重试",
+    "mfa_account_changed": "验证手机号或登录会话已变更，请重新发送验证码",
+    "mfa_unsupported": MFA_UNSUPPORTED_MESSAGE,
+    "mfa_invalid_code": "验证码不正确或安全验证未通过，请核对原短信验证码后重试",
+    "mfa_failed": "安全验证未通过，请稍后重试",
+    "mfa_context_missing": MFA_CONTEXT_MISSING_MESSAGE,
+}
+
+ACCOUNT_AVATAR_MAX_CHARS = 2000
+ACCOUNT_PROFILE_ERROR = "账号信息暂时无法获取"
+
+QR_ATTEMPT_RE = re.compile(r"^[a-f0-9]{32}$")
+QR_POLL_AFTER = 1.5
+QR_MAX_IMAGE_DATA_URL = 700 * 1024
+QR_MAX_COOKIE_BYTES = 16384
+QR_MAX_TOKEN_BYTES = 8192
+QR_MAX_UID_CHARS = 512
+QR_MAX_USER_NAME_CHARS = 200
+QR_STATUS_MESSAGES = {
+    "waiting": "使用红果短剧 App 扫码登录",
+    "scanned": "已扫码，请在红果短剧 App 中确认登录",
+    "verifying": "手机已确认，正在连接账号",
+    "confirmed": "扫码登录成功，已连接手机历史与收藏",
+    "expired": "二维码已失效，请刷新二维码",
+    "cancelled": "已取消扫码登录，请刷新二维码重试",
+    "failed": "扫码登录暂时无法完成，请刷新二维码重试",
+}
+QR_ERROR_MESSAGES = {
+    "QR_NETWORK": "暂时无法连接红果扫码登录服务，请稍后重试",
+    "QR_INVALID_RESPONSE": "扫码登录服务返回异常，请刷新二维码",
+    "QR_VERIFICATION_REQUIRED": "官网要求额外安全验证，请稍后刷新或使用验证码登录",
+    "QR_UPSTREAM_REJECTED": "官网暂时无法完成扫码登录，请刷新或使用验证码登录",
+    "QR_EXPIRED": "二维码已失效，请刷新二维码",
+    "QR_INVALID_REDIRECT": "扫码登录的授权地址无效",
+    "QR_AUTHORIZATION_FAILED": "手机已确认，但官网登录授权暂时无法完成，请重试",
+    "QR_INCOMPLETE_SESSION": "手机已确认，但官网没有返回可用登录态，请重新扫码",
+    "QR_MOBILE_SESSION_UNAVAILABLE": "扫码账号暂时无法连接手机账号数据，请使用验证码登录",
+    "QR_LOGIN_FAILED": "扫码登录暂时无法完成，请刷新二维码重试",
+    "QR_FAILED": "扫码登录暂时不可用，请稍后重试",
+    "QR_CANCELLED": "已取消扫码登录，请刷新二维码重试",
+    "ACCOUNT_CHANGED": "账号已切换，已取消之前的扫码登录",
+    "SERVICE_STOPPING": "播放服务正在退出",
+    "INPUT_INVALID": "扫码登录标识不正确",
+    "QR_NOT_FOUND": "二维码已失效，请刷新二维码",
+}
+
 
 def log_safe(message: str) -> None:
     # Only fixed, non-sensitive diagnostics are written to stderr.
     sys.stderr.write("hongguo-bridge: " + message + "\n")
     sys.stderr.flush()
+
+
+def mask_mobile(value) -> str:
+    text = re.sub(r"\D", "", str(value or ""))
+    if len(text) < 7:
+        return "***"
+    return text[:3] + "****" + text[-4:]
+
+
+def _is_mfa_code(value) -> bool:
+    try:
+        return int(value) in MFA_ERROR_CODES
+    except (TypeError, ValueError):
+        return False
+
+
+def _mfa_error(code: str, message: str = "") -> dict:
+    text = message or MFA_ERROR_MESSAGES.get(code, MFA_ERROR_MESSAGES["mfa_failed"])
+    return {
+        "ok": False,
+        "status": "error",
+        "errorCode": code,
+        "error": text,
+        "message": text,
+    }
+
+
+def _mfa_context_present(context) -> bool:
+    if not isinstance(context, dict) or not context:
+        return False
+    if context.get("verifyWays") or context.get("verify_ways"):
+        return True
+    if context.get("bizParams") or context.get("biz_params"):
+        return True
+    if context.get("smsCodeKey") or context.get("sms_code_key"):
+        return True
+    return bool(context.get("schema") and context.get("url"))
+
+
+def _extract_mfa_directions(context):
+    """Return (has_ways, has_supported_way, directions) from an MFA context."""
+    if not isinstance(context, dict):
+        return False, False, []
+    raw_ways = context.get("verifyWays")
+    if not isinstance(raw_ways, list):
+        raw_ways = context.get("verify_ways")
+    if not isinstance(raw_ways, list):
+        raw_ways = []
+    ways = [way for way in raw_ways if isinstance(way, dict)]
+    if not ways:
+        return False, False, []
+    supported = False
+    directions = []
+    seen = set()
+    for way in ways:
+        name = str(way.get("way") or way.get("verify_way") or "").strip()
+        if name != "mobile_up_sms_verify":
+            continue
+        supported = True
+        recipient = str(
+            way.get("channelMobile") or way.get("channel_mobile") or way.get("mobile") or ""
+        ).strip()
+        if not MFA_DIRECTION_RECIPIENT_RE.fullmatch(recipient):
+            continue
+        text = str(way.get("smsContent") or way.get("sms_content") or "").strip()
+        if not text:
+            continue
+        text = "".join(ch for ch in text if ord(ch) >= 32 and ord(ch) != 127).strip()
+        if not text or len(text) > MFA_MAX_DIRECTION_TEXT:
+            continue
+        key = (recipient, text)
+        if key in seen:
+            continue
+        seen.add(key)
+        directions.append({"recipient": recipient, "text": text})
+        if len(directions) >= MFA_MAX_DIRECTIONS:
+            break
+    return True, supported, directions
+
+
+def _mfa_context_outcome(context):
+    """Classify an upstream MFA context as ('ok', directions) or an error code."""
+    if not _mfa_context_present(context):
+        return "mfa_context_missing", []
+    has_ways, has_supported, directions = _extract_mfa_directions(context)
+    if not has_ways or not has_supported or not directions:
+        return "mfa_unsupported", []
+    return "ok", directions
+
+
+def _qr_bounded_text(value, limit: int) -> str:
+    if not isinstance(value, str):
+        return ""
+    text = "".join(ch for ch in value if ord(ch) >= 32 and ord(ch) != 127).strip()
+    return text[:limit]
+
+
+def _qr_bounded_secret(value, limit: int) -> str:
+    if not isinstance(value, str) or len(value) > limit:
+        return ""
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        return ""
+    return value
+
+
+def _profile_clean_text(value, limit: int) -> str:
+    if isinstance(value, bool) or value is None:
+        return ""
+    if isinstance(value, int):
+        text = str(value)
+    elif isinstance(value, str):
+        text = value
+    else:
+        return ""
+    text = "".join(ch for ch in text if ord(ch) >= 32 and ord(ch) != 127).strip()
+    return text[:limit]
+
+
+def _profile_avatar(value) -> str:
+    """Validate and normalize an upstream avatar URL (http -> https)."""
+    if not isinstance(value, str):
+        return ""
+    text = value
+    if not text or len(text) > ACCOUNT_AVATAR_MAX_CHARS:
+        return ""
+    if any(ord(ch) <= 0x20 or ord(ch) == 0x7F or ch.isspace() for ch in text):
+        return ""
+    if not text.startswith(("http://", "https://")):
+        return ""
+    try:
+        parsed = urlsplit(text)
+    except Exception:
+        return ""
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return ""
+    if text.startswith("http://"):
+        text = "https://" + text[len("http://"):]
+    return text
+
+
+def _extract_profile(payload):
+    """Return bounded profile fields from /reading/user/info/v or None."""
+    if not isinstance(payload, dict):
+        return None
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    uid = ""
+    for key in ("user_id", "user_id_str", "uid"):
+        candidate = _profile_clean_text(data.get(key), QR_MAX_UID_CHARS)
+        if candidate and candidate not in ("0", "-1"):
+            uid = candidate
+            break
+    user_name = ""
+    for key in ("user_name", "name"):
+        candidate = _profile_clean_text(data.get(key), QR_MAX_USER_NAME_CHARS)
+        if candidate:
+            user_name = candidate
+            break
+    avatar = _profile_avatar(data.get("expand_avatar_url")) or _profile_avatar(
+        data.get("avatar_url")
+    )
+    return {"uid": uid, "userName": user_name, "avatar": avatar}
+
+
+def _fetch_profile_with_sdk(sdk, cookie, token):
+    previous_loader = getattr(sdk, "session_loader", None)
+    sdk.session_loader = lambda: {"cookie": cookie or "", "token": token or ""}
+    try:
+        payload = sdk.api(
+            "GET", "/reading/user/info/v", max_retries=1, max_hosts=1
+        )
+    except Exception:
+        return None
+    finally:
+        try:
+            sdk.session_loader = previous_loader
+        except Exception:
+            pass
+    return _extract_profile(payload)
+
+
+def _qr_error_parts(code, fallback_code: str = "QR_FAILED"):
+    code_text = str(code or "")
+    if code_text not in QR_ERROR_MESSAGES:
+        code_text = fallback_code if fallback_code in QR_ERROR_MESSAGES else "QR_FAILED"
+    return code_text, QR_ERROR_MESSAGES[code_text]
+
+
+def _qr_start_failure(code: str = "QR_FAILED") -> dict:
+    code_text, message = _qr_error_parts(code)
+    return {
+        "ok": False,
+        "status": "failed",
+        "error": {"code": code_text, "message": message},
+        "message": message,
+    }
+
+
+def _qr_status_terminal(attempt_id: str, status: str, code: str = "") -> dict:
+    if status == "expired":
+        code_text, message = "QR_EXPIRED", QR_ERROR_MESSAGES["QR_EXPIRED"]
+    elif status == "cancelled":
+        if code not in ("ACCOUNT_CHANGED", "QR_CANCELLED"):
+            code = "QR_CANCELLED"
+        code_text, message = _qr_error_parts(code, "QR_CANCELLED")
+    else:
+        status = "failed"
+        code_text, message = _qr_error_parts(code, "QR_LOGIN_FAILED")
+        if code_text in ("QR_EXPIRED", "QR_NOT_FOUND", "QR_CANCELLED", "ACCOUNT_CHANGED"):
+            code_text, message = "QR_LOGIN_FAILED", QR_ERROR_MESSAGES["QR_LOGIN_FAILED"]
+    return {
+        "ok": False,
+        "attemptId": attempt_id,
+        "status": status,
+        "message": message,
+        "error": {"code": code_text, "message": message},
+    }
+
+
+def _qr_start_payload(result) -> dict:
+    if not isinstance(result, dict):
+        return _qr_start_failure("QR_INVALID_RESPONSE")
+    status = str(result.get("status") or "")
+    attempt_id = str(result.get("attemptId") or "")
+    if status == "waiting" and QR_ATTEMPT_RE.fullmatch(attempt_id):
+        image = result.get("imageDataUrl")
+        if (isinstance(image, str) and len(image) <= QR_MAX_IMAGE_DATA_URL
+                and image.startswith(("data:image/png;base64,", "data:image/jpeg;base64,"))):
+            try:
+                expires_at = max(0, int(result.get("expiresAt") or 0))
+            except (TypeError, ValueError, OverflowError):
+                expires_at = 0
+            return {
+                "ok": True,
+                "attemptId": attempt_id,
+                "status": "waiting",
+                "imageDataUrl": image,
+                "expiresAt": expires_at,
+                "pollAfter": QR_POLL_AFTER,
+                "message": QR_STATUS_MESSAGES["waiting"],
+            }
+    if status in ("expired", "cancelled", "failed"):
+        error = result.get("error") if isinstance(result.get("error"), dict) else {}
+        return _qr_start_failure(str(error.get("code") or ""))
+    return _qr_start_failure("QR_INVALID_RESPONSE")
+
+
+def _qr_status_payload(attempt_id: str, result, avatar=None) -> dict:
+    if not isinstance(result, dict):
+        return _qr_status_terminal(attempt_id, "failed", "QR_LOGIN_FAILED")
+    status = str(result.get("status") or "")
+    if status in ("waiting", "scanned", "verifying"):
+        try:
+            expires_at = max(0, int(result.get("expiresAt") or 0))
+        except (TypeError, ValueError, OverflowError):
+            expires_at = 0
+        payload = {
+            "ok": True,
+            "attemptId": attempt_id,
+            "status": status,
+            "expiresAt": expires_at,
+            "pollAfter": QR_POLL_AFTER,
+            "message": QR_STATUS_MESSAGES[status],
+        }
+        image = result.get("imageDataUrl")
+        if (isinstance(image, str) and len(image) <= QR_MAX_IMAGE_DATA_URL
+                and image.startswith(("data:image/png;base64,", "data:image/jpeg;base64,"))):
+            payload["imageDataUrl"] = image
+        return payload
+    if status == "confirmed":
+        session = result.get("session") if isinstance(result.get("session"), dict) else {}
+        avatar_value = result.get("avatar") if avatar is None else avatar
+        return {
+            "ok": True,
+            "attemptId": attempt_id,
+            "status": "confirmed",
+            "message": QR_STATUS_MESSAGES["confirmed"],
+            "cookie": _qr_bounded_secret(session.get("cookie"), QR_MAX_COOKIE_BYTES),
+            "token": _qr_bounded_secret(session.get("token"), QR_MAX_TOKEN_BYTES),
+            "uid": _qr_bounded_text(session.get("uid") or session.get("user_id"), QR_MAX_UID_CHARS),
+            "userName": _qr_bounded_text(session.get("userName") or session.get("user_name"), QR_MAX_USER_NAME_CHARS),
+            "avatar": _profile_avatar(avatar_value),
+        }
+    if status in ("expired", "cancelled", "failed"):
+        error = result.get("error") if isinstance(result.get("error"), dict) else {}
+        return _qr_status_terminal(attempt_id, status, str(error.get("code") or ""))
+    return _qr_status_terminal(attempt_id, "failed", "QR_LOGIN_FAILED")
+
+
+class _MfaConcurrencyAdapter:
+    """Per-challenge busy state is enforced by AppService.
+
+    desktop_account.verify_mfa guards a process-wide non-blocking RLock so only
+    one verification can run globally. Replacing it with this adapter lets
+    independent challenges verify concurrently while AppService returns pending
+    (busy) for duplicate requests on the same challenge.
+    """
+
+    def acquire(self, blocking=True):
+        return True
+
+    def release(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
 
 
 class SignerError(RuntimeError):
@@ -662,7 +1035,15 @@ class AppService:
         self.registrar = None
         self.account = None
         self.account_session = {}
-        self.mfa_context = {}
+        self.qr_manager = None
+        self.mfa_lock = threading.RLock()
+        self.mfa_challenges = {}
+        self.mfa_ttl_seconds = None
+        self.mfa_max_challenges = None
+        self.mfa_max_per_mobile = None
+        self.mfa_max_per_origin = None
+        self._mfa_clock = None
+        self._adapter_local = threading.local()
         self.last_sms_diag = {"headers": [], "keys": [], "tokenPath": ""}
         self.media = MediaStore(data_dir)
 
@@ -674,6 +1055,8 @@ class AppService:
 
     def close(self) -> None:
         with self.lock:
+            qr_manager = getattr(self, "qr_manager", None)
+            self.qr_manager = None
             try:
                 if self.registrar is not None:
                     self.registrar.close()
@@ -681,6 +1064,11 @@ class AppService:
                 pass
             self.registrar = None
             self.signer.stop()
+        if qr_manager is not None:
+            try:
+                qr_manager.close()
+            except Exception:
+                pass
 
     def _ensure_locked(self):
         if self.sdk is not None:
@@ -737,29 +1125,52 @@ class AppService:
 
         account.identity_loader = self.identity.active_identity
         account.identity_runtime_available = True
+        adapter = self._adapter_local
 
         def load_session():
-            return dict(self.account_session)
+            handler = getattr(adapter, "load_session", None)
+            if callable(handler):
+                return handler()
+            with self.lock:
+                return dict(self.account_session)
 
         def save_session(data):
-            self.account_session.clear()
-            if isinstance(data, dict):
-                self.account_session.update(dict(data))
+            handler = getattr(adapter, "save_session", None)
+            if callable(handler):
+                handler(data)
+                return
+            with self.lock:
+                self.account_session.clear()
+                if isinstance(data, dict):
+                    self.account_session.update(dict(data))
 
         def clear_session():
-            self.account_session.clear()
-            self.mfa_context.clear()
+            handler = getattr(adapter, "clear_session", None)
+            if callable(handler):
+                handler()
+                return
+            with self.lock:
+                self.account_session.clear()
+                self._invalidate_mfa_challenges(clear_all=True)
 
         def load_mfa():
-            return dict(self.mfa_context)
+            handler = getattr(adapter, "load_mfa", None)
+            if callable(handler):
+                return handler()
+            return {}
 
         def save_mfa(value):
-            self.mfa_context.clear()
-            if isinstance(value, dict):
-                self.mfa_context.update(dict(value))
+            handler = getattr(adapter, "save_mfa", None)
+            if callable(handler):
+                handler(value)
+                return
+            # MFA contexts live only in AppService.mfa_challenges; never on disk.
 
         def clear_mfa():
-            self.mfa_context.clear()
+            handler = getattr(adapter, "clear_mfa", None)
+            if callable(handler):
+                handler()
+                return
 
         account.load_session = load_session
         account.save_session = save_session
@@ -767,6 +1178,7 @@ class AppService:
         account.load_mfa = load_mfa
         account.save_mfa = save_mfa
         account.clear_mfa = clear_mfa
+        account._mfa_lock = _MfaConcurrencyAdapter()
 
         original_extract = getattr(account, "_extract_session", None)
         if callable(original_extract):
@@ -819,16 +1231,307 @@ class AppService:
                 except Exception:
                     pass
                 self.last_sms_diag = diag
+                try:
+                    adapter.diag = diag
+                except Exception:
+                    pass
                 return result
             account._extract_session = patched_extract
         self.account = account
         return account
 
+    def _qr_identity(self) -> str:
+        try:
+            account = self.account
+            if account is None:
+                with self.lock:
+                    account = self._ensure_account_locked()
+            return account._session_identity(account.load_session() or {})
+        except Exception:
+            return ""
+
+    def _qr_commit_session(self, candidate, origin_identity: str) -> dict:
+        from qr_login import QrLoginError
+        with self.lock:
+            account = self.account or self._ensure_account_locked()
+            try:
+                current = account.load_session() or {}
+            except Exception:
+                current = {}
+            try:
+                current_identity = account._session_identity(current)
+            except Exception:
+                current_identity = ""
+            if current_identity != origin_identity:
+                raise QrLoginError("ACCOUNT_CHANGED", "账号已切换，已取消之前的扫码登录", 409)
+            session = dict(candidate) if isinstance(candidate, dict) else {}
+            cookie = session.get("cookie") if isinstance(session.get("cookie"), str) else ""
+            token = session.get("token") if isinstance(session.get("token"), str) else ""
+            if len(cookie) > QR_MAX_COOKIE_BYTES or len(token) > QR_MAX_TOKEN_BYTES:
+                raise QrLoginError("QR_INVALID_RESPONSE", "扫码登录返回的登录态异常，请重试")
+            if any(ord(ch) < 32 or ord(ch) == 127 for ch in cookie + token):
+                raise QrLoginError("QR_INVALID_RESPONSE", "扫码登录返回的登录态异常，请重试")
+            if not cookie and not token:
+                raise QrLoginError("QR_INCOMPLETE_SESSION", "手机已确认，但官网没有返回可用登录态，请重新扫码")
+            account.save_session(session)
+            self._invalidate_mfa_challenges(clear_all=True)
+            try:
+                saved = account.load_session() or {}
+            except Exception:
+                saved = session
+            if not isinstance(saved, dict) or not saved:
+                saved = session
+            return {
+                "cookie": _qr_bounded_secret(saved.get("cookie"), QR_MAX_COOKIE_BYTES),
+                "token": _qr_bounded_secret(saved.get("token"), QR_MAX_TOKEN_BYTES),
+                "uid": _qr_bounded_text(saved.get("uid") or saved.get("user_id") or "", QR_MAX_UID_CHARS),
+                "userName": _qr_bounded_text(
+                    saved.get("user_name") or saved.get("userName") or "", QR_MAX_USER_NAME_CHARS
+                ),
+            }
+
+    def _ensure_qr_manager(self):
+        with self.lock:
+            account = self._ensure_account_locked()
+            if self.qr_manager is None:
+                from qr_login import QrLoginManager, OfficialQrTransport
+                self.qr_manager = QrLoginManager(
+                    account,
+                    commit_session=self._qr_commit_session,
+                    current_identity=self._qr_identity,
+                    transport_factory=OfficialQrTransport,
+                )
+            return self.qr_manager
+
+    def qr_start(self) -> dict:
+        try:
+            from qr_login import QrLoginError
+        except Exception:
+            return _qr_start_failure("QR_FAILED")
+        try:
+            manager = self._ensure_qr_manager()
+            result = manager.create()
+        except QrLoginError as error:
+            return _qr_start_failure(str(getattr(error, "code", "") or "QR_FAILED"))
+        except Exception:
+            return _qr_start_failure("QR_FAILED")
+        return _qr_start_payload(result)
+
+    def qr_status(self, attempt_id: str) -> dict:
+        with self.lock:
+            manager = self.qr_manager
+        if manager is None:
+            return _qr_status_terminal(attempt_id, "expired", "QR_EXPIRED")
+        try:
+            from qr_login import QrLoginError
+        except Exception:
+            return _qr_status_terminal(attempt_id, "failed", "QR_LOGIN_FAILED")
+        try:
+            result = manager.status(attempt_id, consume_session=True)
+        except QrLoginError as error:
+            code = str(getattr(error, "code", "") or "")
+            if code in ("QR_NOT_FOUND", "INPUT_INVALID"):
+                return _qr_status_terminal(attempt_id, "expired", "QR_EXPIRED")
+            return _qr_status_terminal(attempt_id, "failed", code)
+        except Exception:
+            return _qr_status_terminal(attempt_id, "failed", "QR_LOGIN_FAILED")
+        if isinstance(result, dict) and str(result.get("status") or "") == "confirmed":
+            session = result.get("session") if isinstance(result.get("session"), dict) else {}
+            cookie = _qr_bounded_secret(session.get("cookie"), QR_MAX_COOKIE_BYTES)
+            token = _qr_bounded_secret(session.get("token"), QR_MAX_TOKEN_BYTES)
+            avatar = ""
+            if cookie or token:
+                profile = self._fetch_profile(cookie, token)
+                if isinstance(profile, dict):
+                    avatar = profile.get("avatar", "")
+            return _qr_status_payload(attempt_id, result, avatar=avatar)
+        return _qr_status_payload(attempt_id, result)
+
+    def _fetch_profile(self, cookie, token):
+        """Fetch bounded profile fields for a signed-in session without logging."""
+        cookie = cookie if isinstance(cookie, str) else ""
+        token = token if isinstance(token, str) else ""
+        if not cookie and not token:
+            return None
+        lock = getattr(self, "lock", None)
+        try:
+            sdk = getattr(self, "sdk", None)
+            if sdk is None:
+                ensure = getattr(self, "_ensure_locked", None)
+                if not callable(ensure):
+                    return None
+                if lock is not None:
+                    with lock:
+                        sdk = ensure()
+                else:
+                    sdk = ensure()
+            if sdk is None:
+                return None
+            if lock is not None:
+                with lock:
+                    return _fetch_profile_with_sdk(sdk, cookie, token)
+            return _fetch_profile_with_sdk(sdk, cookie, token)
+        except Exception:
+            return None
+
+    def account_profile(self, cookie: str, token: str) -> dict:
+        if not isinstance(cookie, str) or not isinstance(token, str):
+            return {"ok": False, "error": ACCOUNT_PROFILE_ERROR}
+        if len(cookie) > QR_MAX_COOKIE_BYTES or len(token) > QR_MAX_TOKEN_BYTES:
+            return {"ok": False, "error": ACCOUNT_PROFILE_ERROR}
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in cookie + token):
+            return {"ok": False, "error": ACCOUNT_PROFILE_ERROR}
+        if not cookie.strip() and not token.strip():
+            return {"ok": False, "error": ACCOUNT_PROFILE_ERROR}
+        profile = self._fetch_profile(cookie, token)
+        if not isinstance(profile, dict):
+            return {"ok": False, "error": ACCOUNT_PROFILE_ERROR}
+        return {
+            "ok": True,
+            "uid": profile.get("uid", ""),
+            "userName": profile.get("userName", ""),
+            "avatar": profile.get("avatar", ""),
+        }
+
+    def _mfa_now(self) -> float:
+        clock = getattr(self, "_mfa_clock", None)
+        if callable(clock):
+            try:
+                return float(clock())
+            except Exception:
+                pass
+        return time.time()
+
+    def _mfa_ttl_value(self) -> float:
+        value = getattr(self, "mfa_ttl_seconds", None)
+        if value is None:
+            value = MFA_CHALLENGE_TTL_SECONDS
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return float(MFA_CHALLENGE_TTL_SECONDS)
+
+    def _mfa_limit_value(self, name: str, default: int) -> int:
+        value = getattr(self, name, None)
+        if value is None:
+            value = default
+        try:
+            return max(1, int(value))
+        except (TypeError, ValueError):
+            return max(1, int(default))
+
+    def _mfa_cleanup_locked(self, now: float) -> None:
+        ttl = self._mfa_ttl_value()
+        for cid, record in list(self.mfa_challenges.items()):
+            try:
+                created = float(record.get("createdAt", 0))
+            except (TypeError, ValueError):
+                created = 0.0
+            if now - created >= ttl:
+                self.mfa_challenges.pop(cid, None)
+
+    def _mfa_invalidate_locked(self, mobile: str = "", origin=None) -> None:
+        for cid, record in list(self.mfa_challenges.items()):
+            if (mobile and record.get("mobile") == mobile) or (
+                origin is not None and record.get("originIdentity") == origin
+            ):
+                self.mfa_challenges.pop(cid, None)
+
+    def _evict_oldest_mfa_locked(self, predicate=None) -> None:
+        candidates = []
+        for cid, record in self.mfa_challenges.items():
+            if predicate is None or predicate(record):
+                try:
+                    created = float(record.get("createdAt", 0))
+                except (TypeError, ValueError):
+                    created = 0.0
+                candidates.append((created, cid))
+        if candidates:
+            _, cid = min(candidates)
+            self.mfa_challenges.pop(cid, None)
+
+    def _invalidate_mfa_challenges(self, mobile: str = "", origin=None, clear_all: bool = False) -> None:
+        with self.mfa_lock:
+            self._mfa_cleanup_locked(self._mfa_now())
+            if clear_all:
+                self.mfa_challenges.clear()
+                return
+            self._mfa_invalidate_locked(mobile=mobile, origin=origin)
+
+    def _create_mfa_challenge(self, mobile: str, origin_identity: str, context):
+        outcome, directions = _mfa_context_outcome(context)
+        if outcome != "ok":
+            return "", [], outcome
+        now = self._mfa_now()
+        with self.mfa_lock:
+            self._mfa_cleanup_locked(now)
+            self._mfa_invalidate_locked(mobile=mobile, origin=origin_identity)
+            max_mobile = self._mfa_limit_value("mfa_max_per_mobile", MFA_MAX_CHALLENGES_PER_MOBILE)
+            max_origin = self._mfa_limit_value("mfa_max_per_origin", MFA_MAX_CHALLENGES_PER_ORIGIN)
+            max_total = self._mfa_limit_value("mfa_max_challenges", MFA_MAX_CHALLENGES)
+            while sum(1 for rec in self.mfa_challenges.values() if rec.get("mobile") == mobile) >= max_mobile:
+                self._evict_oldest_mfa_locked(lambda rec: rec.get("mobile") == mobile)
+            while sum(1 for rec in self.mfa_challenges.values() if rec.get("originIdentity") == origin_identity) >= max_origin:
+                self._evict_oldest_mfa_locked(lambda rec: rec.get("originIdentity") == origin_identity)
+            while len(self.mfa_challenges) >= max_total:
+                self._evict_oldest_mfa_locked(None)
+            challenge_id = secrets.token_hex(16)
+            while challenge_id in self.mfa_challenges:
+                challenge_id = secrets.token_hex(16)
+            self.mfa_challenges[challenge_id] = {
+                "challengeId": challenge_id,
+                "mobile": mobile,
+                "originIdentity": origin_identity,
+                "context": copy.deepcopy(context),
+                "directions": [dict(item) for item in directions],
+                "createdAt": now,
+                "busy": False,
+                "rechallenge": None,
+            }
+        return challenge_id, [dict(item) for item in directions], "ok"
+
+    def _reset_adapter_local(self, adapter) -> None:
+        for name in (
+            "load_session", "save_session", "clear_session",
+            "load_mfa", "save_mfa", "clear_mfa",
+            "session", "session_saved", "diag", "mfa_cleared", "saved_mfa",
+        ):
+            try:
+                delattr(adapter, name)
+            except AttributeError:
+                pass
+
+    def _mfa_pending_response(self, record: dict, error_code: str = "mfa_pending", error_text: str = "") -> dict:
+        if error_code == "busy":
+            code = "busy"
+            err = error_text or "上一次验证还在进行中，请稍候重试"
+        else:
+            code = "mfa_pending"
+            err = error_text or "尚未确认收到上行短信，请稍后重试"
+        return {
+            "ok": False,
+            "status": "mfaPending",
+            "pending": True,
+            "challengeId": str(record.get("challengeId") or ""),
+            "mobile": mask_mobile(record.get("mobile")),
+            "requiresManualSms": True,
+            "directions": [dict(item) for item in (record.get("directions") or [])],
+            "message": MFA_PENDING_MESSAGE,
+            "error": err,
+            "errorCode": code,
+        }
+
     def send_code(self, mobile: str) -> dict:
-        if not re.fullmatch(r"1[3-9][0-9]{9}", mobile or ""):
+        mobile = str(mobile or "").strip()
+        if not MFA_MOBILE_RE.fullmatch(mobile):
             raise ValueError("invalid_mobile")
         with self.lock:
             account = self._ensure_account_locked()
+            try:
+                origin_identity = account._session_identity(account.load_session() or {})
+            except Exception:
+                origin_identity = ""
+            self._invalidate_mfa_challenges(mobile=mobile, origin=origin_identity)
             result = account.send_code(mobile)
         return {
             "ok": bool(result.get("ok")),
@@ -839,39 +1542,356 @@ class AppService:
         }
 
     def sms_login(self, mobile: str, code: str) -> dict:
-        if not re.fullmatch(r"1[3-9][0-9]{9}", mobile or ""):
+        mobile = str(mobile or "").strip()
+        code = str(code or "").strip()
+        if not MFA_MOBILE_RE.fullmatch(mobile):
             raise ValueError("invalid_mobile")
-        if not re.fullmatch(r"\d{4,8}", code or ""):
+        if not MFA_CODE_RE.fullmatch(code):
             raise ValueError("invalid_code")
+        local = self._adapter_local
+        saved_context = {}
+        diag = None
         with self.lock:
             account = self._ensure_account_locked()
-            result = account.sms_login(mobile, code)
+            try:
+                origin_identity = account._session_identity(account.load_session() or {})
+            except Exception:
+                origin_identity = ""
+            self._invalidate_mfa_challenges(mobile=mobile, origin=origin_identity)
+            self._reset_adapter_local(local)
+            def _save_capture(value):
+                saved_context.clear()
+                if isinstance(value, dict):
+                    saved_context.update(copy.deepcopy(value))
+            def _clear_capture():
+                saved_context.clear()
+            local.load_mfa = lambda: {}
+            local.save_mfa = _save_capture
+            local.clear_mfa = _clear_capture
+            try:
+                result = account.sms_login(mobile, code)
+                diag = getattr(local, "diag", None)
+            finally:
+                self._reset_adapter_local(local)
             if not isinstance(result, dict):
                 return {"ok": False, "error": "登录失败，请稍后重试", "errorCode": "login_failed"}
-            if result.get("mfaRequired"):
-                return {"ok": False, "mfaRequired": True, "error": "该账号需要额外安全验证，请稍后重试", "errorCode": "mfa_required"}
+            if result.get("mfaRequired") or _is_mfa_code(result.get("error_code") or result.get("errorCode")):
+                try:
+                    current_identity = account._session_identity(account.load_session() or {})
+                except Exception:
+                    current_identity = origin_identity
+                if current_identity != origin_identity:
+                    return _mfa_error("mfa_account_changed")
+                context = result.get("mfa")
+                if not isinstance(context, dict) or not context:
+                    context = dict(saved_context)
+                outcome, _ = _mfa_context_outcome(context)
+                if outcome != "ok":
+                    return _mfa_error(outcome)
+                challenge_id, directions, outcome = self._create_mfa_challenge(
+                    mobile, origin_identity, context
+                )
+                if outcome != "ok":
+                    return _mfa_error(outcome)
+                return {
+                    "ok": False,
+                    "status": "mfaRequired",
+                    "mfaRequired": True,
+                    "errorCode": "mfa_required",
+                    "challengeId": challenge_id,
+                    "mobile": mask_mobile(mobile),
+                    "requiresManualSms": True,
+                    "directions": directions,
+                    "message": MFA_GUIDANCE_MESSAGE,
+                }
             if not result.get("ok"):
                 return {
                     "ok": False,
                     "error": str(result.get("error") or "登录失败")[:120],
-                    "errorCode": str(result.get("error_code") or "")[:64],
+                    "errorCode": str(result.get("error_code") or result.get("errorCode") or "")[:64],
                 }
+            self._invalidate_mfa_challenges(clear_all=True)
             session = account.load_session() or {}
             cookie = str(session.get("cookie") or "")
             token = str(session.get("token") or "")
             if not cookie and not token:
                 return {"ok": False, "error": "登录未返回有效会话，请重试", "errorCode": "empty_session"}
-            diag = getattr(self, "last_sms_diag", {}) or {}
+            diag_info = diag if isinstance(diag, dict) else (getattr(self, "last_sms_diag", {}) or {})
+            profile = self._fetch_profile(cookie, token)
+            avatar = profile.get("avatar", "") if isinstance(profile, dict) else ""
             return {
                 "ok": True,
                 "cookie": cookie,
                 "token": token,
                 "uid": str(session.get("uid") or "")[:512],
                 "userName": str(session.get("user_name") or "")[:200],
-                "diagHeaders": diag.get("headers") or [],
-                "diagKeys": diag.get("keys") or [],
-                "tokenPath": str(diag.get("tokenPath") or ""),
+                "avatar": avatar,
+                "diagHeaders": diag_info.get("headers") or [],
+                "diagKeys": diag_info.get("keys") or [],
+                "tokenPath": str(diag_info.get("tokenPath") or ""),
             }
+
+    def _complete_mfa_success(self, account, record, challenge_id, origin_identity,
+                              captured_session, session_saved, result, diag):
+        session = captured_session if session_saved else {}
+        if not session_saved:
+            candidate = result.get("session")
+            if isinstance(candidate, dict) and (candidate.get("cookie") or candidate.get("token")):
+                session = dict(candidate)
+            elif result.get("cookie") or result.get("token"):
+                session = {
+                    "cookie": result.get("cookie") or "",
+                    "token": result.get("token") or "",
+                    "uid": result.get("uid") or "",
+                    "user_name": result.get("userName") or result.get("user_name") or "",
+                }
+            else:
+                try:
+                    loaded = account.load_session() or {}
+                except Exception:
+                    loaded = {}
+                if isinstance(loaded, dict):
+                    session = dict(loaded)
+        cookie = str(session.get("cookie") or "")
+        token = str(session.get("token") or "")
+        if len(cookie) > 16384 or len(token) > 8192:
+            raise RuntimeError("mfa_verify_session_too_large")
+        if any(ord(ch) < 32 for ch in cookie) or any(ord(ch) < 32 for ch in token):
+            raise RuntimeError("mfa_verify_session_invalid")
+        if not cookie and not token:
+            with self.mfa_lock:
+                if self.mfa_challenges.get(challenge_id) is record:
+                    self.mfa_challenges.pop(challenge_id, None)
+            return _mfa_error("mfa_failed", "登录未返回有效会话，请重试")
+        with self.lock:
+            try:
+                current_session = dict(account.load_session() or {})
+            except Exception:
+                current_session = dict(self.account_session)
+            try:
+                current_identity = account._session_identity(current_session or {})
+            except Exception:
+                current_identity = origin_identity
+            if current_identity != origin_identity:
+                with self.mfa_lock:
+                    if self.mfa_challenges.get(challenge_id) is record:
+                        self.mfa_challenges.pop(challenge_id, None)
+                return _mfa_error("mfa_account_changed")
+            with self.mfa_lock:
+                current_record = self.mfa_challenges.get(challenge_id)
+                if current_record is not record:
+                    return _mfa_error("mfa_expired")
+                now = self._mfa_now()
+                ttl = self._mfa_ttl_value()
+                try:
+                    created = float(record.get("createdAt", 0))
+                except (TypeError, ValueError):
+                    created = 0.0
+                if now - created >= ttl:
+                    self.mfa_challenges.pop(challenge_id, None)
+                    return _mfa_error("mfa_expired")
+                self.mfa_challenges.pop(challenge_id, None)
+                self.account_session.clear()
+                self.account_session.update(dict(session))
+        headers = []
+        keys = []
+        token_path = ""
+        if isinstance(diag, dict):
+            headers = [str(item)[:64] for item in (diag.get("headers") or [])][:40]
+            keys = [str(item)[:160] for item in (diag.get("keys") or [])][:40]
+            token_path = str(diag.get("tokenPath") or "")[:200]
+        profile = self._fetch_profile(cookie, token)
+        avatar = profile.get("avatar", "") if isinstance(profile, dict) else ""
+        return {
+            "ok": True,
+            "cookie": cookie,
+            "token": token,
+            "uid": str(session.get("uid") or session.get("user_id") or "")[:512],
+            "userName": str(session.get("user_name") or session.get("userName") or "")[:200],
+            "avatar": avatar,
+            "diagHeaders": headers,
+            "diagKeys": keys,
+            "tokenPath": token_path,
+        }
+
+    def verify_mfa(self, mobile: str, code: str, challenge_id: str) -> dict:
+        mobile = str(mobile or "").strip()
+        code = str(code or "").strip()
+        challenge_id = str(challenge_id or "")
+        if not MFA_MOBILE_RE.fullmatch(mobile):
+            raise ValueError("invalid_mobile")
+        if not MFA_CODE_RE.fullmatch(code):
+            raise ValueError("invalid_code")
+        if not MFA_CHALLENGE_ID_RE.fullmatch(challenge_id):
+            raise ValueError("invalid_challenge_id")
+        with self.lock:
+            account = self._ensure_account_locked()
+            try:
+                shared_session = dict(account.load_session() or {})
+            except Exception:
+                shared_session = dict(self.account_session)
+            try:
+                origin_identity = account._session_identity(shared_session or {})
+            except Exception:
+                origin_identity = ""
+        now = self._mfa_now()
+        with self.mfa_lock:
+            self._mfa_cleanup_locked(now)
+            record = self.mfa_challenges.get(challenge_id)
+            if record is None:
+                return _mfa_error("mfa_expired")
+            if record.get("mobile") != mobile:
+                self.mfa_challenges.pop(challenge_id, None)
+                return _mfa_error("mfa_account_changed")
+            if record.get("originIdentity") != origin_identity:
+                self.mfa_challenges.pop(challenge_id, None)
+                return _mfa_error("mfa_account_changed")
+            outcome, directions = _mfa_context_outcome(record.get("context"))
+            if outcome != "ok":
+                self.mfa_challenges.pop(challenge_id, None)
+                return _mfa_error(outcome)
+            record["directions"] = [dict(item) for item in directions]
+            if record.get("busy"):
+                return self._mfa_pending_response(record, "busy", "上一次验证还在进行中，请稍候重试")
+            record["busy"] = True
+            record["rechallenge"] = None
+            call_context = copy.deepcopy(record.get("context") or {})
+        local = self._adapter_local
+        self._reset_adapter_local(local)
+        local.session = dict(shared_session or {})
+        local.session_saved = False
+        local.mfa_cleared = False
+
+        def _load_session():
+            return dict(getattr(local, "session", shared_session) or {})
+
+        def _save_session(data):
+            local.session = dict(data) if isinstance(data, dict) else {}
+            local.session_saved = True
+
+        def _clear_session_local():
+            local.session = {}
+            local.session_saved = True
+
+        def _load_mfa():
+            with self.mfa_lock:
+                current = self.mfa_challenges.get(challenge_id)
+                if current is record:
+                    return copy.deepcopy(record.get("context") or call_context)
+            return copy.deepcopy(call_context)
+
+        def _save_mfa(value):
+            if not isinstance(value, dict) or not value:
+                return
+            copied = copy.deepcopy(value)
+            with self.mfa_lock:
+                current = self.mfa_challenges.get(challenge_id)
+                if current is not record:
+                    return
+                record["rechallenge"] = copied
+                _, _, new_directions = _extract_mfa_directions(copied)
+                if new_directions:
+                    record["context"] = copied
+                    record["directions"] = new_directions
+
+        def _clear_mfa_local():
+            local.mfa_cleared = True
+
+        local.load_session = _load_session
+        local.save_session = _save_session
+        local.clear_session = _clear_session_local
+        local.load_mfa = _load_mfa
+        local.save_mfa = _save_mfa
+        local.clear_mfa = _clear_mfa_local
+        diag = {}
+        captured_session = {}
+        session_saved = False
+        try:
+            try:
+                result = account.verify_mfa(mobile, code)
+            finally:
+                diag = getattr(local, "diag", None) or {}
+                captured_session = dict(getattr(local, "session", {}) or {})
+                session_saved = bool(getattr(local, "session_saved", False))
+                self._reset_adapter_local(local)
+        except Exception:
+            with self.mfa_lock:
+                if self.mfa_challenges.get(challenge_id) is record:
+                    record["busy"] = False
+            raise
+        try:
+            if not isinstance(result, dict):
+                raise RuntimeError("mfa_verify_invalid_result")
+            if result.get("ok"):
+                return self._complete_mfa_success(
+                    account, record, challenge_id, origin_identity,
+                    captured_session, session_saved, result, diag,
+                )
+            with self.lock:
+                try:
+                    current_session = dict(account.load_session() or {})
+                except Exception:
+                    current_session = dict(self.account_session)
+                try:
+                    current_identity = account._session_identity(current_session or {})
+                except Exception:
+                    current_identity = origin_identity
+            if current_identity != origin_identity:
+                with self.mfa_lock:
+                    if self.mfa_challenges.get(challenge_id) is record:
+                        self.mfa_challenges.pop(challenge_id, None)
+                return _mfa_error("mfa_account_changed")
+            error_code = str(result.get("error_code") or result.get("errorCode") or "")
+            if error_code == "no_biz":
+                with self.mfa_lock:
+                    if self.mfa_challenges.get(challenge_id) is record:
+                        self.mfa_challenges.pop(challenge_id, None)
+                return _mfa_error("mfa_context_missing")
+            pending = bool(result.get("pending")) or error_code == "busy" or _is_mfa_code(error_code)
+            if pending:
+                with self.mfa_lock:
+                    if self.mfa_challenges.get(challenge_id) is not record:
+                        return _mfa_error("mfa_expired")
+                    ttl = self._mfa_ttl_value()
+                    try:
+                        created = float(record.get("createdAt", 0))
+                    except (TypeError, ValueError):
+                        created = 0.0
+                    if self._mfa_now() - created >= ttl:
+                        self.mfa_challenges.pop(challenge_id, None)
+                        return _mfa_error("mfa_expired")
+                    if _is_mfa_code(error_code):
+                        rechallenge = record.get("rechallenge")
+                        if not isinstance(rechallenge, dict):
+                            self.mfa_challenges.pop(challenge_id, None)
+                            return _mfa_error("mfa_context_missing")
+                        new_outcome, new_directions = _mfa_context_outcome(rechallenge)
+                        if new_outcome != "ok":
+                            self.mfa_challenges.pop(challenge_id, None)
+                            return _mfa_error(new_outcome)
+                        record["context"] = copy.deepcopy(rechallenge)
+                        record["directions"] = [dict(item) for item in new_directions]
+                        return self._mfa_pending_response(
+                            record, "mfa_pending",
+                            "安全验证需要重新确认，请按最新指引发送短信后重试",
+                        )
+                    if error_code == "busy":
+                        return self._mfa_pending_response(record, "busy")
+                    return self._mfa_pending_response(record, "mfa_pending")
+            if error_code in ("mfa_expired", "mfa_account_changed", "mfa_unsupported", "mfa_context_missing"):
+                with self.mfa_lock:
+                    if self.mfa_challenges.get(challenge_id) is record:
+                        self.mfa_challenges.pop(challenge_id, None)
+                return _mfa_error(error_code)
+            if error_code in ("mfa_invalid_code", "mfa_failed"):
+                return _mfa_error(error_code)
+            if result.get("error") or result.get("error_code") or result.get("http") or result.get("description"):
+                return _mfa_error("mfa_invalid_code")
+            return _mfa_error("mfa_failed")
+        finally:
+            with self.mfa_lock:
+                if self.mfa_challenges.get(challenge_id) is record:
+                    record["busy"] = False
 
     def episodes(self, series_id: str) -> dict:
         if not SERIES_RE.fullmatch(series_id or ""):
@@ -1243,7 +2263,7 @@ def make_handler(service: AppService, token: str):
                 self._send_json(401, {"error": {"code": "unauthorized", "message": "unauthorized"}})
                 return
             parsed = urlsplit(self.path)
-            if parsed.path not in ("/play", "/prepare", "/account", "/detail-fields", "/account/send-code", "/account/login"):
+            if parsed.path not in ("/play", "/prepare", "/account", "/account/profile", "/detail-fields", "/account/send-code", "/account/login", "/account/mfa/verify", "/account/qr/start", "/account/qr/status"):
                 self._send_json(404, {"error": {"code": "not_found", "message": "not found"}})
                 return
             try:
@@ -1260,6 +2280,101 @@ def make_handler(service: AppService, token: str):
                 return
             if not isinstance(payload, dict):
                 self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid json"}})
+                return
+            if parsed.path == "/account/profile":
+                content_type = str(self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                if content_type != "application/json":
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid content type"}})
+                    return
+                if any(key not in ("cookie", "token") for key in payload.keys()):
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid input"}})
+                    return
+                cookie_value = payload.get("cookie", "")
+                token_value = payload.get("token", "")
+                if not isinstance(cookie_value, str) or not isinstance(token_value, str):
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid input"}})
+                    return
+                if len(cookie_value) > QR_MAX_COOKIE_BYTES or len(token_value) > QR_MAX_TOKEN_BYTES:
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid credential"}})
+                    return
+                if any(ord(ch) < 32 or ord(ch) == 127 for ch in cookie_value + token_value):
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid credential"}})
+                    return
+                if not cookie_value.strip() and not token_value.strip():
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid credential"}})
+                    return
+                try:
+                    profile_result = service.account_profile(cookie_value, token_value)
+                except Exception as error:
+                    log_safe("account_profile_failed:" + type(error).__name__)
+                    profile_result = None
+                if not isinstance(profile_result, dict) or profile_result.get("ok") is not True:
+                    safe_profile = {"ok": False, "error": ACCOUNT_PROFILE_ERROR}
+                else:
+                    safe_profile = {
+                        "ok": True,
+                        "uid": _profile_clean_text(profile_result.get("uid"), QR_MAX_UID_CHARS),
+                        "userName": _profile_clean_text(profile_result.get("userName"), QR_MAX_USER_NAME_CHARS),
+                        "avatar": _profile_avatar(profile_result.get("avatar")),
+                    }
+                self._send_json(200, safe_profile)
+                return
+            if parsed.path == "/account/mfa/verify":
+                content_type = str(self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                if content_type != "application/json":
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid content type"}})
+                    return
+                if any(key not in ("mobile", "code", "challengeId") for key in payload.keys()):
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid input"}})
+                    return
+                mobile = payload.get("mobile")
+                code = payload.get("code")
+                challenge_id = payload.get("challengeId")
+                if not isinstance(mobile, str) or not isinstance(code, str) or not isinstance(challenge_id, str):
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid input"}})
+                    return
+                mobile = mobile.strip()
+                code = code.strip()
+                if not MFA_CHALLENGE_ID_RE.fullmatch(challenge_id):
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid input"}})
+                    return
+                try:
+                    self._send_json(200, service.verify_mfa(mobile, code, challenge_id))
+                except ValueError:
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "手机号、验证码或挑战 ID 不正确"}})
+                except Exception as error:
+                    log_safe("mfa_verify_failed:" + type(error).__name__)
+                    self._send_json(502, {"error": {"code": "upstream", "message": "安全验证失败，请稍后重试"}})
+                return
+            if parsed.path in ("/account/qr/start", "/account/qr/status"):
+                content_type = str(self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                if content_type != "application/json":
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid content type"}})
+                    return
+                if parsed.path == "/account/qr/start":
+                    if payload:
+                        self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid input"}})
+                        return
+                    try:
+                        result = service.qr_start()
+                    except Exception as error:
+                        log_safe("qr_start_failed:" + type(error).__name__)
+                        result = _qr_start_failure("QR_FAILED")
+                    self._send_json(200, result)
+                    return
+                if set(payload.keys()) != {"attemptId"}:
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "invalid input"}})
+                    return
+                attempt_id = payload.get("attemptId")
+                if not isinstance(attempt_id, str) or not QR_ATTEMPT_RE.fullmatch(attempt_id):
+                    self._send_json(400, {"error": {"code": "invalid_input", "message": "扫码登录标识不正确"}})
+                    return
+                try:
+                    result = service.qr_status(attempt_id)
+                except Exception as error:
+                    log_safe("qr_status_failed:" + type(error).__name__)
+                    result = _qr_status_terminal(attempt_id, "failed", "QR_LOGIN_FAILED")
+                self._send_json(200, result)
                 return
             cookie = payload.get("cookie") if isinstance(payload.get("cookie"), str) else ""
             token = payload.get("token") if isinstance(payload.get("token"), str) else ""

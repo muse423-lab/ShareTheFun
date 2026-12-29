@@ -66,11 +66,13 @@ function SearchStateMessage({
   loading,
   error,
   empty,
+  busy = false,
   onRetry,
 }: {
   loading?: boolean;
   error?: string | null;
   empty?: boolean;
+  busy?: boolean;
   onRetry?: () => void;
 }) {
   if (loading) {
@@ -86,7 +88,7 @@ function SearchStateMessage({
       <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-5 text-center">
         <p className="text-xs font-medium text-danger-ink">{error}</p>
         {onRetry && (
-          <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onRetry}>
             <RefreshCw className="h-3.5 w-3.5" />
             {t("qqmusic.parse.retry")}
           </Button>
@@ -106,9 +108,11 @@ function SearchStateMessage({
 
 function LoadMoreButton({
   loading,
+  busy = false,
   onClick,
 }: {
   loading: boolean;
+  busy?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -118,7 +122,7 @@ function LoadMoreButton({
         size="sm"
         variant="outline"
         className="h-8 gap-1.5"
-        disabled={loading}
+        disabled={loading || busy}
         onClick={onClick}
       >
         {loading ? (
@@ -134,9 +138,11 @@ function LoadMoreButton({
 
 function DefaultPlaybackModeSelector({
   value,
+  disabled = false,
   onChange,
 }: {
   value: LinkPlaybackMode;
+  disabled?: boolean;
   onChange: (next: LinkPlaybackMode) => void;
 }) {
   return (
@@ -154,6 +160,7 @@ function DefaultPlaybackModeSelector({
           key={mode}
           type="button"
           aria-pressed={value === mode}
+          disabled={disabled}
           onClick={() => onChange(mode)}
           className={cn(
             "h-7 cursor-pointer rounded-lg border px-2.5 text-[11px] font-semibold transition-colors",
@@ -171,17 +178,19 @@ function DefaultPlaybackModeSelector({
 
 function ActionButton({
   pending,
+  disabled = false,
   label,
   onClick,
 }: {
   pending?: boolean;
+  disabled?: boolean;
   label: string;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      disabled={pending}
+      disabled={pending || disabled}
       onClick={onClick}
       title={label}
       className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-primary/35 bg-primary/10 px-1.5 text-[10px] font-semibold text-primary transition-colors hover:bg-primary/20 disabled:cursor-default disabled:opacity-50"
@@ -200,6 +209,7 @@ export interface BilibiliSearchPanelProps {
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
+  busy?: boolean;
   selected: Record<string, BilibiliSelection>;
   batchMode: LinkPlaybackMode;
   addingKey: string | null;
@@ -228,6 +238,7 @@ export function BilibiliSearchPanel({
   loading,
   loadingMore,
   error,
+  busy = false,
   selected,
   batchMode,
   addingKey,
@@ -256,19 +267,20 @@ export function BilibiliSearchPanel({
             ["live", t("search.filter.live")],
           ]}
           onChange={onTypeChange}
-          disabled={loading}
+          disabled={loading || busy}
         />
         <span className="text-[11px] text-muted-foreground">
           {t("search.selectedCount", { count: selectableCount })}
         </span>
       </div>
 
-      <SearchStateMessage loading={loading} error={error} onRetry={onRetry} />
+      <SearchStateMessage loading={loading} error={error} busy={busy} onRetry={onRetry} />
       {!loading && !error && items.length > 0 && (
         <>
           {hasSelectable && (
             <DefaultPlaybackModeSelector
               value={batchMode}
+              disabled={busy}
               onChange={onBatchModeChange}
             />
           )}
@@ -372,6 +384,7 @@ export function BilibiliSearchPanel({
                       </button>
                       <ActionButton
                         pending={addingKey === `bili:${key}`}
+                        disabled={busy}
                         label={t("search.addAndPlay")}
                         onClick={() => onAddPlay(item)}
                       />
@@ -381,7 +394,9 @@ export function BilibiliSearchPanel({
               );
             })}
           </div>
-          {hasMore && <LoadMoreButton loading={loadingMore} onClick={onLoadMore} />}
+          {hasMore && (
+            <LoadMoreButton loading={loadingMore} busy={busy} onClick={onLoadMore} />
+          )}
         </>
       )}
       {!loading && !error && items.length === 0 && (
@@ -401,6 +416,7 @@ function SongRow({
   selected,
   direct,
   pending,
+  disabled = false,
   onToggle,
   onToggleMode,
   onAddPlay,
@@ -414,6 +430,7 @@ function SongRow({
   selected: boolean;
   direct: boolean;
   pending: boolean;
+  disabled?: boolean;
   onToggle: () => void;
   onToggleMode: () => void;
   onAddPlay: () => void;
@@ -427,6 +444,7 @@ function SongRow({
       <input
         type="checkbox"
         checked={selected}
+        disabled={disabled}
         onChange={onToggle}
         className="h-3.5 w-3.5 shrink-0 accent-primary"
       />
@@ -464,6 +482,7 @@ function SongRow({
       )}
       <button
         type="button"
+        disabled={disabled}
         onClick={onToggleMode}
         title={t(direct ? "room.files.linkMode.directHint" : "room.files.linkMode.proxyHint")}
         className={cn(
@@ -475,7 +494,12 @@ function SongRow({
       >
         {t(direct ? "room.files.linkMode.directShort" : "room.files.linkMode.proxyShort")}
       </button>
-      <ActionButton pending={pending} label={t("search.addAndPlay")} onClick={onAddPlay} />
+      <ActionButton
+        pending={pending}
+        disabled={disabled}
+        label={t("search.addAndPlay")}
+        onClick={onAddPlay}
+      />
     </div>
   );
 }
@@ -488,6 +512,7 @@ export function NeteaseSearchPanel({
   loading,
   loadingMore,
   error,
+  busy = false,
   selections,
   batchMode,
   addingKey,
@@ -507,6 +532,7 @@ export function NeteaseSearchPanel({
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
+  busy?: boolean;
   selections: Record<string, { selected: boolean; mode?: LinkPlaybackMode }>;
   batchMode: LinkPlaybackMode;
   addingKey: string | null;
@@ -536,18 +562,19 @@ export function NeteaseSearchPanel({
             ["playlist", t("search.tab.playlists")],
           ]}
           onChange={onTypeChange}
-          disabled={loading}
+          disabled={loading || busy}
         />
         <span className="text-[11px] text-muted-foreground">
           {t("search.selectedCount", { count: selectedCount })}
         </span>
       </div>
-      <SearchStateMessage loading={loading} error={error} onRetry={onRetry} />
+      <SearchStateMessage loading={loading} error={error} busy={busy} onRetry={onRetry} />
       {!loading && !error && items.length > 0 && (
         <>
           {hasSongs && (
             <DefaultPlaybackModeSelector
               value={batchMode}
+              disabled={busy}
               onChange={onBatchModeChange}
             />
           )}
@@ -572,6 +599,7 @@ export function NeteaseSearchPanel({
                     selected={Boolean(sel?.selected)}
                     direct={direct}
                     pending={addingKey === `netease:${key}`}
+                    disabled={busy}
                     onToggle={() => onToggleSong(song)}
                     onToggleMode={() => onToggleMode(song)}
                     onAddPlay={() => onAddPlay(song)}
@@ -621,7 +649,9 @@ export function NeteaseSearchPanel({
               return null;
             })}
           </div>
-          {hasMore && <LoadMoreButton loading={loadingMore} onClick={onLoadMore} />}
+          {hasMore && (
+            <LoadMoreButton loading={loadingMore} busy={busy} onClick={onLoadMore} />
+          )}
         </>
       )}
       {!loading && !error && items.length === 0 && <SearchStateMessage empty />}
@@ -638,6 +668,7 @@ export function QqSearchPanel({
   loading,
   loadingMore,
   error,
+  busy = false,
   selections,
   batchMode,
   addingKey,
@@ -657,6 +688,7 @@ export function QqSearchPanel({
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
+  busy?: boolean;
   selections: Record<string, { selected: boolean; mode?: LinkPlaybackMode }>;
   batchMode: LinkPlaybackMode;
   addingKey: string | null;
@@ -686,18 +718,19 @@ export function QqSearchPanel({
             ["playlist", t("search.tab.playlists")],
           ]}
           onChange={onTypeChange}
-          disabled={loading}
+          disabled={loading || busy}
         />
         <span className="text-[11px] text-muted-foreground">
           {t("search.selectedCount", { count: selectedCount })}
         </span>
       </div>
-      <SearchStateMessage loading={loading} error={error} onRetry={onRetry} />
+      <SearchStateMessage loading={loading} error={error} busy={busy} onRetry={onRetry} />
       {!loading && !error && items.length > 0 && (
         <>
           {hasSongs && (
             <DefaultPlaybackModeSelector
               value={batchMode}
+              disabled={busy}
               onChange={onBatchModeChange}
             />
           )}
@@ -722,6 +755,7 @@ export function QqSearchPanel({
                     selected={Boolean(sel?.selected)}
                     direct={direct}
                     pending={addingKey === `qq:${key}`}
+                    disabled={busy}
                     onToggle={() => onToggleSong(song)}
                     onToggleMode={() => onToggleMode(song)}
                     onAddPlay={() => onAddPlay(song)}
@@ -772,7 +806,9 @@ export function QqSearchPanel({
               return null;
             })}
           </div>
-          {hasMore && <LoadMoreButton loading={loadingMore} onClick={onLoadMore} />}
+          {hasMore && (
+            <LoadMoreButton loading={loadingMore} busy={busy} onClick={onLoadMore} />
+          )}
         </>
       )}
       {!loading && !error && items.length === 0 && <SearchStateMessage empty />}

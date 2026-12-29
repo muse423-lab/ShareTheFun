@@ -50,13 +50,15 @@ func (e BilibiliSearchItemKind) Valid() bool {
 
 // Defines values for BindingQrStatusResponseStatus.
 const (
-	BindingQrStatusResponseStatusCaptcha   BindingQrStatusResponseStatus = "captcha"
-	BindingQrStatusResponseStatusConfirmed BindingQrStatusResponseStatus = "confirmed"
-	BindingQrStatusResponseStatusError     BindingQrStatusResponseStatus = "error"
-	BindingQrStatusResponseStatusExpired   BindingQrStatusResponseStatus = "expired"
-	BindingQrStatusResponseStatusScanned   BindingQrStatusResponseStatus = "scanned"
-	BindingQrStatusResponseStatusVerify    BindingQrStatusResponseStatus = "verify"
-	BindingQrStatusResponseStatusWaiting   BindingQrStatusResponseStatus = "waiting"
+	BindingQrStatusResponseStatusCaptcha     BindingQrStatusResponseStatus = "captcha"
+	BindingQrStatusResponseStatusConfirmed   BindingQrStatusResponseStatus = "confirmed"
+	BindingQrStatusResponseStatusError       BindingQrStatusResponseStatus = "error"
+	BindingQrStatusResponseStatusExpired     BindingQrStatusResponseStatus = "expired"
+	BindingQrStatusResponseStatusMfaPending  BindingQrStatusResponseStatus = "mfa_pending"
+	BindingQrStatusResponseStatusMfaRequired BindingQrStatusResponseStatus = "mfa_required"
+	BindingQrStatusResponseStatusScanned     BindingQrStatusResponseStatus = "scanned"
+	BindingQrStatusResponseStatusVerify      BindingQrStatusResponseStatus = "verify"
+	BindingQrStatusResponseStatusWaiting     BindingQrStatusResponseStatus = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the BindingQrStatusResponseStatus enum.
@@ -69,6 +71,10 @@ func (e BindingQrStatusResponseStatus) Valid() bool {
 	case BindingQrStatusResponseStatusError:
 		return true
 	case BindingQrStatusResponseStatusExpired:
+		return true
+	case BindingQrStatusResponseStatusMfaPending:
+		return true
+	case BindingQrStatusResponseStatusMfaRequired:
 		return true
 	case BindingQrStatusResponseStatusScanned:
 		return true
@@ -105,6 +111,7 @@ func (e CloudStorageStatus) Valid() bool {
 // Defines values for CloudStorageType.
 const (
 	CloudStorageTypeEmby     CloudStorageType = "emby"
+	CloudStorageTypeFnos     CloudStorageType = "fnos"
 	CloudStorageTypeJellyfin CloudStorageType = "jellyfin"
 	CloudStorageTypeMinio    CloudStorageType = "minio"
 	CloudStorageTypeOpenlist CloudStorageType = "openlist"
@@ -115,6 +122,8 @@ const (
 func (e CloudStorageType) Valid() bool {
 	switch e {
 	case CloudStorageTypeEmby:
+		return true
+	case CloudStorageTypeFnos:
 		return true
 	case CloudStorageTypeJellyfin:
 		return true
@@ -132,6 +141,7 @@ func (e CloudStorageType) Valid() bool {
 // Defines values for CloudStorageCreateRequestType.
 const (
 	CloudStorageCreateRequestTypeEmby     CloudStorageCreateRequestType = "emby"
+	CloudStorageCreateRequestTypeFnos     CloudStorageCreateRequestType = "fnos"
 	CloudStorageCreateRequestTypeJellyfin CloudStorageCreateRequestType = "jellyfin"
 	CloudStorageCreateRequestTypeMinio    CloudStorageCreateRequestType = "minio"
 	CloudStorageCreateRequestTypeOpenlist CloudStorageCreateRequestType = "openlist"
@@ -142,6 +152,8 @@ const (
 func (e CloudStorageCreateRequestType) Valid() bool {
 	switch e {
 	case CloudStorageCreateRequestTypeEmby:
+		return true
+	case CloudStorageCreateRequestTypeFnos:
 		return true
 	case CloudStorageCreateRequestTypeJellyfin:
 		return true
@@ -363,6 +375,24 @@ func (e RoomVisibility) Valid() bool {
 	case Private:
 		return true
 	case Public:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListCloudStorageEntriesParamsCategory.
+const (
+	ListCloudStorageEntriesParamsCategoryListen ListCloudStorageEntriesParamsCategory = "listen"
+	ListCloudStorageEntriesParamsCategoryWatch  ListCloudStorageEntriesParamsCategory = "watch"
+)
+
+// Valid indicates whether the value is a known member of the ListCloudStorageEntriesParamsCategory enum.
+func (e ListCloudStorageEntriesParamsCategory) Valid() bool {
+	switch e {
+	case ListCloudStorageEntriesParamsCategoryListen:
+		return true
+	case ListCloudStorageEntriesParamsCategoryWatch:
 		return true
 	default:
 		return false
@@ -657,7 +687,7 @@ type BindingQrStartResponse struct {
 	// ExpiresIn Seconds until the QR code expires
 	ExpiresIn int `json:"expiresIn"`
 
-	// QrUrl Content to encode into the QR code, or a data:image/... URL (e.g. a PNG data URL returned by Hongguo/Douyin) that clients should render directly as the QR image
+	// QrUrl Content to encode into the QR code, or a data:image/... URL that clients should render directly as the QR image
 	QrUrl     string `json:"qrUrl"`
 	SessionId string `json:"sessionId"`
 }
@@ -667,9 +697,16 @@ type BindingQrStatusResponse struct {
 	Binding *PlatformBinding `json:"binding,omitempty"`
 
 	// CaptchaId Yidun captcha id to render when status is captcha
-	CaptchaId *string                       `json:"captchaId,omitempty"`
-	Message   *string                       `json:"message,omitempty"`
-	Status    BindingQrStatusResponseStatus `json:"status"`
+	CaptchaId *string                 `json:"captchaId,omitempty"`
+	Message   *string                 `json:"message,omitempty"`
+	Mfa       *HongguoSmsMfaChallenge `json:"mfa,omitempty"`
+
+	// MfaRequired True when the Hongguo SMS login requires an additional security verification challenge
+	MfaRequired *bool `json:"mfaRequired,omitempty"`
+
+	// Pending True when an MFA verification is still pending and can be retried
+	Pending *bool                         `json:"pending,omitempty"`
+	Status  BindingQrStatusResponseStatus `json:"status"`
 
 	// VerifyUrl Verification QR content to scan in the NetEase app when status is verify (or as fallback for captcha)
 	VerifyUrl *string `json:"verifyUrl,omitempty"`
@@ -692,23 +729,23 @@ type CloudRoomLyricResponse struct {
 
 // CloudStorage defines model for CloudStorage.
 type CloudStorage struct {
-	// Bucket MinIO/S3 bucket (empty for WebDAV/OpenList/Emby/Jellyfin)
+	// Bucket MinIO/S3 bucket (empty for WebDAV/OpenList/Emby/Jellyfin/fnos)
 	Bucket    string    `json:"bucket"`
 	CreatedAt time.Time `json:"createdAt"`
 
-	// Endpoint Storage service endpoint/base URL or Emby/Jellyfin server URL
+	// Endpoint Storage service endpoint/base URL, Emby/Jellyfin server URL, or fnOS base URL (e.g. http://<fnos-host>:5666)
 	Endpoint      string     `json:"endpoint"`
 	Id            string     `json:"id"`
 	LastCheckedAt *time.Time `json:"lastCheckedAt"`
 	Name          string     `json:"name"`
 
-	// PublicBaseUrl Optional public URL prefix used for direct playback on WebDAV/OpenList (empty for Emby/Jellyfin)
+	// PublicBaseUrl Optional public URL prefix used for direct playback on WebDAV/OpenList (empty for Emby/Jellyfin/fnos)
 	PublicBaseUrl string `json:"publicBaseUrl"`
 
 	// ReferenceCount Number of room files currently referencing this connection
 	ReferenceCount int `json:"referenceCount"`
 
-	// RootPath Optional directory prefix/root inside the storage (empty for Emby/Jellyfin)
+	// RootPath Optional directory prefix/root inside the storage (empty for Emby/Jellyfin/fnos)
 	RootPath      string             `json:"rootPath"`
 	Status        CloudStorageStatus `json:"status"`
 	StatusMessage string             `json:"statusMessage"`
@@ -733,33 +770,33 @@ type CloudStorageCreateRequest struct {
 	// AccessKey MinIO access key; omit/empty on update to keep the stored value
 	AccessKey *string `json:"accessKey,omitempty"`
 
-	// Bucket MinIO bucket name
+	// Bucket MinIO bucket name (empty/ignored for fnos)
 	Bucket *string `json:"bucket,omitempty"`
 
-	// Endpoint MinIO endpoint (scheme://host:port) or WebDAV/OpenList/Emby/Jellyfin base URL
+	// Endpoint MinIO endpoint (scheme://host:port), WebDAV/OpenList/Emby/Jellyfin base URL, or fnOS base URL (e.g. http://<fnos-host>:5666; no /music or /v suffix)
 	Endpoint string `json:"endpoint"`
 	Name     string `json:"name"`
 
-	// Password WebDAV/OpenList/Emby/Jellyfin password; omit/empty on update to keep the stored value
+	// Password WebDAV/OpenList/Emby/Jellyfin/fnos password; required on fnos create; omit/empty on update to keep the stored value
 	Password *string `json:"password,omitempty"`
 
-	// PublicBaseUrl Optional public URL prefix for WebDAV/OpenList direct playback
+	// PublicBaseUrl Optional public URL prefix for WebDAV/OpenList direct playback (empty/ignored for fnos)
 	PublicBaseUrl *string `json:"publicBaseUrl,omitempty"`
 
 	// Region Optional MinIO region
 	Region *string `json:"region,omitempty"`
 
-	// RootPath Optional root directory/prefix inside the storage
+	// RootPath Optional root directory/prefix inside the storage (empty/ignored for fnos)
 	RootPath *string `json:"rootPath,omitempty"`
 
 	// SecretKey MinIO secret key; omit/empty on update to keep the stored value
 	SecretKey *string `json:"secretKey,omitempty"`
 
-	// Token OpenList API token or Emby/Jellyfin API key (optional; priority over username/password for media servers)
+	// Token OpenList API token or Emby/Jellyfin API key (optional; priority over username/password for media servers; not used by fnos)
 	Token *string                       `json:"token,omitempty"`
 	Type  CloudStorageCreateRequestType `json:"type"`
 
-	// Username WebDAV/OpenList/Emby/Jellyfin username; omit/empty on update to keep the stored value
+	// Username WebDAV/OpenList/Emby/Jellyfin/fnos username; required on fnos create; omit/empty on update to keep the stored value
 	Username *string `json:"username,omitempty"`
 }
 
@@ -787,7 +824,7 @@ type CloudStorageEntry struct {
 	HasThumbnail *bool `json:"hasThumbnail,omitempty"`
 	IsDir        bool  `json:"isDir"`
 
-	// ItemType Media-server entity type (movie, series, season, episode, musicArtist, musicAlbum, audio, video, musicVideo, library or folder)
+	// ItemType Media-server entity type (movie, series, season, episode, musicArtist, musicAlbum, musicPlaylist, audio, video, musicVideo, library or folder)
 	ItemType *string `json:"itemType,omitempty"`
 
 	// MediaType vod, audio or lyric for playable media; empty otherwise
@@ -795,7 +832,7 @@ type CloudStorageEntry struct {
 	ModifiedAt *time.Time `json:"modifiedAt"`
 	Name       string     `json:"name"`
 
-	// Path Path relative to the storage connection root (for Emby/Jellyfin, an opaque item-id path)
+	// Path Path relative to the storage connection root (for Emby/Jellyfin/fnos, an opaque server-generated path)
 	Path string `json:"path"`
 	Size int64  `json:"size"`
 }
@@ -925,6 +962,40 @@ type HongguoSearchResponse struct {
 
 // HongguoSmsLoginRequest defines model for HongguoSmsLoginRequest.
 type HongguoSmsLoginRequest struct {
+	Code   string `json:"code"`
+	Mobile string `json:"mobile"`
+}
+
+// HongguoSmsMfaChallenge defines model for HongguoSmsMfaChallenge.
+type HongguoSmsMfaChallenge struct {
+	// ChallengeId Opaque MFA challenge identifier (not logged)
+	ChallengeId string                   `json:"challengeId"`
+	Directions  []HongguoSmsMfaDirection `json:"directions"`
+
+	// Message User-facing Chinese guidance for completing the security verification
+	Message string `json:"message"`
+
+	// Mobile Masked mobile number (for example 138****0000); full mobile numbers are never returned
+	Mobile string `json:"mobile"`
+
+	// RequiresManualSms Whether the user must send an SMS according to directions
+	RequiresManualSms bool `json:"requiresManualSms"`
+}
+
+// HongguoSmsMfaDirection defines model for HongguoSmsMfaDirection.
+type HongguoSmsMfaDirection struct {
+	// Recipient Recipient phone number for the manual verification SMS
+	Recipient string `json:"recipient"`
+
+	// Text SMS body text the user must send to complete manual verification
+	Text string `json:"text"`
+}
+
+// HongguoSmsMfaVerifyRequest defines model for HongguoSmsMfaVerifyRequest.
+type HongguoSmsMfaVerifyRequest struct {
+	ChallengeId string `json:"challengeId"`
+
+	// Code Original login SMS verification code
 	Code   string `json:"code"`
 	Mobile string `json:"mobile"`
 }
@@ -1341,7 +1412,7 @@ type RoomFile struct {
 	// StorageName Display name of the cloud storage connection
 	StorageName *string `json:"storageName"`
 
-	// StorageType Cloud storage connection kind snapshot (minio, webdav, openlist, emby or jellyfin)
+	// StorageType Cloud storage connection kind snapshot (minio, webdav, openlist, emby, jellyfin or fnos)
 	StorageType *string `json:"storageType"`
 
 	// Url Media URL (http/https or /api/v1/relay/...); for hongguo items the normalized page URL https://www.hongguo.com/drama/{dramaId}?episode={episodeId}; empty for folders
@@ -1562,9 +1633,15 @@ type AdminListUsersParams struct {
 
 // ListCloudStorageEntriesParams defines parameters for ListCloudStorageEntries.
 type ListCloudStorageEntriesParams struct {
-	// Path Directory path relative to the connection root (empty for root)
+	// Path Directory path relative to the connection root (empty for root); fnos entries use opaque virtual paths returned by the server
 	Path *string `form:"path,omitempty" json:"path,omitempty"`
+
+	// Category Optional media category selecting the fnos subsystem (watch for fnOS video, listen for fnOS music). Defaults to watch for fnos when omitted; ignored by other storage types. Invalid values return 400 invalid_category.
+	Category *ListCloudStorageEntriesParamsCategory `form:"category,omitempty" json:"category,omitempty"`
 }
+
+// ListCloudStorageEntriesParamsCategory defines parameters for ListCloudStorageEntries.
+type ListCloudStorageEntriesParamsCategory string
 
 // GetCloudStorageImageParams defines parameters for GetCloudStorageImage.
 type GetCloudStorageImageParams struct {
@@ -1800,6 +1877,9 @@ type UpdateProfileJSONRequestBody = UpdateProfileRequest
 
 // LoginHongguoSmsJSONRequestBody defines body for LoginHongguoSms for application/json ContentType.
 type LoginHongguoSmsJSONRequestBody = HongguoSmsLoginRequest
+
+// VerifyHongguoSmsMfaJSONRequestBody defines body for VerifyHongguoSmsMfa for application/json ContentType.
+type VerifyHongguoSmsMfaJSONRequestBody = HongguoSmsMfaVerifyRequest
 
 // SendHongguoSmsCodeJSONRequestBody defines body for SendHongguoSmsCode for application/json ContentType.
 type SendHongguoSmsCodeJSONRequestBody = HongguoSmsSendRequest

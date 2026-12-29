@@ -115,7 +115,7 @@
 #### 同目录自动连播（v0.0.4）
 
 - **触发**：仅 `watch` 舞台上当前 `kind="vod"` 的源自然播放结束（`ended`）且 `source.fileId` 能在当前房间的 `room_files` 中定位到当前文件时触发；直播、手动 `pause` / `seek` / `source.set` / 切走、直接粘贴链接（无 `fileId`）或找不到当前文件时不触发，按普通结束处理（停在 `idle`）。
-- **候选与排序**：仅取当前文件所在同一文件夹（`parentId` 相同；`parentId=null` 为一起看根目录）的直接子项，不递归子文件夹；候选须 `kind="item"`、`category="watch"`、`mediaType="vod"`、`url` 合法非空，并排除 `live`/`audio`/`lyric`；红果条目须具备合法 `hongguoDramaId`/`hongguoEpisodeId`。按 `name` 自然升序（文本段大小写不敏感，连续数字段按数值比较，如「第2集」在「第10集」前；相同再按文件 id 升序）。文件树展示顺序保持现状，不随之改变。
+- **候选与排序**：仅取当前文件所在同一文件夹（`parentId` 相同；`parentId=null` 为一起看根目录）的直接子项，不递归子文件夹；候选须 `kind="item"`、`category="watch"`、`mediaType="vod"`、`url` 合法非空，并排除 `live`/`audio`/`lyric`；红果条目须具备合法 `hongguoDramaId`/`hongguoEpisodeId`。候选按统一房间文件比较器升序（与 `GET /api/v1/rooms/{code}/files` 返回顺序一致，见「房间文件统一排序与添加约定」）：识别到集数的条目按集数升序（`SxxEyy` 先按季再按集；未识别集数的条目排在其后），其次按名称自然顺序（文本段大小写不敏感，连续数字段按数值比较，如「第2集」在「第10集」前），最后依次按创建时间升序、文件 id 升序。文件管理列表、自动连播候选与一起听目录队列统一使用该顺序（旧版「文件树展示顺序保持不变」不再适用）。
 - **行为**：取当前文件排序后的下一项；新源按该文件的舞台字段构造并附加 `fileId`、`autoNext=true`、`kind="vod"`（红果条目带 `source="hongguo"`、`dramaId`、`episodeId`、规范化页面地址 `url`、`direct=false`；其他来源沿用对应来源字段），播放从 0 开始（服务端权威 `playback` 锚点，走起播门控）并广播 `activity.state`、写入快照；`autoNextSkipped` 重置为 `false`。无下一项（最后一项）或当前不在候选列表中时回到 `idle` 停止，不循环、不回到第一项。
 - **幂等**：重复或并发的 `ended` 只推进一集。自动切换后的新源处于起播门控/尚未真正开始播放期间到达的 `ended` 视为旧源残留并忽略；手动切源同样遵循门控期忽略，不能连跳多集。
 - **失败与跳过**：客户端在 `autoNext=true` 的源解析或加载失败时上报 `autoNext.failed`（同一源实例建议携带 `fileId`，最多上报一次）。服务端收到后：
@@ -139,6 +139,8 @@
 | `seek` | 是 | `{ position }` | 秒；按歌曲时长钳制 |
 | `next` / `prev` | 是 | — | 切歌；`prev` 播放超过 3 秒时重播当前曲 |
 | `track.ended` | 否（任何成员） | `{ trackId }` | 当前曲目自然结束：前进到下一首或回到 idle；重复/过期上报被忽略 |
+
+- **队列顺序**：文件夹驱动的播放队列按 `GET /api/v1/rooms/{code}/files` 的统一排序返回顺序构造（前端按当前目录过滤音频条目后保持相对顺序）；`playFolder` 与 `queue.sync` 保持传入 `tracks` 数组顺序、不重新排序；同步队列时仍按 `fileId`/`url` 保持当前曲目与播放位置。
 
 ### screen（stage，W5）
 
@@ -188,6 +190,56 @@
 
 每次成功应用动作后，服务端将 `{ stage, audio }` 快照写入 `room_snapshots`（含当时 `seq`）；服务重启或房间首次被访问时自动恢复。连接时 `room.snapshot` 总是携带当前 `stage` 与 `audio`。
 
+## 房间文件统一排序与添加约定（v0.0.5）
+
+> 完整需求与验收标准见 `docs/specs/add-flow-and-sorting.md`。本节仅约定对客户端可观察的协议与接口行为；不新增接口/字段、不做数据库迁移。
+
+### 统一排序
+
+- `GET /api/v1/rooms/{code}/files` 返回的 `RoomFileListResponse.items` 顺序由后端单一共享比较器决定；文件管理列表、一起看自动连播候选与一起听目录播放队列均直接使用该顺序，前端不二次排序。
+- 比较规则：
+  1. 文件夹始终在文件前（`kind=folder` 先于 `kind=item`）；文件夹之间、文件之间使用同一比较器；
+  2. 按 `name` 动态识别集数（无数据库字段）：`第N集`/`第N话`（阿拉伯数字 1–9999 或中文数字一至九百九十九，正值）、`SxxEyy`（先季后集，大小写不敏感）、`EPxx`/`Exx`（大小写不敏感）、名称开头 1–3 位编号（如 `01 标题`）；`第N季`、`1080p`/`720p`/`4K`、年份、`EP 05`、`Episode 5` 等不识别为集数；非季模式默认 `season=1`；
+  3. 识别到集数的条目按 `season`、`episode` 升序排在未识别条目的前面；随后按自然名称顺序（文本段大小写不敏感，连续 ASCII 数字段按数值比较，忽略前导零）；
+  4. 集数键与自然名称均相同（或均无集数且自然名称相同）时，依次按 `created_at` 升序、文件 `id` 升序。
+- 行为变化：文件列表不再按原 SQL 字典序（`lower(name)`）排列，例如「第2集」排在「第10集」前、有集数条目排在未识别条目之前；自动连播同名 tie-breaker 由仅按 `id` 改为先按 `created_at` 再按 `id`。一起听 `playFolder`/`queue.sync` 保持传入 `tracks` 顺序；前端按统一排序后的文件列表过滤构造队列。
+
+### 添加相关接口与行为
+
+- 保持现有单条接口不变：`POST /api/v1/rooms/{code}/files/items`（`RoomItemCreateRequest`）与 `POST /api/v1/rooms/{code}/files/folders`（`RoomFolderCreateRequest`）；不新增批量创建或 get-or-create 接口；原有请求字段、响应结构、错误码与错误文案语义不变。
+- 批量添加由客户端按单条接口顺序逐条执行（尽力而为）：成功项保留并触发文件树刷新（`GET /api/v1/rooms/{code}/files`）；全部成功才关闭弹窗；部分失败时保持弹窗打开、显示成功/失败数量与首个失败原因，成功项从待处理选择中移除，失败项保留待处理状态以仅重试失败项；重试沿用原目标文件夹。
+- 文件夹复用由客户端通过 `GET files` 查找 + `POST folders` 创建编排：在当前父目录下按 `category` 相同、`parentId` 相同、`kind=folder`、`name` 去首尾空白完全匹配复用第一个同名文件夹（当前目录本身同名时直接使用当前目录）；名称去首尾空白、按 Unicode 码点截断至 80 字符、空则使用来源回退名。B 站/网易云/QQ 音乐批量（>1）、红果剧集、云存储文件夹导入自动创建/复用；IPTV、上传、云存储多文件与单条普通添加直接进入当前目录；红果单集始终进入剧名文件夹。
+- 一起听目录仍限制 500 个直接子项（文件与文件夹均计入），服务端 `directory_full`（409）强校验不变；客户端在提交前按当前目录/目标目录剩余容量截断并提示，当前目录已满时阻止一起听添加。
+- 无数据库迁移；既有房间文件按新排序规则返回，旧客户端调用保持兼容。
+
+## 云存储选择器与飞牛 fnOS 接入（v0.0.5）
+
+> 完整需求与验收标准见 `docs/specs/feiniu-fnos.md`。本节仅约定对客户端可观察的接口与协议行为；不新增飞牛专用 REST 接口、不改 WebSocket 协议。
+
+### 云存储条目 `category` 扩展
+
+- `GET /api/v1/auth/me/storages/{storageId}/entries` 新增可选查询参数 `category=watch|listen`，响应结构保持 `{ path, breadcrumbs?, items }` 不变。
+- 对新增存储类型 `fnos`：省略 `category` 等价于 `watch`；`category=watch` 返回飞牛影视根目录，`category=listen` 返回飞牛音乐根目录（歌曲/专辑/歌单虚拟目录）；路径与分类不匹配或路径非法返回 400 `invalid_path`。早期客户端不带 `category` 仍按 `watch` 浏览影视。
+- 对其他存储类型（minio/webdav/openlist/emby/jellyfin）：接受并忽略该参数，返回结果与不带参数一致；`category` 传入非 `watch`/`listen` 值统一返回 400 `invalid_category`。
+- `fnos` 条目使用 `itemType` 区分 `library` / `movie` / `series` / `season` / `episode` / `video` / `folder` / `musicAlbum` / `musicPlaylist` / `audio`；可播放视频 `mediaType=vod`，可播放音频 `mediaType=audio`；音乐元数据继续使用 `artist` / `album` / `duration`（秒）/`hasThumbnail`。非根路径返回可读 `breadcrumbs`。
+- 前端云存储选择器按当前一起看/一起听分类传递 `category`，并把分类纳入请求缓存键。
+
+### 飞牛 fnOS 房间文件、播放与封面
+
+- 存储类型枚举新增 `fnos`（OpenAPI `CloudStorage.type` 与 `CloudStorageCreateRequest.type`；数据库迁移仅扩展 `cloud_storages.kind` CHECK，不破坏已有数据）。同一 `fnos` 连接按房间文件分类分别提供影视与音乐能力。
+- fnos 房间条目仍为 `source="storage"`，`storage_kind`（API `storageType`）快照为 `"fnos"`，`remotePath` 为服务端生成的稳定不透明路径（影视 `vlib/`、`vdir/`、`vplay/<guid>`；音乐 `mroot/`、`malbum/`、`mplaylist/`、`mtrack/<guid>`），`url` 为同源房间流地址 `/api/v1/rooms/{code}/files/{fileId}/stream`，`direct` 按添加时云存储选择器的「代理/直连」选择保存（默认 false；不再强制 false；音乐 `direct=true` 也保存 true，播放时自动回退代理）。
+- 影视单集名称兼容房间文件统一排序规则：单季/默认季 `剧名 第N集`，季号 ≥2 为 `剧名 SxxEyy`（≤80 字符且保留季/集标记）；音乐条目保留 `artist` / `album` / `duration`（秒），`cover` 由服务端设置为 `/api/v1/rooms/{code}/files/{fileId}/cover`。
+- 活动协议不变：`watch` / `listen` 的 `storageType` 仍只保留既有 `emby`/`jellyfin` 语义，fnos 条目不透传 `storageType`；一起看活动源既有 `direct` 字段沿用房间文件 `direct`。播放使用房间同源流 URL，影视自动连播按既有同目录排序工作，`?hls=1`/`?transcode=1` 不适用于 fnos。
+- 代理模式（`direct=false` 或自动回退；房间 `stream` GET/HEAD）：服务端以 fnos 凭据向影视 `play/info` → `media/range/<media_guid>` 或音乐 `track/stream?guid=` 取流，透传 Range（206/`Content-Range`/`Accept-Ranges`，416 透传）；HEAD 返回响应头且无响应体；上游返回 `application/octet-stream` 时按扩展名补正确视频/音频 `Content-Type`；响应带 `Cache-Control: private, no-store` 与 `X-Content-Type-Options: nosniff`，不重定向、不暴露令牌/Cookie。错误沿用既有错误码：上游鉴权失败（自动重登一次后仍失败）502 `cloud_storage_auth`、文件不存在 404 `cloud_file_not_found`、路径非法 400 `invalid_cloud_file`、连接删除 410 `cloud_storage_gone`、其他上游/超时 502 `cloud_storage_upstream`。
+- 飞牛影视直连（房间文件 `direct=true`、`mediaType=vod`、`storage_kind=fnos`）：仅当请求者为房间成员且是该房间文件引用 fnos 连接的所有者时，`GET`/`HEAD /stream` 返回 `302 Found`，`Location` 为飞牛上游直连绝对 URL `<endpoint>/v/api/v1/media/range/<media_guid>?authorization=<url-encoded token>`（服务端先通过 `play/info {item_guid}` 解析 `media_guid` 并取当前有效影视令牌；上游支持 Range/206，不要求 `authx` 或额外 Header，由浏览器直连）；302 响应体为空并带 `Cache-Control: no-store`。非连接所有者的房间成员请求自动回退代理模式（不发 302、不报错、不暴露令牌）；未登录/非成员 401/403 不返回 Location；解析/鉴权失败按上述错误映射且不返回 302。
+- 飞牛音乐直连回退：上游 `track/stream` 不支持 URL 令牌直连，音乐条目 `direct=true` 时 `/stream` 不返回 302/错误，统一经服务端代理（Range/HEAD 语义同代理模式）；响应不含令牌或上游直连地址。
+- 直连令牌风险边界：飞牛影视 `direct=true` 时 `authorization=<token>` 会出现在 302 `Location` 与浏览器媒体 URL（风险接受与缓解见 `docs/specs/feiniu-fnos.md` 第 7 章：仅连接所有者的房间成员、不返回非成员、不跨连接/跨用户混用、不写入日志/响应体/其他 API 响应/活动状态或房间快照、Location 不落库、302 带 `no-store`）。日志若记录 URL 必须剥离查询串或脱敏 `authorization`。
+- 封面：存储图片接口 `/api/v1/auth/me/storages/{storageId}/image?path=` 与房间封面接口 `/cover` 均支持 fnos，服务端拉取上游图片字节返回（`Cache-Control: private, max-age=3600`、`X-Content-Type-Options: nosniff`），无封面 404（`image_not_found`/`cover_not_found`），不重定向到上游。
+- 歌词：`GET /api/v1/rooms/{code}/files/{fileId}/lyric` 对 fnos 条目返回 200 `{ "lyric": "" }`，首版不请求上游歌词；fnos 不支持添加 `mediaType=lyric`（400 `invalid_media_type`）。
+- 只读：不对飞牛执行任何写操作（播放进度、收藏、删除、编辑等）。
+- 凭据安全：账号/密码沿用现有加密存储；服务端内存分别缓存影视与音乐会话令牌，失效时自动重新登录一次；除上述飞牛影视 `direct=true` 且连接所有者的 302 Location 查询参数外，任何 API 响应、日志、响应头与 URL 均不包含密码、令牌、Cookie 或 `authx` 签名信息。
+- 红果短剧：保持现状全部经服务端代理/本地解密（`/api/v1/proxy/media`、`/api/v1/hongguo/media/<token>`），`direct=false` 且不提供直连选项；本次不修改其播放链路与安全约束。
+
 ## 媒体代理与房间本地文件中继（W4）
 
 ### 媒体代理 `GET /api/v1/proxy/media?url=<绝对地址>`
@@ -207,9 +259,9 @@
 
 生命周期：文件**没有过期时间**；元数据以 `<id>.meta.json` 与文件一同持久化在 `RELAY_DIR`，服务重启后自动恢复；房间被删除或最后一名成员离开时立即删除该房间全部中继文件；启动时根据数据库清理已不存在房间的孤儿文件。
 
-## 红果短剧（v0.0.4）
+## 红果短剧（v0.0.4 起，v0.0.5 增强）
 
-红果短剧仅支持关键词搜索与按剧集解析播放，不支持链接/分享文案解析。支持手机验证码登录绑定红果短剧（`platform=hongguo`）：登录会话 Cookie 经 `BINDING_SECRET` 加密存入 `user_bindings`，用于以登录态搜索/播放并解锁完整剧集；不提供扫码登录。所有接口均需登录（JWT），错误沿用 HTTP 错误 envelope `{ "error": { "code", "message" } }`。
+红果短剧仅支持关键词搜索与按剧集解析播放，不支持链接/分享文案解析。支持手机验证码登录绑定红果短剧（`platform=hongguo`）：登录会话 Cookie 经 `BINDING_SECRET` 加密存入 `user_bindings`，用于以登录态搜索/播放并解锁完整剧集；普通绑定入口不新增独立扫码登录按钮，MFA/风控状态内提供红果短剧 App 扫码验证与上行短信验证。所有接口均需登录（JWT），错误沿用 HTTP 错误 envelope `{ "error": { "code", "message" } }`。
 
 ### Provider、浏览器依赖与环境变量
 
@@ -243,19 +295,38 @@
 - `dramaId`、`episodeId` 须匹配 `^[A-Za-z0-9_-]{1,64}$`。
 - **错误码**：400 `invalid_input`（参数/关键词/链接非法）、400 `hongguo_locked`（受限剧集不可播放/官网要求登录或会员）、401 `unauthenticated`（未登录）、404 `hongguo_not_found`（短剧或剧集不存在）、502 `hongguo_upstream`（官网/上游网络、页面、协议失败或播放地址非法）、503 `hongguo_disabled`（功能未启用）。
 - **上游错误映射**：官网/上游指示登录、锁定、受限或 HTTP 401/403/423 → `hongguo_locked`；不存在/404 → `hongguo_not_found`；参数非法/400 → `invalid_input`；其余网络/超时/解析失败/非法播放地址 → `hongguo_upstream`。
-- **房间文件与媒体代理约定**：红果条目 `source="hongguo"`，保存规范化页面地址 `https://www.hongguo.com/drama/{dramaId}?episode={episodeId}`，`kind="item"`、`category="watch"`、`mediaType="vod"`、`direct=false`，并保存可空字段 `hongguoDramaId`/`hongguoEpisodeId`（数据库列 `hongguo_drama_id`/`hongguo_episode_id`）。客户端播放时调用 `/api/v1/hongguo/play` 取得 `url` 后，默认经服务端媒体代理 `GET /api/v1/proxy/media?url=<url-encoded>` 播放（沿用 SSRF 防护、Range 与 HLS m3u8 改写），不直接连接上游媒体地址；解析得到的播放地址不落库。
+- **房间文件与媒体代理约定**：红果条目 `source="hongguo"`，保存规范化页面地址 `https://www.hongguo.com/drama/{dramaId}?episode={episodeId}`，`kind="item"`、`category="watch"`、`mediaType="vod"`、`direct=false`，并保存可空字段 `hongguoDramaId`/`hongguoEpisodeId`（数据库列 `hongguo_drama_id`/`hongguo_episode_id`）。客户端播放时调用 `/api/v1/hongguo/play` 取得 `url` 后，默认经服务端媒体代理 `GET /api/v1/proxy/media?url=<url-encoded>` 播放（沿用 SSRF 防护、Range 与 HLS m3u8 改写），不直接连接上游媒体地址；解析得到的播放地址不落库。**红果短剧不提供直连选项，全部播放始终经服务端代理/本地解密（`direct=false` 不变）。**
 
 ### 红果短剧手机验证码登录绑定（`platform=hongguo`）
 
 - 绑定平台枚举：`bilibili | netease | qq | hongguo`（API、OpenAPI、前端一致）；迁移 `0024_user_bindings_hongguo.sql` 重建 `user_bindings` 的 platform CHECK 约束加入 `hongguo`。
-- 红果短剧仅支持手机验证码登录绑定，不提供扫码登录：`POST /api/v1/auth/me/bindings/hongguo/qr` 与红果 QR 轮询均返回 400 `invalid_platform`；其他平台扫码绑定保持不变。
-- `POST /api/v1/auth/me/bindings/hongguo/sms/send`：请求体 `{ mobile }`（11 位手机号），经可选 App bridge 调用红果登录接口发送短信验证码，返回 `{ ok, error, errorCode, retryTime, hasTicket }`；限流 5 次/分钟；已绑定返回 409 `already_bound`；未启用桥接返回 503 `hongguo_disabled`。
-- `POST /api/v1/auth/me/bindings/hongguo/sms/login`：请求体 `{ mobile, code }`，成功后返回 `BindingQrStatusResponse`（`status:"confirmed"` 与 `binding`）；会话 Cookie（及可选 token）经 `BINDING_SECRET` 加密存入 `user_bindings(platform='hongguo', platform_uid, display_name, avatar_url, credential)`；同一平台账号冲突返回 409 `binding_taken`。
+- 红果短剧普通绑定入口仅支持手机验证码登录，不新增独立扫码登录按钮；旧通用接口 `POST/GET /api/v1/auth/me/bindings/{platform}/qr` 对红果仍返回 400 `invalid_platform`；其他平台扫码绑定保持不变。**MFA/风控状态内的红果短剧 App 扫码验证**使用下方专用 MFA 端点（不使用旧通用 QR 端点）。
+- `POST /api/v1/auth/me/bindings/hongguo/sms/send`：请求体 `{ mobile }`（11 位手机号），经可选 App bridge 调用红果登录接口发送短信验证码，返回 `{ ok, error, errorCode, retryTime, hasTicket }`；限流 5 次/分钟；已绑定返回 409 `already_bound`；未启用桥接返回 503 `hongguo_disabled`。重新发送验证码会使该手机号/来源会话此前未完成的 MFA 挑战失效。
+- `POST /api/v1/auth/me/bindings/hongguo/sms/login`：请求体 `{ mobile, code }`。
+  - 正常登录成功返回 `BindingQrStatusResponse`（`status:"confirmed"` 与 `binding`）；会话 Cookie（及可选 token）经 `BINDING_SECRET` 加密存入 `user_bindings(platform='hongguo', platform_uid, display_name, avatar_url, credential)`；同一平台账号冲突返回 409 `binding_taken`；普通失败返回 HTTP 200 `{ status:"error", message }`。
+  - **MFA 安全验证分支**（上游 2046 等）：不再返回泛化的永久 `mfa_required` 错误，返回 HTTP 200 `BindingQrStatusResponse`：`status:"mfa_required"`、`mfaRequired:true`、`message` 与 `mfa: HongguoSmsMfaChallenge`（`{ challengeId, mobile(脱敏), requiresManualSms, directions:[{recipient,text}], message }`）；不创建绑定、不返回会话 Cookie/token/上游挑战上下文。不支持的验证方式/挑战不可用返回 HTTP 200 `{ status:"error", message }` 可读错误。
+- `POST /api/v1/auth/me/bindings/hongguo/sms/mfa/verify`（新增）：请求 `HongguoSmsMfaVerifyRequest { mobile, code, challengeId }`（`code` 为**原始登录短信验证码**）。`BindingQrStatusResponse.status` 枚举新增 `mfa_required`、`mfa_pending`，新增可选字段 `mfaRequired`、`pending`、`mfa`。
+  - 成功：HTTP 200 `{ status:"confirmed", binding }`，使用与短信登录相同的加密保存流程写 `user_bindings`（冲突 409 `binding_taken`），不返回 Cookie/token；挑战单次使用后失效。
+  - pending（上游尚未收到上行短信/验证进行中 busy）：HTTP 200 `{ status:"mfa_pending", pending:true, message, mfa }`，保留挑战与指引，可再次调用重试。
+  - 可读错误（验证码错误、过期、手机号/账号/来源会话变更、不支持的验证方式、上下文缺失）：HTTP 200 `{ status:"error", message }`（与现有登录失败风格一致）；不绑定；过期/变更/不支持等终止错误清除挑战。
+  - 非法入参 400 `invalid_input`、未登录 401、已绑定 409 `already_bound`、服务禁用 503 `hongguo_disabled`、上游/桥接故障 502 `binding_upstream`。
+  - 挑战归属当前认证用户/会话（不跨用户，15 分钟 TTL，不落库）；响应/日志不得包含完整手机号、验证码、挑战上下文、Cookie/token；`mfa.mobile` 强制脱敏，`directions` 限制条数/长度。
+- **MFA 扫码验证（新增，红果短剧 App）**：
+  - `POST /api/v1/auth/me/bindings/hongguo/sms/mfa/qr`（`startHongguoSmsMfaQr`）：需登录；成功 HTTP 200 复用 `BindingQrStartResponse`：`{ sessionId, qrUrl, expiresIn }`（`sessionId` = Bridge `attemptId` 32 位小写 hex；`qrUrl` = `data:image/png|jpeg;base64,...` 二维码；`expiresIn` 剩余有效秒数）；响应不含 Cookie/token/内部字段；服务端进程内记录会话归属当前用户/会话（15 分钟 TTL，不落库/不写日志），同一用户重新发起替换旧会话；错误 400/401/409 `already_bound`/502 `binding_upstream`/503 `hongguo_disabled`，不支持/启动失败返回可读中文（上行短信备选仍可用）。
+  - `GET /api/v1/auth/me/bindings/hongguo/sms/mfa/qr/{sessionId}`（`pollHongguoSmsMfaQr`）：`sessionId` 32 位 hex；HTTP 200 `BindingQrStatusResponse`：`waiting`、`scanned`、`verify`（Bridge verifying）、`expired`（expired/cancelled/不存在/非本人）、`confirmed`（带 `binding`）、`error`（failed/上游错误）；`confirmed` 时复用既有 `BINDING_SECRET` 加密绑定逻辑自动写入 `user_bindings`，不返回 Cookie/token，同一 sessionId 单次使用后失效；平台账号冲突 409 `binding_taken`；非法 sessionId 400；未登录 401、已绑定 409 `already_bound`、禁用 503、上游故障 502；不跨用户、不泄露他人会话存在性；过期/取消/成功清理；不写数据库/磁盘/日志。
+  - 前端普通入口仍不新增独立红果扫码按钮；MFA 状态自动启动并轮询此端点、展示二维码与状态（waiting/scanned/verify/expired/error），确认后自动走绑定成功；上行短信验证作为备选；重发验证码/改手机号/关闭面板/切换 tab/账号切换/重开/成功后停止轮询并清空 QR 会话。
   - `GET /api/v1/auth/me/bindings`：平台枚举含 `hongguo`；红果状态本地判定（Cookie 含非空 `sessionid` 或 `sessionid_ss` → `valid`，否则 `expired`；密文无法解密亦按 `expired`），不额外访问官网。`DELETE /api/v1/auth/me/bindings/hongguo` 成功 204、未绑定 404。
+- **Bridge MFA 契约**（仅 loopback + bearer token，会话凭据只返回本机后端由后端加密保存）：
+  - `POST /account/login`：非 MFA 成功/失败保持现有字段；遇到支持的 MFA 时返回 HTTP 200 `{ ok:false, status:"mfaRequired", mfaRequired:true, challengeId, mobile(脱敏), requiresManualSms, directions:[{recipient,text}], message }`；不支持的验证方式/缺少上下文返回可读错误。
+  - `POST /account/mfa/verify`（新增）：请求 `{ mobile, code, challengeId }`；成功返回 `{ ok:true, cookie, token, uid, userName }`（有界，仅返回后端）；pending 返回 `{ ok:false, status:"mfaPending", pending:true, message, challengeId, mobile(脱敏), requiresManualSms, directions }`；错误返回 `{ ok:false, status:"error", errorCode, message }`（如 `mfa_expired`、`mfa_account_changed`、`mfa_unsupported`、`mfa_invalid_code`）或 HTTP 400/502 脱敏错误。
+  - 挑战上下文仅存 Bridge 内存（15 分钟有效、绑定手机号/来源会话/challengeId、成功/过期/新登录/重发失效、并发 busy→pending、不落盘/不写日志/不返回浏览器），通过 `verify_mfa`（原始登录验证码 + 上行短信验证 + 重放登录）完成验证；请求体 ≤64 KiB、字段/条数限制、错误脱敏。
+  - `POST /account/qr/start`（新增）：空 JSON 请求；成功 HTTP 200 `{ ok:true, attemptId(32hex), status:"waiting", imageDataUrl("data:image/png|jpeg;base64,..."), expiresAt(Unix 秒时间戳), pollAfter(秒，约 1.5), message }`；失败返回安全 failed（HTTP 200 `{ok:false,status:"failed",message}`）或脱敏 400/502；不返回 Cookie/token，attempt 仅 Bridge 内存 15 分钟 TTL，不落盘/不写日志。
+  - `POST /account/qr/status`（新增）：请求 `{ attemptId }`；HTTP 200 状态 `waiting | scanned | verifying | confirmed | expired | cancelled | failed`；仅 `confirmed` 返回有界 `cookie/token/uid/userName` 给本机后端（单次使用、返回后清理）；其余状态不含会话字段；未知/过期/取消返回 expired/cancelled 可读状态；attempt 绑定来源会话，不落盘/不写日志；官方红果扫码确认后经移动账号 handover 取得会话，不绕过上游。
+  - QR 二维码数据 URL、attemptId、Cookie/token 不写日志、不落盘、不返回浏览器（仅后端加密保存）；新 start 替换旧 attempt；进程重启 attempt 失效。
 - Cookie 复用与隔离：
   - 搜索与剧集：仅当前用户本人绑定 Cookie。
   - 播放：本人绑定 → 房主共享绑定（有效 `room`、成员且非房主）→ 匿名（无 Cookie），首个成功返回。
-  - 浏览器 Web Provider 每次操作前清空浏览器 Cookie 并仅注入本次凭据；绑定 Cookie、x-tt-token 与解析出的播放地址不出现在 API 响应、活动状态、房间快照或日志中。
+  - 浏览器 Web Provider 每次操作前清空浏览器 Cookie 并仅注入本次凭据；绑定 Cookie、x-tt-token、MFA 挑战上下文、QR attempt/session、二维码数据 URL 与解析出的播放地址不出现在其他 API 响应、活动状态、房间快照或日志中（二维码数据 URL 仅在当前用户 MFA start 响应中返回用于展示）。
   - 完整剧集列表与移动端播放线路通过可选 App bridge 获取（`HONGGUO_RUNTIME_DIR` / `HONGGUO_APP_BRIDGE_URL`）；加密线路经本地解密与 H.264/AAC 转码后缓存于桥接数据目录，通过 `/api/v1/hongguo/media/<token>` 提供给已登录用户。
 
 ## WebRTC 语音与屏幕共享（W5）
@@ -311,4 +382,4 @@ rtt    = (t3 - t0) - (t2 - t1)
 
 `invalid_payload`、`unsupported_kind`、`empty_message`、`message_too_long`、`internal_error`、`unknown_type`、`resume_unavailable`、`invalid_json`。HTTP 层错误（未登录 401、非成员 403、房间不存在 404）在握手阶段直接返回对应 HTTP 状态码。
 
-v0.0.4 一起看新增动作错误：`invalid_file_id`（`fileId` 非合法 UUID）、`invalid_hongguo`（红果 ID 非法、红果源 `kind != "vod"` 或尝试 `direct=true`）、`invalid_kind`（不支持的源类型/红果源非点播）、`no_auto_next`（当前源不是自动连播源却上报 `autoNext.failed`）、`auto_next_exhausted`（已自动跳过 1 次后再次失败）、`no_activity`（当前舞台没有进行中的 watch 活动）。红果 HTTP 接口错误码见「红果短剧（v0.0.4）」章节。
+v0.0.4 一起看新增动作错误：`invalid_file_id`（`fileId` 非合法 UUID）、`invalid_hongguo`（红果 ID 非法、红果源 `kind != "vod"` 或尝试 `direct=true`）、`invalid_kind`（不支持的源类型/红果源非点播）、`no_auto_next`（当前源不是自动连播源却上报 `autoNext.failed`）、`auto_next_exhausted`（已自动跳过 1 次后再次失败）、`no_activity`（当前舞台没有进行中的 watch 活动）。红果 HTTP 接口错误码见「红果短剧（v0.0.4 起，v0.0.5 增强）」章节。

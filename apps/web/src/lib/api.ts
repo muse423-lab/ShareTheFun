@@ -63,6 +63,10 @@ export type BindingQrStatusResponse = components["schemas"]["BindingQrStatusResp
 export type HongguoSmsSendRequest = components["schemas"]["HongguoSmsSendRequest"];
 export type HongguoSmsSendResponse = components["schemas"]["HongguoSmsSendResponse"];
 export type HongguoSmsLoginRequest = components["schemas"]["HongguoSmsLoginRequest"];
+export type HongguoSmsMfaDirection = components["schemas"]["HongguoSmsMfaDirection"];
+export type HongguoSmsMfaChallenge = components["schemas"]["HongguoSmsMfaChallenge"];
+export type HongguoSmsMfaVerifyRequest =
+  components["schemas"]["HongguoSmsMfaVerifyRequest"];
 export type CloudStorage = components["schemas"]["CloudStorage"];
 export type CloudStorageListResponse = components["schemas"]["CloudStorageListResponse"];
 export type CloudStorageCreateRequest = components["schemas"]["CloudStorageCreateRequest"];
@@ -231,6 +235,19 @@ export const api = {
         method: "POST",
         body: JSON.stringify(body),
       }),
+    verifyHongguoSmsMfa: (body: HongguoSmsMfaVerifyRequest) =>
+      request<BindingQrStatusResponse>("/auth/me/bindings/hongguo/sms/mfa/verify", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    startHongguoSmsMfaQr: () =>
+      request<BindingQrStartResponse>("/auth/me/bindings/hongguo/sms/mfa/qr", {
+        method: "POST",
+      }),
+    pollHongguoSmsMfaQr: (sessionId: string) =>
+      request<BindingQrStatusResponse>(
+        `/auth/me/bindings/hongguo/sms/mfa/qr/${encodeURIComponent(sessionId)}`,
+      ),
   },
 
   storage: {
@@ -253,10 +270,14 @@ export const api = {
       request<CloudStorage>(`/auth/me/storages/${encodeURIComponent(storageId)}/test`, {
         method: "POST",
       }),
-    entries: (storageId: string, path = "") =>
+    entries: (
+      storageId: string,
+      path = "",
+      category?: "watch" | "listen",
+    ) =>
       request<CloudStorageEntryListResponse>(
         `/auth/me/storages/${encodeURIComponent(storageId)}/entries`,
-        { query: { path } },
+        { query: { path, category } },
       ),
     scan: (
       storageId: string,

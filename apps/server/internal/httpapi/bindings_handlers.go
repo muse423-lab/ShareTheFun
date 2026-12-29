@@ -25,13 +25,15 @@ import (
 const pendingBindingTTL = 3 * time.Minute
 
 const (
-	bindingStatusWaiting   api.BindingQrStatusResponseStatus = "waiting"
-	bindingStatusScanned   api.BindingQrStatusResponseStatus = "scanned"
-	bindingStatusCaptcha   api.BindingQrStatusResponseStatus = "captcha"
-	bindingStatusVerify    api.BindingQrStatusResponseStatus = "verify"
-	bindingStatusExpired   api.BindingQrStatusResponseStatus = "expired"
-	bindingStatusConfirmed api.BindingQrStatusResponseStatus = "confirmed"
-	bindingStatusError     api.BindingQrStatusResponseStatus = "error"
+	bindingStatusWaiting     api.BindingQrStatusResponseStatus = "waiting"
+	bindingStatusScanned     api.BindingQrStatusResponseStatus = "scanned"
+	bindingStatusCaptcha     api.BindingQrStatusResponseStatus = "captcha"
+	bindingStatusVerify      api.BindingQrStatusResponseStatus = "verify"
+	bindingStatusExpired     api.BindingQrStatusResponseStatus = "expired"
+	bindingStatusConfirmed   api.BindingQrStatusResponseStatus = "confirmed"
+	bindingStatusError       api.BindingQrStatusResponseStatus = "error"
+	bindingStatusMFARequired api.BindingQrStatusResponseStatus = "mfa_required"
+	bindingStatusMFAPending  api.BindingQrStatusResponseStatus = "mfa_pending"
 )
 
 type pendingBinding struct {
@@ -180,18 +182,23 @@ func (s *Server) handleListBindings(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
 	defer cancel()
 	statuses := make([]api.PlatformBindingStatus, len(rows))
+	resolved := make([]db.UserBinding, len(rows))
 	var wg sync.WaitGroup
 	for i, row := range rows {
 		wg.Add(1)
-		go func(i int, platform, credential string) {
+		go func(i int, row db.UserBinding) {
 			defer wg.Done()
-			statuses[i] = s.checkBindingStatus(ctx, platform, credential)
-		}(i, row.Platform, row.Credential)
+			resolved[i] = row
+			statuses[i] = s.checkBindingStatus(ctx, row.Platform, row.Credential)
+			if row.Platform == "hongguo" && hongguoAvatarMissing(&row) {
+				resolved[i] = s.backfillHongguoBinding(ctx, row)
+			}
+		}(i, row)
 	}
 	wg.Wait()
 	items := make([]api.PlatformBinding, 0, len(rows))
-	for i, row := range rows {
-		items = append(items, toAPIPlatformBinding(row, statuses[i]))
+	for i := range rows {
+		items = append(items, toAPIPlatformBinding(resolved[i], statuses[i]))
 	}
 	c.JSON(http.StatusOK, api.PlatformBindingListResponse{Items: items})
 }

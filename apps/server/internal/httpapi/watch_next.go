@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"sort"
 	"strings"
-	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -59,13 +57,7 @@ func nextWatchSibling(files []db.RoomFile, current db.RoomFile) *db.RoomFile {
 		}
 		candidates = append(candidates, f)
 	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		if c := naturalCompare(candidates[i].Name, candidates[j].Name); c != 0 {
-			return c < 0
-		}
-		// All natural-order segments equal: file id ascending is the stable tiebreaker.
-		return candidates[i].ID.String() < candidates[j].ID.String()
-	})
+	sortRoomFiles(candidates)
 	for i := range candidates {
 		if candidates[i].ID != current.ID {
 			continue
@@ -116,78 +108,6 @@ func isPlayableWatchSibling(f db.RoomFile, parentID *uuid.UUID) bool {
 		return false
 	}
 	return true
-}
-
-// naturalCompare compares two names case-insensitively, treating runs of ASCII
-// digits as decimal numbers ("第2集" < "第10集"). Leading zeros are ignored for
-// numeric comparison; equal values continue with the following segments.
-func naturalCompare(a, b string) int {
-	ra, rb := []rune(a), []rune(b)
-	ia, ib := 0, 0
-	for ia < len(ra) && ib < len(rb) {
-		ca, cb := ra[ia], rb[ib]
-		da, dbDigit := isASCIIDigit(ca), isASCIIDigit(cb)
-		if da && dbDigit {
-			ja := ia
-			for ja < len(ra) && isASCIIDigit(ra[ja]) {
-				ja++
-			}
-			jb := ib
-			for jb < len(rb) && isASCIIDigit(rb[jb]) {
-				jb++
-			}
-			if c := compareDigitRuns(ra[ia:ja], rb[ib:jb]); c != 0 {
-				return c
-			}
-			ia, ib = ja, jb
-			continue
-		}
-		fa, fb := unicode.ToLower(ca), unicode.ToLower(cb)
-		if fa != fb {
-			if fa < fb {
-				return -1
-			}
-			return 1
-		}
-		ia++
-		ib++
-	}
-	switch {
-	case ia < len(ra):
-		return 1
-	case ib < len(rb):
-		return -1
-	default:
-		return 0
-	}
-}
-
-func isASCIIDigit(r rune) bool { return r >= '0' && r <= '9' }
-
-func compareDigitRuns(a, b []rune) int {
-	i, j := 0, 0
-	for i < len(a) && a[i] == '0' {
-		i++
-	}
-	for j < len(b) && b[j] == '0' {
-		j++
-	}
-	da, dbDigits := a[i:], b[j:]
-	if len(da) != len(dbDigits) {
-		if len(da) < len(dbDigits) {
-			return -1
-		}
-		return 1
-	}
-	for k := range da {
-		if da[k] != dbDigits[k] {
-			if da[k] < dbDigits[k] {
-				return -1
-			}
-			return 1
-		}
-	}
-	return 0
 }
 
 func watchNextSourceFromFile(f db.RoomFile) activity.WatchNextSource {

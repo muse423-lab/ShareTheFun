@@ -1,13 +1,16 @@
 import type { RoomFile } from "@/lib/api";
+import {
+  currentTargetFolderId,
+  findTargetFolderId,
+  normalizeFolderName,
+} from "@/lib/add-folder";
 
 export const HONGGUO_FALLBACK_FOLDER_NAME = "红果短剧";
 export const MAX_HONGGUO_FOLDER_NAME_LENGTH = 80;
 
 /** Normalize a Hongguo drama title into a watch folder name (≤80 Unicode code points). */
 export function hongguoFolderName(title: string | null | undefined): string {
-  const trimmed = (title ?? "").trim();
-  if (!trimmed) return HONGGUO_FALLBACK_FOLDER_NAME;
-  return Array.from(trimmed).slice(0, MAX_HONGGUO_FOLDER_NAME_LENGTH).join("");
+  return normalizeFolderName(title, HONGGUO_FALLBACK_FOLDER_NAME);
 }
 
 /** Session cache key scoped by destination directory and drama id. */
@@ -24,8 +27,7 @@ export function currentHongguoFolderId(
   currentParentName: string | null | undefined,
   folderName: string,
 ): string | null {
-  if (!parentId) return null;
-  return (currentParentName ?? "").trim() === folderName ? parentId : null;
+  return currentTargetFolderId(parentId, currentParentName, folderName);
 }
 
 /** Find an existing watch folder with the given name directly under parentId. */
@@ -34,13 +36,5 @@ export function findHongguoFolderId(
   parentId: string | null,
   folderName: string,
 ): string | null {
-  const targetParent = parentId ?? null;
-  const existing = files.find(
-    (file) =>
-      file.kind === "folder" &&
-      file.category === "watch" &&
-      (file.parentId ?? null) === targetParent &&
-      file.name.trim() === folderName,
-  );
-  return existing ? existing.id : null;
+  return findTargetFolderId(files, parentId, "watch", folderName);
 }

@@ -184,6 +184,7 @@ function EpisodeRow({
   episode,
   selected,
   addingKey,
+  busy,
   onToggleEpisode,
   onAddPlay,
 }: {
@@ -191,6 +192,7 @@ function EpisodeRow({
   episode: HongguoEpisode;
   selected: boolean;
   addingKey: string | null;
+  busy: boolean;
   onToggleEpisode: (dramaId: string, episode: HongguoEpisode) => void;
   onAddPlay: (dramaId: string, episode: HongguoEpisode) => void;
 }) {
@@ -209,7 +211,7 @@ function EpisodeRow({
       <input
         type="checkbox"
         checked={!locked && selected}
-        disabled={locked}
+        disabled={locked || busy}
         onChange={() => onToggleEpisode(dramaId, episode)}
         aria-label={t("hongguo.parse.episode", { number: episode.number })}
         className="h-3.5 w-3.5 shrink-0 accent-primary disabled:cursor-default"
@@ -238,7 +240,7 @@ function EpisodeRow({
       )}
       <EpisodeActionButton
         pending={pending}
-        disabled={locked}
+        disabled={locked || busy}
         label={t("search.addAndPlay")}
         title={locked ? t("hongguo.parse.lockedHint") : t("search.addAndPlay")}
         testId={key}
@@ -253,6 +255,7 @@ function EpisodeList({
   detail,
   selections,
   addingKey,
+  busy,
   onRetryEpisodes,
   onToggleEpisode,
   onToggleAllEpisodes,
@@ -262,6 +265,7 @@ function EpisodeList({
   detail: HongguoDetailState | undefined;
   selections: Record<string, HongguoEpisodeSelection>;
   addingKey: string | null;
+  busy: boolean;
   onRetryEpisodes: (dramaId: string) => void;
   onToggleEpisode: (dramaId: string, episode: HongguoEpisode) => void;
   onToggleAllEpisodes: (dramaId: string, episodes: HongguoEpisode[], select: boolean) => void;
@@ -334,6 +338,7 @@ function EpisodeList({
               episode={episode}
               selected={Boolean(selections[key]?.selected)}
               addingKey={addingKey}
+              busy={busy}
               onToggleEpisode={onToggleEpisode}
               onAddPlay={onAddPlay}
             />
@@ -550,6 +555,7 @@ export function HongguoSearchPanel({
                         detail={details[drama.id]}
                         selections={selections}
                         addingKey={addingKey}
+                        busy={busy}
                         onRetryEpisodes={onRetryEpisodes}
                         onToggleEpisode={onToggleEpisode}
                         onToggleAllEpisodes={onToggleAllEpisodes}

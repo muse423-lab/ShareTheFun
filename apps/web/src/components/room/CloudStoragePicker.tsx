@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -29,16 +29,54 @@ import {
 } from "@/lib/api";
 import { compatibilityWarning } from "@/lib/media-compat";
 import { withAuthToken } from "@/lib/media-source";
+import { createRequestSequence } from "@/lib/request-sequence";
 import type { FileCategory } from "@/lib/room-file-play";
 import { cn } from "@/lib/utils";
 import type { LinkPlaybackMode } from "./BilibiliParsePanel";
 
 export const MAX_CLOUD_PICKER_FILES = 200;
 
+const EMPTY_PATH_SET: ReadonlySet<string> = new Set();
+
 export function isMediaServerStorageType(
+  kind: string | null | undefined,
+): kind is "emby" | "jellyfin" | "fnos" {
+  return kind === "emby" || kind === "jellyfin" || kind === "fnos";
+}
+
+export function isFnosStorageType(kind: string | null | undefined): boolean {
+  return kind === "fnos";
+}
+
+/** Emby/Jellyfin remain proxy-only and never expose the direct/proxy switch. */
+export function isProxyOnlyMediaServerStorageType(
   kind: string | null | undefined,
 ): kind is "emby" | "jellyfin" {
   return kind === "emby" || kind === "jellyfin";
+}
+
+export function shouldShowPickerBatchMode(
+  kind: string | null | undefined,
+): boolean {
+  return !isMediaServerStorageType(kind) || isFnosStorageType(kind);
+}
+
+export function resolvePickerDirect(
+  storageType: string | null | undefined,
+  batchMode: LinkPlaybackMode,
+): boolean {
+  if (isProxyOnlyMediaServerStorageType(storageType)) return false;
+  return batchMode === "direct";
+}
+
+export const DEFAULT_CLOUD_PICKER_BATCH_MODE: LinkPlaybackMode = "proxy";
+
+export function storageEntriesQueryKey(
+  storageId: string,
+  path: string,
+  category: FileCategory,
+) {
+  return ["storage-entries", storageId, path, category] as const;
 }
 
 export interface CloudPickerFile {
@@ -60,9 +98,18 @@ export interface CloudPickerSelection {
   files: CloudPickerFile[];
 }
 
+export interface CloudPickerSelectionRemoval {
+  token: number;
+  paths: string[];
+}
+
 interface CloudStoragePickerProps {
   category: FileCategory;
   onSelectionChange: (selection: CloudPickerSelection | null) => void;
+  /** Keep the picker mounted while another add tab is active. */
+  hidden?: boolean;
+  /** Remove successfully added paths from the active selection after a partial batch. */
+  removal?: CloudPickerSelectionRemoval;
 }
 
 interface ScanPreview {
@@ -91,13 +138,13 @@ function guessMediaType(entry: CloudStorageEntry): "vod" | "audio" | "lyric" | "
   return "";
 }
 
-function toPickerFile(
+export function toPickerFile(
   entry: CloudStorageEntry,
   mediaType: "vod" | "audio" | "lyric",
   direct: boolean,
 ): CloudPickerFile {
   if (entry.itemType) {
-    // Emby/Jellyfin entries already carry structured media metadata.
+    // Emby/Jellyfin/fnos entries already carry structured media metadata.
     return {
       remotePath: entry.path,
       name: truncateRunes(entry.name, 80) || entry.name,
@@ -106,7 +153,7 @@ function toPickerFile(
       album: entry.album ? truncateRunes(entry.album, 120) : undefined,
       duration: entry.duration ?? 0,
       container: entry.container,
-      direct: false,
+      direct,
     };
   }
   const base = stripExtension(entry.name);
@@ -133,7 +180,7 @@ function storageImageURL(storageId: string, path: string): string {
   return withAuthToken(raw);
 }
 
-function entryTypeLabel(entry: CloudStorageEntry, mediaType: "vod" | "audio" | "lyric" | ""): string {
+export function entryTypeLabel(entry: CloudStorageEntry, mediaType: "vod" | "audio" | "lyric" | ""): string {
   switch (entry.itemType) {
     case "library":
       return t("cloud.picker.itemType.library");
@@ -149,6 +196,8 @@ function entryTypeLabel(entry: CloudStorageEntry, mediaType: "vod" | "audio" | "
       return t("cloud.picker.itemType.musicArtist");
     case "musicAlbum":
       return t("cloud.picker.itemType.musicAlbum");
+    case "musicPlaylist":
+      return t("cloud.picker.itemType.musicPlaylist");
     case "audio":
       return t("cloud.picker.itemType.audio");
     case "video":
@@ -213,6 +262,7 @@ function storageKindLabel(storage: CloudStorage): string {
   if (storage.type === "webdav") return "WebDAV";
   if (storage.type === "emby") return "Emby";
   if (storage.type === "jellyfin") return "Jellyfin";
+  if (storage.type === "fnos") return "飞牛 fnOS";
   return "OpenList";
 }
 
@@ -220,6 +270,8 @@ function storageKindLabel(storage: CloudStorage): string {
 export function CloudStoragePicker({
   category,
   onSelectionChange,
+  hidden = false,
+  removal,
 }: CloudStoragePickerProps) {
   const storagesQuery = useQuery({
     queryKey: ["storages"],
@@ -238,15 +290,49 @@ export function CloudStoragePicker({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Record<string, CloudStorageEntry>>({});
   const [folderPreview, setFolderPreview] = useState<ScanPreview | null>(null);
-  const [batchMode, setBatchMode] = useState<LinkPlaybackMode>("proxy");
+  const [batchMode, setBatchMode] = useState<LinkPlaybackMode>(
+    DEFAULT_CLOUD_PICKER_BATCH_MODE,
+  );
   const [scanning, setScanning] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const searchSeq = useRef(createRequestSequence()).current;
+  const scanSeq = useRef(createRequestSequence()).current;
+  const appliedRemovalTokenRef = useRef(0);
+
+  const pendingRemovalSet: ReadonlySet<string> =
+    removal && removal.token !== appliedRemovalTokenRef.current
+      ? new Set(removal.paths)
+      : EMPTY_PATH_SET;
+
+  useEffect(() => {
+    if (!removal || removal.token === appliedRemovalTokenRef.current) return;
+    appliedRemovalTokenRef.current = removal.token;
+    const drop = new Set(removal.paths);
+    setSelected((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const path of drop) {
+        if (path in next) {
+          delete next[path];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    setFolderPreview((prev) => {
+      if (!prev) return prev;
+      const items = prev.items.filter((item) => !drop.has(item.path));
+      return items.length === prev.items.length ? prev : { ...prev, items };
+    });
+  }, [removal]);
 
   const activeStorage = useMemo(
     () => storages.find((s) => s.id === storageId) ?? null,
     [storages, storageId],
   );
   const activeIsMediaServer = isMediaServerStorageType(activeStorage?.type);
+  const activeIsFnos = isFnosStorageType(activeStorage?.type);
+  const showBatchMode = shouldShowPickerBatchMode(activeStorage?.type);
 
   useEffect(() => {
     if (storages.length === 0) {
@@ -255,10 +341,13 @@ export function CloudStoragePicker({
     }
     if (!storages.some((s) => s.id === storageId)) {
       const preferred = storages.find((s) => s.status === "valid") ?? storages[0];
+      searchSeq.invalidate();
+      scanSeq.invalidate();
       setStorageId(preferred.id);
       setPath("");
       setSelected({});
       setFolderPreview(null);
+      setScanning(null);
       setSearchInput("");
       setSearchQuery("");
       setSearchItems([]);
@@ -268,9 +357,29 @@ export function CloudStoragePicker({
     }
   }, [storages, storageId]);
 
+  // Switching between watch/listen must not leak the previous category's path,
+  // selection, search results or folder preview into the new category.
+  useEffect(() => {
+    searchSeq.invalidate();
+    scanSeq.invalidate();
+    setPath("");
+    setSelected({});
+    setFolderPreview(null);
+    setScanning(null);
+    setLocalError(null);
+    setSearchInput("");
+    setSearchQuery("");
+    setSearchItems([]);
+    setSearchHasMore(false);
+    setSearchNextOffset(0);
+    setSearchError(null);
+    setSearchLoading(false);
+    setSearchLoadingMore(false);
+  }, [category, scanSeq, searchSeq]);
+
   const entriesQuery = useQuery({
-    queryKey: ["storage-entries", storageId, path],
-    queryFn: () => api.storage.entries(storageId, path),
+    queryKey: storageEntriesQueryKey(storageId, path, category),
+    queryFn: () => api.storage.entries(storageId, path, category),
     enabled: Boolean(storageId),
     retry: false,
   });
@@ -292,7 +401,18 @@ export function CloudStoragePicker({
       });
   }, [entriesQuery.data, searchInput, searchQuery, category]);
 
-  const selectedEntries = useMemo(() => Object.values(selected), [selected]);
+  const selectedEntries = useMemo(
+    () => Object.values(selected).filter((entry) => !pendingRemovalSet.has(entry.path)),
+    [selected, pendingRemovalSet],
+  );
+  const effectiveFolderPreview = useMemo(() => {
+    if (!folderPreview) return null;
+    if (pendingRemovalSet.size === 0) return folderPreview;
+    const items = folderPreview.items.filter((item) => !pendingRemovalSet.has(item.path));
+    return items.length === folderPreview.items.length
+      ? folderPreview
+      : { ...folderPreview, items };
+  }, [folderPreview, pendingRemovalSet]);
   const selectedCount = selectedEntries.length;
   const limitReached = selectedCount >= MAX_CLOUD_PICKER_FILES;
 
@@ -301,14 +421,14 @@ export function CloudStoragePicker({
       onSelectionChange(null);
       return;
     }
-    const direct = batchMode === "direct" && !activeIsMediaServer;
-    if (folderPreview) {
+    const direct = resolvePickerDirect(activeStorage.type, batchMode);
+    if (effectiveFolderPreview) {
       onSelectionChange({
         storageId: activeStorage.id,
         storageName: activeStorage.name,
         kind: "folder",
-        folderName: folderPreview.folderName,
-        files: folderPreview.items
+        folderName: effectiveFolderPreview.folderName,
+        files: effectiveFolderPreview.items
           .map((entry) => ({
             entry,
             mediaType: guessMediaType(entry),
@@ -333,9 +453,10 @@ export function CloudStoragePicker({
         )
         .map(({ entry, mediaType }) => toPickerFile(entry, mediaType, direct)),
     });
-  }, [activeStorage, activeIsMediaServer, batchMode, folderPreview, onSelectionChange, selectedEntries]);
+  }, [activeStorage, activeIsMediaServer, batchMode, effectiveFolderPreview, onSelectionChange, selectedEntries]);
 
   function clearSearch() {
+    searchSeq.invalidate();
     setSearchQuery("");
     setSearchInput("");
     setSearchItems([]);
@@ -347,10 +468,13 @@ export function CloudStoragePicker({
   }
 
   function changeStorage(nextId: string) {
+    searchSeq.invalidate();
+    scanSeq.invalidate();
     setStorageId(nextId);
     setPath("");
     setSelected({});
     setFolderPreview(null);
+    setScanning(null);
     setLocalError(null);
     clearSearch();
   }
@@ -372,6 +496,7 @@ export function CloudStoragePicker({
       clearSearch();
       return;
     }
+    const reqId = searchSeq.next();
     if (!append) {
       setSearchQuery(q);
       setSearchItems([]);
@@ -379,6 +504,7 @@ export function CloudStoragePicker({
       setSearchNextOffset(0);
       setFolderPreview(null);
       setSearchLoading(true);
+      setSearchLoadingMore(false);
     } else {
       setSearchLoadingMore(true);
     }
@@ -390,16 +516,20 @@ export function CloudStoragePicker({
         limit: 50,
         offset,
       });
+      if (!searchSeq.isCurrent(reqId)) return;
       setSearchItems((prev) =>
         append ? [...prev, ...(res.items ?? [])] : (res.items ?? []),
       );
       setSearchHasMore(Boolean(res.hasMore));
       setSearchNextOffset(res.nextOffset ?? offset + (res.items?.length ?? 0));
     } catch (err) {
+      if (!searchSeq.isCurrent(reqId)) return;
       setSearchError(err instanceof ApiError ? err.message : t("common.error"));
     } finally {
-      setSearchLoading(false);
-      setSearchLoadingMore(false);
+      if (searchSeq.isCurrent(reqId)) {
+        setSearchLoading(false);
+        setSearchLoadingMore(false);
+      }
     }
   }
 
@@ -431,6 +561,7 @@ export function CloudStoragePicker({
 
   async function importFolder(entry: CloudStorageEntry) {
     if (!activeStorage || scanning) return;
+    const reqId = scanSeq.next();
     setScanning(entry.path);
     setLocalError(null);
     try {
@@ -439,6 +570,7 @@ export function CloudStoragePicker({
         category,
         limit: MAX_CLOUD_PICKER_FILES,
       });
+      if (!scanSeq.isCurrent(reqId)) return;
       const files = res.items.filter((item) => !item.isDir && guessMediaType(item));
       if (files.length === 0) {
         setLocalError(t("cloud.picker.folderEmpty"));
@@ -452,20 +584,23 @@ export function CloudStoragePicker({
         truncated: res.truncated || files.length >= MAX_CLOUD_PICKER_FILES,
       });
     } catch (err) {
+      if (!scanSeq.isCurrent(reqId)) return;
       setLocalError(err instanceof ApiError ? err.message : t("common.error"));
     } finally {
-      setScanning(null);
+      if (scanSeq.isCurrent(reqId)) setScanning(null);
     }
   }
 
   const segments = path ? path.split("/").filter(Boolean) : [];
   const apiBreadcrumbs = entriesQuery.data?.breadcrumbs ?? [];
+  const hiddenStyle = hidden ? { display: "none" } : undefined;
 
   if (storagesQuery.isLoading) {
     return (
       <div
         className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-4 py-10 text-xs text-muted-foreground"
         data-stf-cloud-picker
+        style={hiddenStyle}
       >
         <Loader2 className="h-4 w-4 animate-spin text-primary" />
         {t("cloud.picker.loadingStorages")}
@@ -478,6 +613,7 @@ export function CloudStoragePicker({
       <div
         className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-10 text-center"
         data-stf-cloud-picker
+        style={hiddenStyle}
       >
         <p className="text-xs font-medium text-danger-ink">
           {storagesQuery.error instanceof ApiError
@@ -502,6 +638,7 @@ export function CloudStoragePicker({
       <div
         className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/12 bg-white/[0.02] px-4 py-10 text-center"
         data-stf-cloud-picker
+        style={hiddenStyle}
       >
         <Cloud className="h-6 w-6 text-muted-foreground/60" />
         <p className="text-xs font-medium text-muted-foreground">
@@ -528,7 +665,11 @@ export function CloudStoragePicker({
         : null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" data-stf-cloud-picker>
+    <div
+      className="flex min-h-0 flex-1 flex-col gap-3"
+      data-stf-cloud-picker
+      style={hiddenStyle}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <select
           value={storageId}
@@ -628,7 +769,7 @@ export function CloudStoragePicker({
               {t("cloud.picker.up")}
             </button>
           )}
-          {(selectedCount > 0 || folderPreview) && (
+          {(selectedCount > 0 || effectiveFolderPreview) && (
             <button
               type="button"
               onClick={clearSelection}
@@ -651,6 +792,7 @@ export function CloudStoragePicker({
               if (searchQuery) {
                 // Editing the shared box returns to live directory filtering;
                 // pressing Enter/Search starts a new cross-directory search.
+                searchSeq.invalidate();
                 setSearchQuery("");
                 setSearchItems([]);
                 setSearchHasMore(false);
@@ -698,11 +840,13 @@ export function CloudStoragePicker({
         )}
       </div>
 
-      {activeIsMediaServer ? (
+      {activeIsMediaServer && !activeIsFnos ? (
         <p className="rounded-lg border border-primary/20 bg-primary/[0.05] px-2.5 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
           {t("cloud.picker.mediaServerProxyHint")}
         </p>
-      ) : (
+      ) : null}
+
+      {showBatchMode && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-medium text-muted-foreground">
             {t("cloud.picker.batchMode")}
@@ -731,7 +875,7 @@ export function CloudStoragePicker({
         </div>
       )}
 
-      {folderPreview && (
+      {effectiveFolderPreview && (
         <div
           className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/[0.06] px-3 py-2.5 text-xs"
           data-stf-cloud-folder-preview
@@ -740,11 +884,11 @@ export function CloudStoragePicker({
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold text-foreground">
               {t("cloud.picker.folderPreview", {
-                name: folderPreview.folderName,
-                count: folderPreview.items.length,
+                name: effectiveFolderPreview.folderName,
+                count: effectiveFolderPreview.items.length,
               })}
             </p>
-            {folderPreview.truncated && (
+            {effectiveFolderPreview.truncated && (
               <p className="mt-0.5 text-[10px] text-honey">
                 {t("cloud.picker.folderTruncated", { count: MAX_CLOUD_PICKER_FILES })}
               </p>
@@ -802,8 +946,8 @@ export function CloudStoragePicker({
               {searchItems.map((entry) => {
                 const mediaType = guessMediaType(entry);
                 if (!mediaType) return null;
-                const isSelected = Boolean(selected[entry.path]);
-                const isDisabled = !isSelected && (limitReached || Boolean(folderPreview));
+                const isSelected = Boolean(selected[entry.path]) && !pendingRemovalSet.has(entry.path);
+                const isDisabled = !isSelected && (limitReached || Boolean(effectiveFolderPreview));
                 const typeLabel = entryTypeLabel(entry, mediaType);
                 return (
                   <label
@@ -944,8 +1088,8 @@ export function CloudStoragePicker({
                 </div>
               );
             }
-            const isSelected = Boolean(selected[entry.path]);
-            const isDisabled = !isSelected && (limitReached || Boolean(folderPreview));
+            const isSelected = Boolean(selected[entry.path]) && !pendingRemovalSet.has(entry.path);
+            const isDisabled = !isSelected && (limitReached || Boolean(effectiveFolderPreview));
             const mediaServerItem = Boolean(entry.itemType);
             const displayName = mediaServerItem ? entry.name : stripExtension(entry.name);
             const typeLabel = entryTypeLabel(entry, mediaType);

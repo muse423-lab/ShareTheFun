@@ -23,6 +23,7 @@ interface NeteaseParsePanelProps {
   info: NeteaseResolveResponse | null;
   loading: boolean;
   error: string | null;
+  busy?: boolean;
   batchMode: LinkPlaybackMode;
   onBatchModeChange: (mode: LinkPlaybackMode) => void;
   selections: Record<string, NeteaseSelection>;
@@ -38,6 +39,7 @@ export function NeteaseParsePanel({
   info,
   loading,
   error,
+  busy = false,
   batchMode,
   onBatchModeChange,
   selections,
@@ -79,7 +81,7 @@ export function NeteaseParsePanel({
         data-stf-netease-panel
       >
         <p className="text-xs font-medium text-danger-ink">{error}</p>
-        <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onRetry}>
           <RefreshCw className="h-3.5 w-3.5" />
           {t("netease.parse.retry")}
         </Button>
@@ -128,6 +130,7 @@ export function NeteaseParsePanel({
             key={value}
             type="button"
             aria-pressed={batchMode === value}
+            disabled={busy}
             onClick={() => onBatchModeChange(value)}
             className={cn(
               "h-7 cursor-pointer rounded-lg border px-2.5 text-[11px] font-semibold transition-colors",
@@ -195,7 +198,7 @@ export function NeteaseParsePanel({
                   <input
                     type="checkbox"
                     checked={song.playable && Boolean(sel?.selected)}
-                    disabled={!song.playable}
+                    disabled={!song.playable || busy}
                     onChange={() => onToggle(key)}
                     className="h-3.5 w-3.5 shrink-0 accent-primary"
                   />
@@ -226,6 +229,7 @@ export function NeteaseParsePanel({
                   <button
                     type="button"
                     data-stf-netease-mode={song.id}
+                    disabled={busy}
                     onClick={() => onToggleMode(key)}
                     title={t(
                       effective === "direct"

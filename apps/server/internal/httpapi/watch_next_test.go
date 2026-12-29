@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"sharethefun/server/internal/db"
+	"sharethefun/server/internal/roomfilesort"
 )
 
 func strPtr(v string) *string { return &v }
@@ -44,9 +45,9 @@ func TestNaturalCompare(t *testing.T) {
 		{"同名", "同名", 0},
 	}
 	for _, tc := range cases {
-		got := naturalCompare(tc.a, tc.b)
+		got := roomfilesort.NaturalCompare(tc.a, tc.b)
 		if (got < 0) != (tc.want < 0) || (got > 0) != (tc.want > 0) {
-			t.Errorf("naturalCompare(%q, %q) = %d, want sign of %d", tc.a, tc.b, got, tc.want)
+			t.Errorf("NaturalCompare(%q, %q) = %d, want sign of %d", tc.a, tc.b, got, tc.want)
 		}
 	}
 }
@@ -107,7 +108,7 @@ func TestNextWatchSiblingRootFolderAndTies(t *testing.T) {
 	id1 := uuid.MustParse("00000000-0000-0000-0000-000000000001")
 	id2 := uuid.MustParse("00000000-0000-0000-0000-000000000002")
 	id3 := uuid.MustParse("00000000-0000-0000-0000-000000000003")
-	// Same natural name: ties are ordered by file id ascending, not created_at.
+	// Same natural name: ties are ordered by created_at ascending, then id.
 	first := mk("同名", base, id2)
 	second := mk("同名", base.Add(time.Hour), id1)
 	third := mk("同名", base.Add(-time.Hour), id3)
@@ -115,16 +116,123 @@ func TestNextWatchSiblingRootFolderAndTies(t *testing.T) {
 	sub := watchItem("子目录", "watch", "vod", "https://example.com/sub.mp4", &first.ID)
 
 	all := []db.RoomFile{third, first, sub, other, second}
-	next := nextWatchSibling(all, second)
+	next := nextWatchSibling(all, third)
 	if next == nil || next.ID != first.ID {
-		t.Fatalf("tie after id1 = %+v, want id2 %s", next, first.ID)
+		t.Fatalf("tie after third = %+v, want first %s", next, first.ID)
 	}
 	next = nextWatchSibling(all, first)
+	if next == nil || next.ID != second.ID {
+		t.Fatalf("tie after first = %+v, want second %s", next, second.ID)
+	}
+	if next := nextWatchSibling(all, second); next != nil {
+		t.Fatalf("after last tie = %+v, want nil", next)
+	}
+}
+
+func TestNextWatchSiblingSameCreatedAtIDTie(t *testing.T) {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mk := func(name string, id uuid.UUID) db.RoomFile {
+		f := watchItem(name, "watch", "vod", "https://example.com/"+id.String()+".mp4", nil)
+		f.CreatedAt = base
+		f.ID = id
+		return f
+	}
+	id1 := uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	id2 := uuid.MustParse("00000000-0000-0000-0000-000000000002")
+	id3 := uuid.MustParse("00000000-0000-0000-0000-000000000003")
+	third := mk("同名", id3)
+	second := mk("同名", id2)
+	first := mk("同名", id1)
+
+	all := []db.RoomFile{third, first, second}
+	next := nextWatchSibling(all, first)
+	if next == nil || next.ID != second.ID {
+		t.Fatalf("after id1 = %+v, want id2", next)
+	}
+	next = nextWatchSibling(all, second)
 	if next == nil || next.ID != third.ID {
-		t.Fatalf("tie after id2 = %+v, want id3 %s", next, third.ID)
+		t.Fatalf("after id2 = %+v, want id3", next)
 	}
 	if next := nextWatchSibling(all, third); next != nil {
 		t.Fatalf("after last tie = %+v, want nil", next)
+	}
+}
+
+func TestNextWatchSiblingEpisodeAwareOrdering(t *testing.T) {
+	parent := uuid.New()
+	ep2 := watchItem("第2集", "watch", "vod", "https://example.com/2.mp4", &parent)
+	ep10 := watchItem("第10集", "watch", "vod", "https://example.com/10.mp4", &parent)
+	s1e1 := watchItem("S01E01", "watch", "vod", "https://example.com/s1e1.mp4", &parent)
+	leading5 := watchItem("05 终章", "watch", "vod", "https://example.com/5.mp4", &parent)
+	extra := watchItem("花絮", "watch", "vod", "https://example.com/extra.mp4", &parent)
+	// Folders are never auto-next candidates even with recognizable episodes.
+	folder := db.RoomFile{ID: uuid.New(), Kind: "folder", Name: "第0集", Category: "watch", ParentID: &parent, CreatedAt: ep2.CreatedAt}
+	// Playable filters still apply.
+	live := watchItem("第3集", "watch", "live", "https://example.com/live.m3u8", &parent)
+
+	all := []db.RoomFile{ep10, folder, ep2, extra, s1e1, live, leading5}
+	// Expected order: S01E01 (1,1), 第2集 (1,2), 05 终章 (1,5), 第10集 (1,10), 花絮 (none).
+	next := nextWatchSibling(all, s1e1)
+	if next == nil || next.ID != ep2.ID {
+		t.Fatalf("after S01E01 = %+v, want 第2集", next)
+	}
+	next = nextWatchSibling(all, ep2)
+	if next == nil || next.ID != leading5.ID {
+		t.Fatalf("after 第2集 = %+v, want 05 终章", next)
+	}
+	next = nextWatchSibling(all, leading5)
+	if next == nil || next.ID != ep10.ID {
+		t.Fatalf("after 05 终章 = %+v, want 第10集", next)
+	}
+	next = nextWatchSibling(all, ep10)
+	if next == nil || next.ID != extra.ID {
+		t.Fatalf("after 第10集 = %+v, want 花絮", next)
+	}
+	if next := nextWatchSibling(all, extra); next != nil {
+		t.Fatalf("after last = %+v, want nil", next)
+	}
+}
+
+func TestSortRoomFilesSharedListOrdering(t *testing.T) {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mk := func(kind, name string, createdAt time.Time, id uuid.UUID) db.RoomFile {
+		return db.RoomFile{
+			ID:        id,
+			Kind:      kind,
+			Name:      name,
+			Category:  "watch",
+			MediaType: strPtr("vod"),
+			Url:       strPtr("https://example.com/media.mp4"),
+			CreatedAt: createdAt,
+		}
+	}
+	id1 := uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	id2 := uuid.MustParse("00000000-0000-0000-0000-000000000002")
+	id3 := uuid.MustParse("00000000-0000-0000-0000-000000000003")
+	item10 := mk("item", "第10集", base, id1)
+	item2Late := mk("item", "第2集", base.Add(time.Hour), id2)
+	item2Early := mk("item", "第02集", base, id3)
+	folder10 := mk("folder", "第10集", base, id1)
+	folder2 := mk("folder", "第2集", base, id2)
+	extra := mk("item", "花絮", base, id1)
+
+	files := []db.RoomFile{item10, folder10, extra, item2Late, folder2, item2Early}
+	sortRoomFiles(files)
+	want := []struct {
+		id   uuid.UUID
+		name string
+	}{
+		{folder2.ID, "第2集"},
+		{folder10.ID, "第10集"},
+		{item2Early.ID, "第02集"},
+		{item2Late.ID, "第2集"},
+		{item10.ID, "第10集"},
+		{extra.ID, "花絮"},
+	}
+	for i, w := range want {
+		if files[i].ID != w.id || files[i].Name != w.name {
+			t.Fatalf("sorted[%d] = (%s, %s), want (%s, %s)", i, files[i].Name, files[i].ID, w.name, w.id)
+		}
 	}
 }
 

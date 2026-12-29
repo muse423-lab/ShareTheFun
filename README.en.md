@@ -6,7 +6,7 @@
 
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-MVP%20complete-ff7a59.svg)
-[![Release](https://img.shields.io/badge/release-v0.0.3-c4b5fd.svg)](https://github.com/muse423-lab/ShareTheFun/releases/tag/v0.0.3)
+[![Release](https://img.shields.io/badge/release-v0.0.5-c4b5fd.svg)](https://github.com/muse423-lab/ShareTheFun/releases/tag/v0.0.5)
 
 website：<https://www.metaani.xyz>
 
@@ -66,7 +66,7 @@ For the full feature list (in Chinese), see [`docs/FEATURES.md`](docs/FEATURES.m
 | Docker + Compose v2 | Latest stable | Run PostgreSQL 17, Redis 7, coturn, or the all-in-one deployment |
 | PostgreSQL / Redis / coturn | 17 / 7 / latest stable | Provided by `deploy/docker-compose.yml` in development and bundled into the production image |
 
-Current version: **v0.0.3**.
+Current version: **v0.0.5**.
 
 ### Install dependencies
 
@@ -97,7 +97,7 @@ copy deploy\.env.example deploy\.env
 deploy\deploy.bat
 ```
 
-Prebuilt bundles are available on [Releases](https://github.com/muse423-lab/ShareTheFun/releases) (`ShareTheFun-v0.0.3-linux-amd64.tar.gz`, `ShareTheFun-v0.0.3-linux-arm64.tar.gz`, `ShareTheFun-v0.0.3-windows-amd64.zip`, `SHA256SUMS`). No Go or Node.js installation is needed — extract a bundle and run its `deploy/deploy.sh` or `deploy/deploy.bat`. See [`docs/DEPLOY.md`](docs/DEPLOY.md) (Chinese) for deployment, HTTPS, backups, and troubleshooting.
+Prebuilt bundles are available on [Releases](https://github.com/muse423-lab/ShareTheFun/releases) (`ShareTheFun-v0.0.5-linux-amd64.tar.gz`, `ShareTheFun-v0.0.5-linux-arm64.tar.gz`, `ShareTheFun-v0.0.5-windows-amd64.zip`, `SHA256SUMS`). No Go or Node.js installation is needed — extract a bundle and run its `deploy/deploy.sh` or `deploy/deploy.bat`. See [`docs/DEPLOY.md`](docs/DEPLOY.md) (Chinese) for deployment, HTTPS, backups, and troubleshooting.
 
 ## Usage
 

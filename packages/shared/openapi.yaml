@@ -316,6 +316,11 @@ paths:
       operationId: loginHongguoSms
       tags: [auth]
       summary: Complete Hongguo mobile SMS login and bind the account
+      description: >-
+        Returns status confirmed with the saved binding on success, status error
+        with a readable message on normal login failure, or status mfa_required
+        with mfaRequired and an mfa challenge when the account requires an
+        additional security verification (no binding is created in that case).
       requestBody:
         required: true
         content:
@@ -324,7 +329,144 @@ paths:
               $ref: "#/components/schemas/HongguoSmsLoginRequest"
       responses:
         "200":
-          description: Login/binding result
+          description: Login/binding result, MFA challenge, or readable login error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindingQrStatusResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Hongguo platform already bound or account taken
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Hongguo login upstream failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Hongguo login is disabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/me/bindings/hongguo/sms/mfa/verify:
+    post:
+      operationId: verifyHongguoSmsMfa
+      tags: [auth]
+      summary: Complete Hongguo mobile SMS login MFA verification and bind the account
+      description: >-
+        Verifies the additional security challenge using the original login SMS
+        code and a manual SMS confirmation. Returns status confirmed with the
+        saved binding on success, status mfa_pending with pending and mfa when
+        the verification can be retried, or status error with a readable message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HongguoSmsMfaVerifyRequest"
+      responses:
+        "200":
+          description: MFA verification result, pending state, or readable error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindingQrStatusResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Hongguo platform already bound or account taken
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Hongguo login upstream failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Hongguo login is disabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/me/bindings/hongguo/sms/mfa/qr:
+    post:
+      operationId: startHongguoSmsMfaQr
+      tags: [auth]
+      summary: Start a Hongguo App QR-code security verification for SMS MFA
+      description: >-
+        Starts a Hongguo mobile App QR-code verification flow when the Hongguo
+        SMS login requires additional security verification (risk control).
+        Returns a QR image data URL (data:image/png;base64,... or
+        data:image/jpeg;base64,...) and a polling session id (the MFA attempt
+        id). Confirming the login in the Hongguo App clears the risk control
+        and the server completes the binding automatically.
+      responses:
+        "200":
+          description: QR image data URL and polling session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindingQrStartResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Hongguo platform already bound or account taken
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Hongguo login upstream failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Hongguo login is disabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/me/bindings/hongguo/sms/mfa/qr/{sessionId}:
+    parameters:
+      - name: sessionId
+        in: path
+        required: true
+        description: 32-character hex MFA QR verification attempt id returned by startHongguoSmsMfaQr
+        schema:
+          type: string
+          minLength: 32
+          maxLength: 32
+          pattern: "^[0-9a-fA-F]{32}$"
+    get:
+      operationId: pollHongguoSmsMfaQr
+      tags: [auth]
+      summary: Poll a Hongguo App QR-code security verification session
+      description: >-
+        Polls the status of a Hongguo risk-control QR verification session.
+        waiting means waiting for a scan, scanned means the App must confirm,
+        verify means the phone has confirmed and the server is connecting the
+        account, confirmed includes the saved binding (the server writes the
+        encrypted binding automatically), expired requires a new QR code, and
+        error carries a readable message and can be retried.
+      responses:
+        "200":
+          description: Current QR verification status
           content:
             application/json:
               schema:
@@ -733,9 +875,14 @@ paths:
       operationId: listRoomFiles
       tags: [files]
       summary: List the room media library (flat list of folders and media items)
+      description: >-
+        Returns all room library nodes in the unified room-file order (folders
+        first, then episode-aware season/episode and natural name ordering,
+        created_at ascending, then id ascending). Clients display the returned
+        order directly without re-sorting.
       responses:
         "200":
-          description: All library nodes for the room
+          description: All library nodes for the room in unified sort order
           content:
             application/json:
               schema:
@@ -1502,7 +1649,7 @@ paths:
     get:
       operationId: listCloudStorageEntries
       tags: [storage]
-      summary: List entries in a directory of a storage connection
+      summary: List entries in a directory of a storage connection (fnos uses category to select watch/listen)
       parameters:
         - name: storageId
           in: path
@@ -1514,7 +1661,14 @@ paths:
           required: false
           schema:
             type: string
-          description: Directory path relative to the connection root (empty for root)
+          description: Directory path relative to the connection root (empty for root); fnos entries use opaque virtual paths returned by the server
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [watch, listen]
+          description: Optional media category selecting the fnos subsystem (watch for fnOS video, listen for fnOS music). Defaults to watch for fnos when omitted; ignored by other storage types. Invalid values return 400 invalid_category.
       responses:
         "200":
           description: Directory entries
@@ -1538,7 +1692,7 @@ paths:
     get:
       operationId: getCloudStorageImage
       tags: [storage]
-      summary: Proxy an item cover image from an Emby/Jellyfin connection
+      summary: Proxy an item cover image from an Emby/Jellyfin/fnos connection
       parameters:
         - name: storageId
           in: path
@@ -1579,7 +1733,7 @@ paths:
     get:
       operationId: scanCloudStorageMedia
       tags: [storage]
-      summary: Recursively collect playable media under a remote directory (up to 200)
+      summary: Recursively collect playable media under a remote directory (up to 200; fnos uses category to scan watch/listen)
       parameters:
         - name: storageId
           in: path
@@ -2078,7 +2232,7 @@ paths:
     get:
       operationId: searchCloudStorage
       tags: [storage]
-      summary: Recursively search playable media under a storage connection by filename/path
+      summary: Recursively search playable media under a storage connection by filename/path (fnos uses category to search watch/listen)
       parameters:
         - name: storageId
           in: path
@@ -2499,11 +2653,17 @@ components:
           description: Seconds until the QR code expires
     BindingQrStatusResponse:
       type: object
+      description: >-
+        Binding status envelope. Hongguo SMS MFA QR verification uses waiting
+        (waiting for scan), scanned (scanned, confirm in the Hongguo App),
+        verify (phone confirmed, connecting the account), expired (refresh the
+        QR code), confirmed (binding saved by the server) and error (readable
+        message, retryable).
       required: [status]
       properties:
         status:
           type: string
-          enum: [waiting, scanned, captcha, verify, expired, confirmed, error]
+          enum: [waiting, scanned, captcha, verify, expired, confirmed, error, mfa_required, mfa_pending]
         captchaId:
           type: string
           description: Yidun captcha id to render when status is captcha
@@ -2514,6 +2674,68 @@ components:
           $ref: "#/components/schemas/PlatformBinding"
         message:
           type: string
+        mfaRequired:
+          type: boolean
+          description: True when the Hongguo SMS login requires an additional security verification challenge
+        pending:
+          type: boolean
+          description: True when an MFA verification is still pending and can be retried
+        mfa:
+          $ref: "#/components/schemas/HongguoSmsMfaChallenge"
+    HongguoSmsMfaDirection:
+      type: object
+      required: [recipient, text]
+      properties:
+        recipient:
+          type: string
+          description: Recipient phone number for the manual verification SMS
+        text:
+          type: string
+          description: SMS body text the user must send to complete manual verification
+    HongguoSmsMfaChallenge:
+      type: object
+      required: [challengeId, mobile, requiresManualSms, directions, message]
+      properties:
+        challengeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: "^[A-Za-z0-9_-]{1,128}$"
+          description: Opaque MFA challenge identifier (not logged)
+        mobile:
+          type: string
+          description: Masked mobile number (for example 138****0000); full mobile numbers are never returned
+        requiresManualSms:
+          type: boolean
+          description: Whether the user must send an SMS according to directions
+        directions:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/HongguoSmsMfaDirection"
+        message:
+          type: string
+          description: User-facing Chinese guidance for completing the security verification
+    HongguoSmsMfaVerifyRequest:
+      type: object
+      required: [mobile, code, challengeId]
+      properties:
+        mobile:
+          type: string
+          minLength: 11
+          maxLength: 11
+          pattern: "^1[3-9][0-9]{9}$"
+        code:
+          type: string
+          minLength: 4
+          maxLength: 8
+          pattern: "^[0-9]{4,8}$"
+          description: Original login SMS verification code
+        challengeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: "^[A-Za-z0-9_-]{1,128}$"
     HongguoSmsSendRequest:
       type: object
       required: [mobile]
@@ -2569,19 +2791,19 @@ components:
           type: string
         type:
           type: string
-          enum: [minio, openlist, webdav, emby, jellyfin]
+          enum: [minio, openlist, webdav, emby, jellyfin, fnos]
         endpoint:
           type: string
-          description: Storage service endpoint/base URL or Emby/Jellyfin server URL
+          description: Storage service endpoint/base URL, Emby/Jellyfin server URL, or fnOS base URL (e.g. http://<fnos-host>:5666)
         bucket:
           type: string
-          description: MinIO/S3 bucket (empty for WebDAV/OpenList/Emby/Jellyfin)
+          description: MinIO/S3 bucket (empty for WebDAV/OpenList/Emby/Jellyfin/fnos)
         rootPath:
           type: string
-          description: Optional directory prefix/root inside the storage (empty for Emby/Jellyfin)
+          description: Optional directory prefix/root inside the storage (empty for Emby/Jellyfin/fnos)
         publicBaseUrl:
           type: string
-          description: Optional public URL prefix used for direct playback on WebDAV/OpenList (empty for Emby/Jellyfin)
+          description: Optional public URL prefix used for direct playback on WebDAV/OpenList (empty for Emby/Jellyfin/fnos)
         status:
           type: string
           enum: [valid, invalid, untested]
@@ -2618,23 +2840,23 @@ components:
           maxLength: 80
         type:
           type: string
-          enum: [minio, openlist, webdav, emby, jellyfin]
+          enum: [minio, openlist, webdav, emby, jellyfin, fnos]
         endpoint:
           type: string
           maxLength: 2048
-          description: MinIO endpoint (scheme://host:port) or WebDAV/OpenList/Emby/Jellyfin base URL
+          description: MinIO endpoint (scheme://host:port), WebDAV/OpenList/Emby/Jellyfin base URL, or fnOS base URL (e.g. http://<fnos-host>:5666; no /music or /v suffix)
         bucket:
           type: string
           maxLength: 255
-          description: MinIO bucket name
+          description: MinIO bucket name (empty/ignored for fnos)
         rootPath:
           type: string
           maxLength: 1024
-          description: Optional root directory/prefix inside the storage
+          description: Optional root directory/prefix inside the storage (empty/ignored for fnos)
         publicBaseUrl:
           type: string
           maxLength: 2048
-          description: Optional public URL prefix for WebDAV/OpenList direct playback
+          description: Optional public URL prefix for WebDAV/OpenList direct playback (empty/ignored for fnos)
         accessKey:
           type: string
           description: MinIO access key; omit/empty on update to keep the stored value
@@ -2646,13 +2868,13 @@ components:
           description: Optional MinIO region
         token:
           type: string
-          description: OpenList API token or Emby/Jellyfin API key (optional; priority over username/password for media servers)
+          description: OpenList API token or Emby/Jellyfin API key (optional; priority over username/password for media servers; not used by fnos)
         username:
           type: string
-          description: WebDAV/OpenList/Emby/Jellyfin username; omit/empty on update to keep the stored value
+          description: WebDAV/OpenList/Emby/Jellyfin/fnos username; required on fnos create; omit/empty on update to keep the stored value
         password:
           type: string
-          description: WebDAV/OpenList/Emby/Jellyfin password; omit/empty on update to keep the stored value
+          description: WebDAV/OpenList/Emby/Jellyfin/fnos password; required on fnos create; omit/empty on update to keep the stored value
     CloudStorageEntry:
       type: object
       required: [name, path, isDir, size]
@@ -2661,7 +2883,7 @@ components:
           type: string
         path:
           type: string
-          description: Path relative to the storage connection root (for Emby/Jellyfin, an opaque item-id path)
+          description: Path relative to the storage connection root (for Emby/Jellyfin/fnos, an opaque server-generated path)
         isDir:
           type: boolean
         size:
@@ -2676,7 +2898,7 @@ components:
           description: vod, audio or lyric for playable media; empty otherwise
         itemType:
           type: string
-          description: Media-server entity type (movie, series, season, episode, musicArtist, musicAlbum, audio, video, musicVideo, library or folder)
+          description: Media-server entity type (movie, series, season, episode, musicArtist, musicAlbum, musicPlaylist, audio, video, musicVideo, library or folder)
         hasThumbnail:
           type: boolean
           description: Whether a cover image is available through the storage image endpoint
@@ -3364,7 +3586,7 @@ components:
         storageType:
           type: string
           nullable: true
-          description: Cloud storage connection kind snapshot (minio, webdav, openlist, emby or jellyfin)
+          description: Cloud storage connection kind snapshot (minio, webdav, openlist, emby, jellyfin or fnos)
         remotePath:
           type: string
           nullable: true

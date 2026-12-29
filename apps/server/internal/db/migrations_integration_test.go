@@ -150,6 +150,23 @@ func TestHongguoRoomItemSourceConstraint(t *testing.T) {
 		t.Fatal("unknown binding platform should be rejected")
 	}
 
+	// Migration 0026 allows kind=fnos while still rejecting unknown kinds.
+	fnosStorageID := uuid.New()
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO cloud_storages (id, user_id, name, kind, endpoint, credential)
+		 VALUES ($1, $2, 'fnos test', 'fnos', 'http://fnos.example:5666', 'sealed-cred')`,
+		fnosStorageID, ownerID); err != nil {
+		t.Fatalf("insert cloud_storages kind=fnos: %v", err)
+	}
+	_, err = pool.Exec(ctx,
+		`INSERT INTO cloud_storages (id, user_id, name, kind, endpoint, credential)
+		 VALUES ($1, $2, 'bogus', 'bogus', 'http://fnos.example:5666', 'sealed-cred')`,
+		uuid.New(), ownerID)
+	var kindErr *pgconn.PgError
+	if !errors.As(err, &kindErr) || kindErr.Code != "23514" {
+		t.Fatalf("unknown storage kind err = %v, want SQLSTATE 23514", err)
+	}
+
 	// Unknown sources must still violate room_files_source_check (SQLSTATE 23514).
 	badDrama := "hg-1001"
 	badEpisode := "hg-1001-ep-1"

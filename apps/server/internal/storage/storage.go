@@ -21,13 +21,17 @@ const (
 	KindOpenList = "openlist"
 	KindEmby     = "emby"
 	KindJellyfin = "jellyfin"
+	KindFnos     = "fnos"
+	KindFnOS     = KindFnos
 )
 
 var (
 	ErrInvalidConfig = errors.New("invalid storage config")
+	ErrInvalidPath   = errors.New("invalid storage path")
 	ErrNotFound      = errors.New("storage object not found")
 	ErrPermission    = errors.New("storage permission denied")
 	ErrUpstream      = errors.New("storage upstream request failed")
+	ErrNetwork       = errors.New("storage network error")
 )
 
 // Credentials is the decrypted secret payload of a storage connection.
@@ -85,17 +89,23 @@ type Stream struct {
 	LastModified time.Time
 	ETag         string
 	Size         int64 // total object size when known; -1 otherwise
+	Name         string
 }
 
 // ValidKind reports whether kind is supported.
 func ValidKind(kind string) bool {
 	return kind == KindMinIO || kind == KindWebDAV || kind == KindOpenList ||
-		kind == KindEmby || kind == KindJellyfin
+		kind == KindEmby || kind == KindJellyfin || kind == KindFnos
 }
 
-// IsMediaServer reports whether kind is an Emby or Jellyfin media server.
+// IsMediaServer reports whether kind is an Emby, Jellyfin or fnOS media server.
 func IsMediaServer(kind string) bool {
-	return kind == KindEmby || kind == KindJellyfin
+	return kind == KindEmby || kind == KindJellyfin || kind == KindFnos
+}
+
+// IsFnos reports whether kind is the fnOS (飞牛影视/飞牛音乐) storage kind.
+func IsFnos(kind string) bool {
+	return kind == KindFnos
 }
 
 // EntryMediaType returns the playable media type for an entry, preferring
@@ -209,6 +219,10 @@ func MediaTypeMatches(mediaType, name string) bool {
 // MediaTypeMatchesKind validates a remote path against a room-file media type
 // for the given storage kind. Media-server paths encode the media type.
 func MediaTypeMatchesKind(kind, mediaType, rel string) bool {
+	if kind == KindFnos {
+		_, pathType, ok := ParseFnosPlayablePath(rel)
+		return ok && pathType == mediaType
+	}
 	if IsMediaServer(kind) {
 		_, pathType, _, ok := ParseMediaServerPath(rel)
 		return ok && pathType == mediaType
@@ -242,14 +256,21 @@ func serveURLPath(base, rel string) (string, error) {
 	return u.String(), nil
 }
 
-// Test validates a connection by listing its root directory.
+// Test validates a connection. fnOS connections are probed on both the video
+// and music subsystems; other kinds list their root directory.
 func (s *Service) Test(ctx context.Context, cfg Config) error {
+	if cfg.Kind == KindFnos {
+		return s.testFnos(ctx, cfg)
+	}
 	_, err := s.List(ctx, cfg, "")
 	return err
 }
 
 // List lists entries directly inside dir (relative to the connection root).
 func (s *Service) List(ctx context.Context, cfg Config, dir string) ([]Entry, error) {
+	if cfg.Kind == KindFnos {
+		return s.ListCategory(ctx, cfg, dir, "watch")
+	}
 	if _, err := NormalizePath(dir); err != nil {
 		return nil, err
 	}
@@ -269,6 +290,9 @@ func (s *Service) List(ctx context.Context, cfg Config, dir string) ([]Entry, er
 
 // Open downloads an object starting at the given HTTP Range header (optional).
 func (s *Service) Open(ctx context.Context, cfg Config, relPath, rangeHeader string) (*Stream, error) {
+	if cfg.Kind == KindFnos {
+		return s.openFnos(ctx, cfg, relPath, rangeHeader)
+	}
 	if _, err := NormalizePath(relPath); err != nil {
 		return nil, err
 	}
@@ -287,8 +311,9 @@ func (s *Service) Open(ctx context.Context, cfg Config, relPath, rangeHeader str
 }
 
 // DirectURL returns a browser-accessible direct URL when the backend supports
-// it: a short-lived presigned URL for MinIO/S3-compatible storage, or the
-// configured public prefix for WebDAV/OpenList. ok is false when unavailable.
+// it: a short-lived presigned URL for MinIO/S3-compatible storage, the
+// configured public prefix for WebDAV/OpenList, or an authenticated fnOS video
+// media range URL. ok is false when unavailable.
 func (s *Service) DirectURL(ctx context.Context, cfg Config, relPath string) (string, bool) {
 	switch cfg.Kind {
 	case KindMinIO:
@@ -308,6 +333,8 @@ func (s *Service) DirectURL(ctx context.Context, cfg Config, relPath string) (st
 			return "", false
 		}
 		return u, true
+	case KindFnos:
+		return s.fnosDirectURL(ctx, cfg, relPath)
 	default:
 		return "", false
 	}

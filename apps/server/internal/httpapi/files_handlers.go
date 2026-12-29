@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -16,10 +15,8 @@ import (
 
 	"sharethefun/server/internal/activity"
 	"sharethefun/server/internal/api"
-	"sharethefun/server/internal/bilibili"
 	"sharethefun/server/internal/db"
 	"sharethefun/server/internal/hongguo"
-	"sharethefun/server/internal/qqmusic"
 	"sharethefun/server/internal/storage"
 )
 
@@ -55,6 +52,19 @@ func cloudStreamURL(roomCode string, fileID uuid.UUID, fileName string) string {
 
 func cloudCoverURL(roomCode string, fileID uuid.UUID) string {
 	return "/api/v1/rooms/" + roomCode + "/files/" + fileID.String() + "/cover"
+}
+
+// roomItemDirectFlag resolves whether a newly created room item should keep
+// direct playback. Emby/Jellyfin and Hongguo always stay proxied; fnOS and
+// other remote URLs follow the client's direct flag (relay uploads stay local).
+func roomItemDirectFlag(source, storageKind, mediaURL string, reqDirect *bool) bool {
+	if storageKind == storage.KindEmby || storageKind == storage.KindJellyfin || source == librarySourceHongguo {
+		return false
+	}
+	if reqDirect == nil || strings.HasPrefix(mediaURL, relayURLPrefix) {
+		return false
+	}
+	return *reqDirect
 }
 
 func normalizeLibraryName(raw string) (string, error) {
@@ -221,6 +231,7 @@ func (s *Server) handleListRoomFiles(c *gin.Context) {
 		return
 	}
 	items := make([]api.RoomFile, 0, len(rows))
+	kept := make([]db.RoomFile, 0, len(rows))
 	for _, row := range rows {
 		// Relay uploads are ephemeral (room-scoped temp files). Drop library
 		// entries whose relay file has expired or disappeared after a restart so
@@ -237,6 +248,12 @@ func (s *Server) handleListRoomFiles(c *gin.Context) {
 				}
 			}
 		}
+		kept = append(kept, row)
+	}
+	// Unified ordering (docs/specs/add-flow-and-sorting.md chapter 4): sort
+	// after pruning expired relay items, before converting to the API response.
+	sortRoomFiles(kept)
+	for _, row := range kept {
 		items = append(items, toAPIRoomFile(row))
 	}
 	c.JSON(http.StatusOK, api.RoomFileListResponse{Items: items})
@@ -362,201 +379,29 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 		abortError(c, http.StatusBadRequest, "invalid_request", "请求格式不正确")
 		return
 	}
-	source := librarySourceURL
-	if req.Source != nil && strings.TrimSpace(*req.Source) != "" {
-		source = strings.TrimSpace(*req.Source)
-	}
-	name, err := normalizeLibraryName(req.Name)
-	if err != nil {
-		abortError(c, http.StatusBadRequest, "invalid_name", err.Error())
+	basics, reqErr := normalizeRoomItemBasics(req)
+	if reqErr != nil {
+		abortRoomItemError(c, reqErr)
 		return
-	}
-	mediaType := strings.TrimSpace(req.MediaType)
-	if mediaType != libraryMediaVOD && mediaType != libraryMediaLive && mediaType != libraryMediaAudio && mediaType != libraryMediaLyric {
-		abortError(c, http.StatusBadRequest, "invalid_media_type", "媒体类型只能是 vod、live、audio 或 lyric")
-		return
-	}
-	if source != librarySourceURL && source != librarySourceBilibili && source != librarySourceNetease &&
-		source != librarySourceQQ && source != librarySourceStorage && source != librarySourceHongguo {
-		abortError(c, http.StatusBadRequest, "invalid_source", "媒体来源只能是 url、bilibili、netease、qq、storage 或 hongguo")
-		return
-	}
-	var bilibiliBvid *string
-	var bilibiliCid *int64
-	var bilibiliLiveID *int64
-	var neteaseID *int64
-	var qqMid *string
-	var hongguoDramaID *string
-	var hongguoEpisodeID *string
-	if source == librarySourceBilibili {
-		if mediaType == libraryMediaLive {
-			if req.LiveRoomId == nil || *req.LiveRoomId <= 0 {
-				abortError(c, http.StatusBadRequest, "invalid_bilibili", "缺少 B 站直播间信息")
-				return
-			}
-			liveID := *req.LiveRoomId
-			bilibiliLiveID = &liveID
-			rawURL := strings.TrimSpace(req.Url)
-			if rawURL == "" {
-				rawURL = "https://live.bilibili.com/" + strconv.FormatInt(liveID, 10)
-			}
-			if strings.HasPrefix(rawURL, relayURLPrefix) {
-				abortError(c, http.StatusBadRequest, "invalid_url", "B 站直播链接格式不正确")
-				return
-			}
-			req.Url = rawURL
-		} else if mediaType == libraryMediaVOD {
-			if req.Bvid == nil || req.Cid == nil {
-				abortError(c, http.StatusBadRequest, "invalid_bilibili", "缺少 B 站视频信息")
-				return
-			}
-			bvid := strings.TrimSpace(*req.Bvid)
-			if !bilibili.ValidBvid(bvid) || *req.Cid <= 0 {
-				abortError(c, http.StatusBadRequest, "invalid_bilibili", "B 站视频信息不正确")
-				return
-			}
-			bilibiliBvid = &bvid
-			bilibiliCid = req.Cid
-			rawURL := strings.TrimSpace(req.Url)
-			if rawURL == "" {
-				rawURL = "https://www.bilibili.com/video/" + bvid
-			}
-			if strings.HasPrefix(rawURL, relayURLPrefix) {
-				abortError(c, http.StatusBadRequest, "invalid_url", "B 站视频链接格式不正确")
-				return
-			}
-			req.Url = rawURL
-		} else {
-			abortError(c, http.StatusBadRequest, "invalid_media_type", "B 站内容只能作为视频点播或直播添加")
-			return
-		}
-	}
-	if source == librarySourceQQ {
-		if mediaType != libraryMediaAudio {
-			abortError(c, http.StatusBadRequest, "invalid_media_type", "QQ 音乐歌曲只能作为音频添加")
-			return
-		}
-		mid := ""
-		if req.QqMid != nil {
-			mid = strings.TrimSpace(*req.QqMid)
-		}
-		if !qqmusic.ValidMid(mid) {
-			abortError(c, http.StatusBadRequest, "invalid_qqmusic", "QQ 音乐歌曲信息不正确")
-			return
-		}
-		qqMid = &mid
-		rawURL := strings.TrimSpace(req.Url)
-		if rawURL == "" {
-			rawURL = qqmusic.SongURL(mid)
-		}
-		if strings.HasPrefix(rawURL, relayURLPrefix) {
-			abortError(c, http.StatusBadRequest, "invalid_url", "QQ 音乐链接格式不正确")
-			return
-		}
-		req.Url = rawURL
-	}
-	if source == librarySourceNetease {
-		if mediaType != libraryMediaAudio {
-			abortError(c, http.StatusBadRequest, "invalid_media_type", "网易云歌曲只能作为音频添加")
-			return
-		}
-		if req.NeteaseId == nil || *req.NeteaseId <= 0 {
-			abortError(c, http.StatusBadRequest, "invalid_netease", "缺少网易云歌曲信息")
-			return
-		}
-		id := *req.NeteaseId
-		neteaseID = &id
-		rawURL := strings.TrimSpace(req.Url)
-		if rawURL == "" {
-			rawURL = "https://music.163.com/song?id=" + strings.TrimSpace(strconv.FormatInt(id, 10))
-		}
-		if strings.HasPrefix(rawURL, relayURLPrefix) {
-			abortError(c, http.StatusBadRequest, "invalid_url", "网易云歌曲链接格式不正确")
-			return
-		}
-		req.Url = rawURL
-	}
-	if source == librarySourceHongguo {
-		dramaID, episodeID, mediaURL, code, msg := normalizeHongguoItemSource(req, mediaType)
-		if code != "" {
-			abortError(c, http.StatusBadRequest, code, msg)
-			return
-		}
-		hongguoDramaID = &dramaID
-		hongguoEpisodeID = &episodeID
-		req.Url = mediaURL
 	}
 	itemID := uuid.New()
-	var storageID *uuid.UUID
-	var storageName *string
-	var storageKind *string
-	var remotePath *string
-	mediaURL := ""
-	var storageKindValue string
-	if source == librarySourceStorage {
-		if mediaType == libraryMediaLive {
-			abortError(c, http.StatusBadRequest, "invalid_media_type", "云存储内容只能作为视频点播、音频或歌词添加")
-			return
-		}
-		if req.StorageId == nil || strings.TrimSpace(*req.StorageId) == "" {
-			abortError(c, http.StatusBadRequest, "invalid_storage", "缺少云存储连接")
-			return
-		}
-		sid, parseErr := uuid.Parse(strings.TrimSpace(*req.StorageId))
-		if parseErr != nil {
-			abortError(c, http.StatusBadRequest, "invalid_storage", "云存储连接不存在")
-			return
-		}
-		row, getErr := s.queries.GetCloudStorage(c.Request.Context(), db.GetCloudStorageParams{ID: sid, UserID: user.ID})
-		if errors.Is(getErr, pgx.ErrNoRows) {
-			abortError(c, http.StatusBadRequest, "invalid_storage", "云存储连接不存在")
-			return
-		}
-		if getErr != nil {
-			s.log.Error("get cloud storage for room item", "error", getErr)
-			abortError(c, http.StatusInternalServerError, "internal_error", "服务暂时不可用，请稍后再试")
-			return
-		}
-		rawPath := ""
-		if req.RemotePath != nil {
-			rawPath = *req.RemotePath
-		}
-		normalized, normErr := storage.NormalizePath(rawPath)
-		if normErr != nil || normalized == "" {
-			abortError(c, http.StatusBadRequest, "invalid_storage_path", "云端文件路径不正确")
-			return
-		}
-		if !storage.MediaTypeMatchesKind(row.Kind, mediaType, normalized) {
-			abortError(c, http.StatusBadRequest, "invalid_media_type", "云端文件类型与媒体类型不匹配")
-			return
-		}
-		storageID = &sid
-		nameCopy := row.Name
-		storageName = &nameCopy
-		kindCopy := row.Kind
-		storageKind = &kindCopy
-		storageKindValue = row.Kind
-		pathCopy := normalized
-		remotePath = &pathCopy
-		mediaURL = cloudStreamURL(r.Code, itemID, storage.BaseName(normalized))
-	} else {
-		validated, validErr := validateLibraryURL(req.Url)
+	fields, reqErr := s.resolveRoomItemSource(c.Request.Context(), r, user.ID, itemID, req, basics)
+	if reqErr != nil {
+		abortRoomItemError(c, reqErr)
+		return
+	}
+	if basics.source != librarySourceStorage {
+		validated, validErr := validateLibraryURL(fields.mediaURL)
 		if validErr != nil {
 			abortError(c, http.StatusBadRequest, "invalid_url", validErr.Error())
 			return
 		}
-		mediaURL = validated
+		fields.mediaURL = validated
 	}
-	duration := req.Duration
-	if mediaType == libraryMediaLive || mediaType == libraryMediaLyric {
-		duration = 0
-	} else if duration < 0 || duration > maxLibraryDuration {
-		abortError(c, http.StatusBadRequest, "invalid_duration", "时长参数不正确")
+	duration, category, reqErr := normalizeRoomItemDurationCategory(req, basics.mediaType)
+	if reqErr != nil {
+		abortRoomItemError(c, reqErr)
 		return
-	}
-	category := libraryCategoryWatch
-	if mediaType == libraryMediaAudio || mediaType == libraryMediaLyric {
-		category = libraryCategoryListen
 	}
 	parentID, ok := s.resolveLibraryParent(c, r.ID, req.ParentId, category)
 	if !ok {
@@ -565,77 +410,43 @@ func (s *Server) handleCreateRoomItem(c *gin.Context) {
 	if !s.ensureListenDirectoryCapacity(c, r.ID, category, parentID) {
 		return
 	}
-	// Direct playback only applies to remote links; relay uploads and Hongguo
-	// short-drama entries always stay in proxy/same-origin mode.
-	direct := false
-	if storage.IsMediaServer(storageKindValue) || source == librarySourceHongguo {
-		direct = false
-	} else if req.Direct != nil && !strings.HasPrefix(mediaURL, relayURLPrefix) {
-		direct = *req.Direct
-	}
-	var artistPtr, albumPtr, coverPtr *string
-	if req.Artist != nil {
-		artist := strings.TrimSpace(*req.Artist)
-		if utf8.RuneCountInString(artist) > 200 {
-			abortError(c, http.StatusBadRequest, "invalid_artist", "歌手名不能超过 200 个字符")
-			return
-		}
-		if artist != "" {
-			artistPtr = &artist
-		}
-	}
-	if req.Album != nil {
-		album := strings.TrimSpace(*req.Album)
-		if utf8.RuneCountInString(album) > 200 {
-			abortError(c, http.StatusBadRequest, "invalid_album", "专辑名不能超过 200 个字符")
-			return
-		}
-		if album != "" {
-			albumPtr = &album
-		}
-	}
-	if req.Cover != nil {
-		cover := strings.TrimSpace(*req.Cover)
-		if cover != "" {
-			u, err := url.ParseRequestURI(cover)
-			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(cover) > maxLibraryURLBytes {
-				abortError(c, http.StatusBadRequest, "invalid_cover", "封面链接格式不正确")
-				return
-			}
-			coverPtr = &cover
-		}
-	}
-	if storage.IsMediaServer(storageKindValue) && mediaType == libraryMediaAudio {
-		coverURL := cloudCoverURL(r.Code, itemID)
-		coverPtr = &coverURL
+	// Direct playback only applies to remote links; relay uploads, Emby/Jellyfin
+	// and Hongguo short-drama entries always stay in proxy/same-origin mode.
+	direct := roomItemDirectFlag(basics.source, fields.storageKindValue, fields.mediaURL, req.Direct)
+	artistPtr, albumPtr, coverPtr, reqErr := resolveRoomItemMetadata(req, r.Code, itemID, fields.storageKindValue, basics.mediaType)
+	if reqErr != nil {
+		abortRoomItemError(c, reqErr)
+		return
 	}
 	createdBy := user.ID
+	mediaType := basics.mediaType
+	mediaURL := fields.mediaURL
 	item, err := s.queries.CreateRoomItem(c.Request.Context(), db.CreateRoomItemParams{
 		ID:               itemID,
 		RoomID:           r.ID,
 		ParentID:         parentID,
-		Name:             name,
+		Name:             basics.name,
 		Category:         category,
 		MediaType:        &mediaType,
 		Url:              &mediaURL,
 		Duration:         duration,
 		Direct:           direct,
-		Source:           source,
-		Bvid:             bilibiliBvid,
-		Cid:              bilibiliCid,
-		NeteaseID:        neteaseID,
-		QqMid:            qqMid,
-		LiveRoomID:       bilibiliLiveID,
+		Source:           basics.source,
+		Bvid:             fields.bilibiliBvid,
+		Cid:              fields.bilibiliCid,
+		NeteaseID:        fields.neteaseID,
+		QqMid:            fields.qqMid,
+		LiveRoomID:       fields.bilibiliLiveID,
 		Artist:           artistPtr,
 		Album:            albumPtr,
 		Cover:            coverPtr,
 		CreatedBy:        &createdBy,
-		StorageID:        storageID,
-		StorageName:      storageName,
-		StorageKind:      storageKind,
-		RemotePath:       remotePath,
-		HongguoDramaID:   hongguoDramaID,
-		HongguoEpisodeID: hongguoEpisodeID,
+		StorageID:        fields.storageID,
+		StorageName:      fields.storageName,
+		StorageKind:      fields.storageKind,
+		RemotePath:       fields.remotePath,
+		HongguoDramaID:   fields.hongguoDramaID,
+		HongguoEpisodeID: fields.hongguoEpisodeID,
 	})
 	if err != nil {
 		s.log.Error("create room item", "error", err)

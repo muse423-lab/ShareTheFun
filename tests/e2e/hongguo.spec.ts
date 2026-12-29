@@ -1686,20 +1686,20 @@ test("auto-next failure reports once with fileId, skips to the next item, and re
   const FAIL_DRAMA = "hg-e2e-fail-drama";
   const FAIL_EP = "hg-e2e-fail-ep-1";
   const hongguoItem = await createHongguoFile(page, code, {
-    name: "A-第1集",
+    name: "A-第2集",
     dramaId: FAIL_DRAMA,
     episodeId: FAIL_EP,
     duration: 90,
   });
   const files = await openManageFiles(page);
-  await uploadWatchFile(page, "A-第0集", TONE);
-  await expect(files.locator("li", { hasText: "A-第0集" }).first()).toBeVisible();
-  await uploadWatchFile(page, "A-第2集", TONE);
-  await expect(files.locator("li", { hasText: "A-第2集" }).first()).toBeVisible();
+  await uploadWatchFile(page, "A-第1集", TONE);
+  await expect(files.locator("li", { hasText: "A-第1集" }).first()).toBeVisible();
+  await uploadWatchFile(page, "A-第3集", TONE);
+  await expect(files.locator("li", { hasText: "A-第3集" }).first()).toBeVisible();
 
   const items = await roomFiles(page, code);
   const idByTitle = new Map(items.map((f) => [f.name, f.id]));
-  expect(idByTitle.get("A-第1集")).toBe(hongguoItem.id);
+  expect(idByTitle.get("A-第2集")).toBe(hongguoItem.id);
   const failedId = hongguoItem.id;
 
   // Capture outgoing WebSocket frames from the page to verify autoNext.failed payload.
@@ -1737,25 +1737,25 @@ test("auto-next failure reports once with fileId, skips to the next item, and re
   try {
     const stage = page.locator("[data-stf-stage]");
     await files
-      .locator("li", { hasText: "A-第0集" })
+      .locator("li", { hasText: "A-第1集" })
       .getByRole("button", { name: "一起看", exact: true })
       .click();
-    await expect(stage).toContainText("A-第0集");
+    await expect(stage).toContainText("A-第1集");
 
     // Auto-advance to the failing Hongguo episode, client reports failure with
     // its fileId, server skips once to the next sibling.
     const skipped = await sock.waitForWatchState(
-      (state) => state?.source?.title === "A-第2集",
+      (state) => state?.source?.title === "A-第3集",
       { timeout: 20_000 },
     );
     expect(skipped.state.source).toMatchObject({
-      title: "A-第2集",
-      fileId: idByTitle.get("A-第2集"),
+      title: "A-第3集",
+      fileId: idByTitle.get("A-第3集"),
       autoNext: true,
     });
     expect(skipped.state.autoNextSkipped).toBe(true);
     expect(failPlayRequests).toBe(1);
-    await expect(stage).toContainText("A-第2集");
+    await expect(stage).toContainText("A-第3集");
     await expect(stage).toContainText("播放中");
 
     const sent = await page.evaluate(() => (window as any).__stfWsSent as any[]);
@@ -1772,10 +1772,10 @@ test("auto-next failure reports once with fileId, skips to the next item, and re
     // The recovered local item plays to its natural end: it is the last sibling,
     // so playback stops idle without another Hongguo request.
     const ended = await sock.waitForWatchState(
-      (state) => state?.source?.title === "A-第2集" && state?.playback?.status === "idle",
+      (state) => state?.source?.title === "A-第3集" && state?.playback?.status === "idle",
       { timeout: 20_000 },
     );
-    expect(ended.state.source.title).toBe("A-第2集");
+    expect(ended.state.source.title).toBe("A-第3集");
     expect(failPlayRequests).toBe(1);
     await expect(stage).toContainText("已结束");
   } finally {
@@ -1790,14 +1790,14 @@ test("auto-next failure with no remaining sibling stops on the failed item and s
   const page = alice.page;
   const code = await createPublicRoom(page, uniqueName("FailStop"));
   const hongguoItem = await createHongguoFile(page, code, {
-    name: "A-第1集",
+    name: "A-第2集",
     dramaId: "hg-e2e-fail-drama",
     episodeId: "hg-e2e-fail-ep-1",
     duration: 90,
   });
   const files = await openManageFiles(page);
-  await uploadWatchFile(page, "A-第0集", TONE);
-  await expect(files.locator("li", { hasText: "A-第0集" }).first()).toBeVisible();
+  await uploadWatchFile(page, "A-第1集", TONE);
+  await expect(files.locator("li", { hasText: "A-第1集" }).first()).toBeVisible();
 
   let failPlayRequests = 0;
   await page.route("**/api/v1/hongguo/play*", (route) => {
@@ -1816,14 +1816,14 @@ test("auto-next failure with no remaining sibling stops on the failed item and s
   try {
     const stage = page.locator("[data-stf-stage]");
     await files
-      .locator("li", { hasText: "A-第0集" })
+      .locator("li", { hasText: "A-第1集" })
       .getByRole("button", { name: "一起看", exact: true })
       .click();
-    await expect(stage).toContainText("A-第0集");
+    await expect(stage).toContainText("A-第1集");
 
     const failedState = await sock.waitForWatchState(
       (state) =>
-        state?.source?.title === "A-第1集" &&
+        state?.source?.title === "A-第2集" &&
         state?.playback?.status === "idle" &&
         state?.autoNextSkipped === true,
       { timeout: 20_000 },
@@ -1837,7 +1837,7 @@ test("auto-next failure with no remaining sibling stops on the failed item and s
     await expect(stage.getByRole("alert")).toContainText(/红果|失败/);
     await page.waitForTimeout(1200);
     expect(failPlayRequests).toBe(1);
-    expect(sock.currentWatchState().source.title).toBe("A-第1集");
+    expect(sock.currentWatchState().source.title).toBe("A-第2集");
   } finally {
     sock.close();
   }
@@ -1850,20 +1850,20 @@ test("autoNext.failed is exhausted after one skip: second failing source stops r
   const page = alice.page;
   const code = await createPublicRoom(page, uniqueName("FailExhaust"));
   await createHongguoFile(page, code, {
-    name: "A-第1集",
+    name: "A-第2集",
     dramaId: "hg-e2e-fail-drama",
     episodeId: "hg-e2e-fail-ep-1",
     duration: 90,
   });
   await createHongguoFile(page, code, {
-    name: "A-第2集",
+    name: "A-第3集",
     dramaId: "hg-e2e-fail-drama",
     episodeId: "hg-e2e-fail-ep-2",
     duration: 90,
   });
   const files = await openManageFiles(page);
-  await uploadWatchFile(page, "A-第0集", TONE);
-  await expect(files.locator("li", { hasText: "A-第0集" }).first()).toBeVisible();
+  await uploadWatchFile(page, "A-第1集", TONE);
+  await expect(files.locator("li", { hasText: "A-第1集" }).first()).toBeVisible();
 
   let failPlayRequests = 0;
   await page.route("**/api/v1/hongguo/play*", (route) => {
@@ -1882,21 +1882,21 @@ test("autoNext.failed is exhausted after one skip: second failing source stops r
   try {
     const stage = page.locator("[data-stf-stage]");
     await files
-      .locator("li", { hasText: "A-第0集" })
+      .locator("li", { hasText: "A-第1集" })
       .getByRole("button", { name: "一起看", exact: true })
       .click();
-    await expect(stage).toContainText("A-第0集");
+    await expect(stage).toContainText("A-第1集");
 
-    // First failure skips to A-第2集 (quota consumed).
+    // First failure skips to A-第3集 (quota consumed).
     const skipped = await sock.waitForWatchState(
       (state) =>
-        state?.source?.title === "A-第2集" &&
+        state?.source?.title === "A-第3集" &&
         state?.source?.autoNext === true &&
         state?.autoNextSkipped === true,
       { timeout: 20_000 },
     );
     expect(skipped.state.playback.status).toBe("playing");
-    await expect(stage).toContainText("A-第2集");
+    await expect(stage).toContainText("A-第3集");
 
     // Second failure is rejected with auto_next_exhausted; the server does not
     // advance further and the client stops after a single report per source.
@@ -1908,7 +1908,7 @@ test("autoNext.failed is exhausted after one skip: second failing source stops r
     await page.waitForTimeout(1200);
     expect(failPlayRequests).toBe(2);
     const finalState = sock.currentWatchState();
-    expect(finalState.source.title).toBe("A-第2集");
+    expect(finalState.source.title).toBe("A-第3集");
     expect(finalState.autoNextSkipped).toBe(true);
   } finally {
     sock.close();

@@ -1079,6 +1079,9 @@ func mediaSearchIncludeTypes(category string) string {
 
 // Breadcrumbs resolves human-readable labels for a media-server directory path.
 func (s *Service) Breadcrumbs(ctx context.Context, cfg Config, dir string) ([]Breadcrumb, error) {
+	if cfg.Kind == KindFnos {
+		return s.fnosBreadcrumbs(ctx, cfg, dir)
+	}
 	if !IsMediaServer(cfg.Kind) {
 		return nil, nil
 	}
@@ -1088,6 +1091,9 @@ func (s *Service) Breadcrumbs(ctx context.Context, cfg Config, dir string) ([]Br
 // SearchMedia searches playable media across all libraries of an Emby/Jellyfin
 // connection. It returns the requested page plus whether more results exist.
 func (s *Service) SearchMedia(ctx context.Context, cfg Config, query, category string, offset, limit int) ([]Entry, bool, error) {
+	if cfg.Kind == KindFnos {
+		return s.fnosSearchMedia(ctx, cfg, query, category, offset, limit)
+	}
 	if !IsMediaServer(cfg.Kind) {
 		return nil, false, ErrInvalidConfig
 	}
@@ -1218,6 +1224,13 @@ func (s *Service) openMediaServer(ctx context.Context, cfg Config, rel, rangeHea
 // OpenMediaAudioTranscode streams an audio item transcoded to MP3 for browsers
 // that cannot play the original audio codec/container.
 func (s *Service) OpenMediaAudioTranscode(ctx context.Context, cfg Config, rel, rangeHeader string) (*Stream, error) {
+	if cfg.Kind == KindFnos {
+		_, mediaType, ok := ParseFnosPlayablePath(rel)
+		if !ok || mediaType != "audio" {
+			return nil, ErrInvalidConfig
+		}
+		return s.Open(ctx, cfg, rel, rangeHeader)
+	}
 	itemID, mediaType, sourceID, ok := ParseMediaServerPath(rel)
 	if !ok || mediaType != "audio" {
 		return nil, ErrInvalidConfig
@@ -1375,6 +1388,9 @@ func mediaPlaybackInfoURL(ctx context.Context, s *Service, cfg Config, sess medi
 // OpenHLSMaster obtains an HLS master playlist for an Emby/Jellyfin video item,
 // preferring PlaybackInfo and falling back to constructing the transcode URL.
 func (s *Service) OpenHLSMaster(ctx context.Context, cfg Config, rel string) (*MediaPlaylist, error) {
+	if cfg.Kind == KindFnos {
+		return nil, ErrInvalidConfig
+	}
 	itemID, mediaType, sourceID, ok := ParseMediaServerPath(rel)
 	if !ok || mediaType != "vod" {
 		return nil, ErrInvalidConfig
@@ -1468,6 +1484,9 @@ func stripMediaAuthQuery(u *url.URL) *url.URL {
 // ValidateMediaHLSAssetURL resolves a proxied upstream asset URL and verifies
 // it belongs to the configured media server origin.
 func ValidateMediaHLSAssetURL(cfg Config, raw string) (*url.URL, error) {
+	if cfg.Kind == KindFnos {
+		return nil, ErrInvalidConfig
+	}
 	base, err := mediaServerBase(cfg)
 	if err != nil {
 		return nil, err
@@ -1580,6 +1599,9 @@ func RewriteMediaPlaylist(body []byte, base *url.URL, rewrite func(*url.URL) str
 
 // FetchImage downloads a small cover image for an Emby/Jellyfin item.
 func (s *Service) FetchImage(ctx context.Context, cfg Config, rel string, maxWidth int) ([]byte, string, error) {
+	if cfg.Kind == KindFnos {
+		return s.fnosFetchImage(ctx, cfg, rel, maxWidth)
+	}
 	if !IsMediaServer(cfg.Kind) {
 		return nil, "", ErrInvalidConfig
 	}
@@ -1695,6 +1717,9 @@ func mediaLyricsToLRC(lines []mediaLyricLine) string {
 // FetchLyrics retrieves synced/unsynced lyrics from a media server as LRC text.
 // A missing lyrics resource returns an empty string without error.
 func (s *Service) FetchLyrics(ctx context.Context, cfg Config, rel string) (string, error) {
+	if cfg.Kind == KindFnos {
+		return "", ErrNotFound
+	}
 	if !IsMediaServer(cfg.Kind) {
 		return "", ErrInvalidConfig
 	}

@@ -33,6 +33,28 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useToast } from "@/components/ui/toast";
 import { t } from "@/i18n";
 import { api, ApiError } from "@/lib/api";
+import {
+  applyHongguoSmsMfaError,
+  applyHongguoSmsMfaPending,
+  applyHongguoSmsMfaQrError,
+  applyHongguoSmsMfaQrLocalExpiry,
+  applyHongguoSmsMfaQrPoll,
+  buildHongguoSmsMfaVerifyRequest,
+  createHongguoSmsMfaQrErrorState,
+  createHongguoSmsMfaQrStartingState,
+  createHongguoSmsMfaQrState,
+  createHongguoSmsMfaState,
+  HONGUO_SMS_MFA_QR_POLL_INTERVAL_MS,
+  hongguoSmsMfaQrExpiryDelayMs,
+  hasHongguoSmsManualDirections,
+  isHongguoSmsMfaPending,
+  isHongguoSmsMfaQrPolling,
+  isHongguoSmsMfaRequired,
+  isTerminalHongguoSmsMfaError,
+  type HongguoSmsMfaQrState,
+  type HongguoSmsMfaState,
+} from "@/lib/hongguo-sms-mfa";
+import { createRequestSequence, type RequestSequence } from "@/lib/request-sequence";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
 
@@ -282,9 +304,27 @@ export default function ProfilePage() {
   const [smsSent, setSmsSent] = useState(false);
   const [smsError, setSmsError] = useState<string | null>(null);
   const [smsMessage, setSmsMessage] = useState<string | null>(null);
+  const [smsMfa, setSmsMfa] = useState<HongguoSmsMfaState | null>(null);
+  const [smsVerifying, setSmsVerifying] = useState(false);
+  const [smsMfaQr, setSmsMfaQr] = useState<HongguoSmsMfaQrState | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const qrPanelRef = useRef<HTMLDivElement | null>(null);
+  const smsSendSeqRef = useRef<RequestSequence | null>(null);
+  const smsLoginSeqRef = useRef<RequestSequence | null>(null);
+  const smsVerifySeqRef = useRef<RequestSequence | null>(null);
+  const smsMfaQrSeqRef = useRef<RequestSequence | null>(null);
+  const smsSendingRef = useRef(false);
+  const smsSubmittingRef = useRef(false);
+  const smsVerifyingRef = useRef(false);
+  const smsMfaQrStartingRef = useRef(false);
+  const smsMfaQrPollTimerRef = useRef<number | null>(null);
+  const smsMfaQrExpireTimerRef = useRef<number | null>(null);
+  if (smsSendSeqRef.current === null) smsSendSeqRef.current = createRequestSequence();
+  if (smsLoginSeqRef.current === null) smsLoginSeqRef.current = createRequestSequence();
+  if (smsVerifySeqRef.current === null) smsVerifySeqRef.current = createRequestSequence();
+  if (smsMfaQrSeqRef.current === null) smsMfaQrSeqRef.current = createRequestSequence();
+  const smsMfaActive = smsMfa !== null;
 
   function closePage() {
     navigate("/");
@@ -312,12 +352,46 @@ export default function ProfilePage() {
       setQrStarting(null);
       setBindError(null);
       setUnbinding(null);
+      cancelSmsFlows();
+      setSmsOpen(false);
+      setSmsMobile("");
+      setSmsCode("");
+      setSmsSent(false);
+      setSmsMessage(null);
+      setSmsError(null);
     }
   }, [user]);
 
   useEffect(() => {
-    if (tab !== "bindings") setQrSession(null);
+    if (tab !== "bindings") {
+      setQrSession(null);
+      cancelSmsFlows();
+      setSmsOpen(false);
+      setSmsMessage(null);
+      setSmsError(null);
+    }
   }, [tab]);
+
+  useEffect(() => {
+    if (!smsMfaActive) {
+      stopSmsMfaQrRuntime();
+      setSmsMfaQr(null);
+      return;
+    }
+    void startSmsMfaQrFlow();
+    return () => {
+      stopSmsMfaQrRuntime();
+    };
+  }, [smsMfaActive]);
+
+  useEffect(() => {
+    return () => {
+      smsSendSeqRef.current?.invalidate();
+      smsLoginSeqRef.current?.invalidate();
+      smsVerifySeqRef.current?.invalidate();
+      stopSmsMfaQrRuntime();
+    };
+  }, []);
 
   useEffect(() => {
     if (qrSession) {
@@ -464,47 +538,236 @@ export default function ProfilePage() {
     }
   }
 
+  function clearSmsMfaQrPollTimer() {
+    if (smsMfaQrPollTimerRef.current !== null) {
+      window.clearTimeout(smsMfaQrPollTimerRef.current);
+      smsMfaQrPollTimerRef.current = null;
+    }
+  }
+
+  function clearSmsMfaQrExpireTimer() {
+    if (smsMfaQrExpireTimerRef.current !== null) {
+      window.clearTimeout(smsMfaQrExpireTimerRef.current);
+      smsMfaQrExpireTimerRef.current = null;
+    }
+  }
+
+  function stopSmsMfaQrRuntime() {
+    // Drop any in-flight start/poll response and stop both timers.
+    smsMfaQrSeqRef.current?.invalidate();
+    smsMfaQrStartingRef.current = false;
+    clearSmsMfaQrPollTimer();
+    clearSmsMfaQrExpireTimer();
+  }
+
+  function resetSmsMfaQrState() {
+    stopSmsMfaQrRuntime();
+    setSmsMfaQr(null);
+  }
+
+  async function startSmsMfaQrFlow() {
+    if (smsMfaQrStartingRef.current) return;
+    clearSmsMfaQrPollTimer();
+    clearSmsMfaQrExpireTimer();
+    const seq = smsMfaQrSeqRef.current!;
+    const token = seq.next();
+    smsMfaQrStartingRef.current = true;
+    setSmsMfaQr(createHongguoSmsMfaQrStartingState());
+    try {
+      const res = await api.bindings.startHongguoSmsMfaQr();
+      if (!seq.isCurrent(token)) return;
+      const rawSessionId = typeof res?.sessionId === "string" ? res.sessionId.trim() : "";
+      const rawQrUrl = typeof res?.qrUrl === "string" ? res.qrUrl.trim() : "";
+      if (!rawSessionId || !rawQrUrl) {
+        setSmsMfaQr(
+          createHongguoSmsMfaQrErrorState(t("profile.bindings.smsMfaQrStartError")),
+        );
+        return;
+      }
+      let qrUrl = rawQrUrl;
+      if (!qrUrl.startsWith("data:image/")) {
+        qrUrl = await QRCode.toDataURL(qrUrl, {
+          width: 220,
+          margin: 1,
+          color: { dark: "#0b1020", light: "#ffffff" },
+        });
+        if (!seq.isCurrent(token)) return;
+      }
+      const next = createHongguoSmsMfaQrState(
+        { ...res, sessionId: rawSessionId, qrUrl },
+        Date.now(),
+      );
+      if (!next?.sessionId) {
+        setSmsMfaQr(
+          createHongguoSmsMfaQrErrorState(t("profile.bindings.smsMfaQrStartError")),
+        );
+        return;
+      }
+      setSmsMfaQr(next);
+      scheduleSmsMfaQrPolling(next.sessionId, token);
+      scheduleSmsMfaQrExpiry(next, token);
+    } catch (err) {
+      if (!seq.isCurrent(token)) return;
+      const message =
+        err instanceof ApiError && err.message.trim()
+          ? err.message
+          : t("profile.bindings.smsMfaQrStartError");
+      setSmsMfaQr(createHongguoSmsMfaQrErrorState(message));
+    } finally {
+      if (seq.isCurrent(token)) {
+        smsMfaQrStartingRef.current = false;
+      }
+    }
+  }
+
+  function scheduleSmsMfaQrPolling(sessionId: string, token: number) {
+    clearSmsMfaQrPollTimer();
+    smsMfaQrPollTimerRef.current = window.setTimeout(() => {
+      smsMfaQrPollTimerRef.current = null;
+      void pollSmsMfaQr(sessionId, token);
+    }, HONGUO_SMS_MFA_QR_POLL_INTERVAL_MS);
+  }
+
+  function scheduleSmsMfaQrExpiry(state: HongguoSmsMfaQrState, token: number) {
+    clearSmsMfaQrExpireTimer();
+    const delay = hongguoSmsMfaQrExpiryDelayMs(state, Date.now());
+    if (delay === null || delay > 2_147_483_647) return;
+    smsMfaQrExpireTimerRef.current = window.setTimeout(() => {
+      smsMfaQrExpireTimerRef.current = null;
+      const seq = smsMfaQrSeqRef.current!;
+      if (!seq.isCurrent(token)) return;
+      stopSmsMfaQrRuntime();
+      setSmsMfaQr((prev) => (prev ? applyHongguoSmsMfaQrLocalExpiry(prev) : prev));
+    }, delay);
+  }
+
+  async function pollSmsMfaQr(sessionId: string, token: number) {
+    const seq = smsMfaQrSeqRef.current!;
+    if (!seq.isCurrent(token)) return;
+    try {
+      const res = await api.bindings.pollHongguoSmsMfaQr(sessionId);
+      if (!seq.isCurrent(token)) return;
+      if (res.status === "confirmed") {
+        finishHongguoSmsBinding();
+        return;
+      }
+      if (res.status === "waiting" || res.status === "scanned" || res.status === "verify") {
+        setSmsMfaQr((prev) => (prev ? applyHongguoSmsMfaQrPoll(prev, res) : prev));
+        scheduleSmsMfaQrPolling(sessionId, token);
+        return;
+      }
+      if (res.status === "expired") {
+        stopSmsMfaQrRuntime();
+        setSmsMfaQr((prev) => (prev ? applyHongguoSmsMfaQrPoll(prev, res) : prev));
+        return;
+      }
+      const message =
+        (typeof res.message === "string" && res.message.trim()) ||
+        t("profile.bindings.smsMfaQrError");
+      stopSmsMfaQrRuntime();
+      setSmsMfaQr((prev) => applyHongguoSmsMfaQrError(prev, message));
+    } catch (err) {
+      if (!seq.isCurrent(token)) return;
+      const message =
+        err instanceof ApiError && err.message.trim()
+          ? err.message
+          : t("profile.bindings.smsMfaQrError");
+      stopSmsMfaQrRuntime();
+      setSmsMfaQr((prev) => applyHongguoSmsMfaQrError(prev, message));
+    }
+  }
+
+  function clearSmsMfaState() {
+    // Drop any in-flight verification response so a stale challenge can never
+    // reappear after the challenge has been reset.
+    smsVerifySeqRef.current?.invalidate();
+    smsVerifyingRef.current = false;
+    setSmsMfa(null);
+    setSmsVerifying(false);
+    resetSmsMfaQrState();
+  }
+
+  function cancelSmsFlows() {
+    smsSendSeqRef.current?.invalidate();
+    smsLoginSeqRef.current?.invalidate();
+    smsVerifySeqRef.current?.invalidate();
+    smsSendingRef.current = false;
+    smsSubmittingRef.current = false;
+    smsVerifyingRef.current = false;
+    setSmsSending(false);
+    setSmsSubmitting(false);
+    setSmsVerifying(false);
+    setSmsMfa(null);
+    resetSmsMfaQrState();
+  }
+
+  function finishHongguoSmsBinding() {
+    cancelSmsFlows();
+    setSmsOpen(false);
+    setSmsMobile("");
+    setSmsCode("");
+    setSmsSent(false);
+    setSmsMessage(null);
+    setSmsError(null);
+    void queryClient.invalidateQueries({ queryKey: ["bindings"] });
+    toast(t("profile.bindings.smsSuccess"), "success");
+  }
+
   function openHongguoSms() {
     setBindError(null);
     setQrSession(null);
     setSmsError(null);
     setSmsMessage(null);
+    cancelSmsFlows();
     setSmsOpen(true);
   }
 
   function closeHongguoSms() {
+    cancelSmsFlows();
     setSmsOpen(false);
     setSmsError(null);
     setSmsMessage(null);
   }
 
   async function sendHongguoSmsCode() {
-    if (smsSending) return;
+    if (smsSendingRef.current) return;
     const mobile = smsMobile.trim();
     if (!/^1[3-9][0-9]{9}$/.test(mobile)) {
       setSmsError(t("profile.bindings.smsInvalidMobile"));
       return;
     }
+    // A new code invalidates the original login code and any MFA challenge,
+    // and any in-flight login/verification response is discarded.
+    cancelSmsFlows();
+    const seq = smsSendSeqRef.current!;
+    const token = seq.next();
+    smsSendingRef.current = true;
     setSmsSending(true);
     setSmsError(null);
     setSmsMessage(null);
     try {
       const res = await api.bindings.sendHongguoSms({ mobile });
+      if (!seq.isCurrent(token)) return;
       if (res.ok) {
+        clearSmsMfaState();
         setSmsSent(true);
         setSmsMessage(t("profile.bindings.smsSent"));
       } else {
         setSmsError(res.error || t("profile.bindings.smsSendError"));
       }
     } catch (err) {
+      if (!seq.isCurrent(token)) return;
       setSmsError(err instanceof ApiError ? err.message : t("profile.bindings.smsSendError"));
     } finally {
-      setSmsSending(false);
+      if (seq.isCurrent(token)) {
+        smsSendingRef.current = false;
+        setSmsSending(false);
+      }
     }
   }
 
   async function submitHongguoSms() {
-    if (smsSubmitting) return;
+    if (smsSubmittingRef.current || smsVerifyingRef.current) return;
     const mobile = smsMobile.trim();
     const code = smsCode.trim();
     if (!/^1[3-9][0-9]{9}$/.test(mobile)) {
@@ -515,25 +778,122 @@ export default function ProfilePage() {
       setSmsError(t("profile.bindings.smsInvalidCode"));
       return;
     }
+    // A fresh login attempt invalidates any previous MFA challenge and any
+    // in-flight send/verification response.
+    cancelSmsFlows();
+    const seq = smsLoginSeqRef.current!;
+    const token = seq.next();
+    smsSubmittingRef.current = true;
     setSmsSubmitting(true);
     setSmsError(null);
     try {
       const res = await api.bindings.loginHongguoSms({ mobile, code });
+      if (!seq.isCurrent(token)) return;
       if (res.status === "confirmed") {
-        await queryClient.invalidateQueries({ queryKey: ["bindings"] });
-        setSmsOpen(false);
-        setSmsMobile("");
-        setSmsCode("");
-        setSmsSent(false);
-        setSmsMessage(null);
-        toast(t("profile.bindings.smsSuccess"), "success");
-      } else {
-        setSmsError(res.message || t("profile.bindings.smsLoginError"));
+        finishHongguoSmsBinding();
+        return;
       }
+      if (isHongguoSmsMfaRequired(res)) {
+        const state = createHongguoSmsMfaState(res);
+        setSmsMfa(state);
+        setSmsError(
+          state.challenge ? null : t("profile.bindings.smsMfaMissingChallenge"),
+        );
+        return;
+      }
+      if (isHongguoSmsMfaPending(res)) {
+        const base = createHongguoSmsMfaState(res);
+        setSmsMfa(applyHongguoSmsMfaPending(base, res));
+        return;
+      }
+      setSmsError(res.message || t("profile.bindings.smsLoginError"));
     } catch (err) {
+      if (!seq.isCurrent(token)) return;
       setSmsError(err instanceof ApiError ? err.message : t("profile.bindings.smsLoginError"));
     } finally {
-      setSmsSubmitting(false);
+      if (seq.isCurrent(token)) {
+        smsSubmittingRef.current = false;
+        setSmsSubmitting(false);
+      }
+    }
+  }
+
+  async function verifyHongguoSmsMfa() {
+    if (
+      smsVerifyingRef.current ||
+      smsSubmittingRef.current ||
+      smsSendingRef.current
+    ) {
+      return;
+    }
+    const mobile = smsMobile.trim();
+    const code = smsCode.trim();
+    if (!/^1[3-9][0-9]{9}$/.test(mobile)) {
+      setSmsError(t("profile.bindings.smsInvalidMobile"));
+      return;
+    }
+    if (!/^[0-9]{4,8}$/.test(code)) {
+      setSmsError(t("profile.bindings.smsInvalidCode"));
+      return;
+    }
+    const challenge = smsMfa?.challenge;
+    if (!challenge?.challengeId) {
+      setSmsError(t("profile.bindings.smsMfaMissingChallenge"));
+      return;
+    }
+    const seq = smsVerifySeqRef.current!;
+    const token = seq.next();
+    smsVerifyingRef.current = true;
+    setSmsVerifying(true);
+    setSmsError(null);
+    setSmsMfa((prev) =>
+      prev ? { ...prev, pending: false, pendingMessage: null } : prev,
+    );
+    try {
+      const res = await api.bindings.verifyHongguoSmsMfa(
+        buildHongguoSmsMfaVerifyRequest(mobile, code, challenge.challengeId),
+      );
+      if (!seq.isCurrent(token)) return;
+      if (res.status === "confirmed") {
+        finishHongguoSmsBinding();
+        return;
+      }
+      if (isHongguoSmsMfaPending(res)) {
+        setSmsMfa((prev) => {
+          const base = prev ?? createHongguoSmsMfaState(res);
+          return applyHongguoSmsMfaPending(base, res);
+        });
+        return;
+      }
+      if (isHongguoSmsMfaRequired(res)) {
+        const state = createHongguoSmsMfaState(res);
+        setSmsMfa(state);
+        if (!state.challenge) {
+          setSmsError(t("profile.bindings.smsMfaMissingChallenge"));
+        }
+        return;
+      }
+      const message = res.message?.trim() || t("profile.bindings.smsMfaError");
+      setSmsError(message);
+      if (isTerminalHongguoSmsMfaError(message)) {
+        clearSmsMfaState();
+      } else {
+        setSmsMfa((prev) => (prev ? applyHongguoSmsMfaError(prev, message) : prev));
+      }
+    } catch (err) {
+      if (!seq.isCurrent(token)) return;
+      const message = err instanceof ApiError ? err.message : t("profile.bindings.smsMfaError");
+      setSmsError(message);
+      if (isTerminalHongguoSmsMfaError(message)) {
+        clearSmsMfaState();
+      } else {
+        setSmsMfa((prev) => (prev ? applyHongguoSmsMfaError(prev, message) : prev));
+      }
+    } finally {
+      if (seq.isCurrent(token)) {
+        smsVerifyingRef.current = false;
+        setSmsVerifying(false);
+      }
     }
   }
 
@@ -685,6 +1045,48 @@ export default function ProfilePage() {
         ? "profile.storages.desc"
         : "profile.bindings.desc";
   const activeTabLabelKey = tabItems.find(([key]) => key === tab)?.[1] ?? "profile.section.basic";
+  const smsMfaGuidance =
+    smsMfa?.challenge?.message?.trim() ||
+    smsMfa?.responseMessage?.trim() ||
+    t("profile.bindings.smsMfaFallbackMessage");
+  const smsMfaMobileDisplay =
+    (smsMfa?.challenge?.mobile?.trim()
+      ? smsMfa.challenge.mobile
+          .trim()
+          .replace(/^(1[3-9][0-9])[0-9]{4}([0-9]{4})$/, "$1****$2")
+      : "") ||
+    (/^1[3-9][0-9]{9}$/.test(smsMobile.trim())
+      ? `${smsMobile.trim().slice(0, 3)}****${smsMobile.trim().slice(7)}`
+      : "");
+  const smsMfaDirections =
+    smsMfa && hasHongguoSmsManualDirections(smsMfa)
+      ? smsMfa.challenge?.directions ?? []
+      : [];
+  const smsMfaQrPhase = smsMfaQr?.phase ?? "starting";
+  const smsMfaQrStarting = smsMfaQrPhase === "starting";
+  const smsMfaQrError = smsMfaQrPhase === "error";
+  const smsMfaQrImage =
+    smsMfaQr?.qrUrl && isHongguoSmsMfaQrPolling(smsMfaQrPhase)
+      ? smsMfaQr.qrUrl
+      : null;
+  const smsMfaQrMessage = smsMfaQrError
+    ? smsMfaQr?.message?.trim() || t("profile.bindings.smsMfaQrError")
+    : smsMfaQrPhase === "starting"
+      ? t("profile.bindings.smsMfaQrStarting")
+      : smsMfaQrPhase === "waiting"
+        ? t("profile.bindings.smsMfaQrWaiting")
+        : smsMfaQrPhase === "scanned"
+          ? t("profile.bindings.smsMfaQrScanned")
+          : smsMfaQrPhase === "verify"
+            ? t("profile.bindings.smsMfaQrVerify")
+            : smsMfaQrPhase === "expired"
+              ? t("profile.bindings.smsMfaQrExpired")
+              : "";
+  const smsMfaQrButtonLabel = smsMfaQrStarting
+    ? t("profile.bindings.smsMfaQrRefreshing")
+    : smsMfaQrError
+      ? t("profile.bindings.smsMfaQrRetry")
+      : t("profile.bindings.smsMfaQrRefresh");
 
   return (
     <div className="min-h-screen bg-night">
@@ -1108,7 +1510,11 @@ export default function ProfilePage() {
                         <Input
                           id="hongguo-sms-mobile"
                           value={smsMobile}
-                          onChange={(e) => setSmsMobile(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                          onChange={(e) => {
+                            const next = e.target.value.replace(/\D/g, "").slice(0, 11);
+                            if (next !== smsMobile) cancelSmsFlows();
+                            setSmsMobile(next);
+                          }}
                           inputMode="numeric"
                           autoComplete="tel"
                           maxLength={11}
@@ -1158,13 +1564,160 @@ export default function ProfilePage() {
                           {smsError}
                         </p>
                       )}
+                      {smsMfa && (
+                        <div
+                          data-stf-hongguo-mfa
+                          className="flex flex-col gap-2.5 rounded-xl border border-honey/35 bg-night/40 p-3"
+                        >
+                          <div className="flex flex-col gap-1">
+                            <p className="text-xs font-semibold text-foreground">
+                              {t("profile.bindings.smsMfaTitle")}
+                            </p>
+                            <p className="break-words text-[11px] leading-relaxed text-honey">
+                              {t("profile.bindings.smsMfaRetainCode")}
+                            </p>
+                            <p className="break-words text-[11px] leading-relaxed text-muted-foreground">
+                              {t("profile.bindings.smsMfaHint")}
+                            </p>
+                          </div>
+                          <div
+                            data-stf-hongguo-mfa-qr
+                            className="flex flex-col gap-2 rounded-lg border border-honey/25 bg-white/[0.03] p-2.5"
+                          >
+                            <p className="text-[11px] font-semibold text-foreground">
+                              {t("profile.bindings.smsMfaQrTitle")}
+                            </p>
+                            <p className="break-words text-[11px] leading-relaxed text-muted-foreground">
+                              {t("profile.bindings.smsMfaQrHint")}
+                            </p>
+                            {smsMfaQrImage && (
+                              <img
+                                data-stf-hongguo-mfa-qr-image
+                                src={smsMfaQrImage}
+                                alt={t("profile.bindings.smsMfaQrAlt")}
+                                className="h-44 w-44 self-center rounded-xl border border-white/15 bg-qr-paper p-2"
+                              />
+                            )}
+                            {smsMfaQrStarting && (
+                              <div className="flex h-44 w-44 items-center justify-center self-center rounded-xl border border-white/10 bg-white/[0.04]">
+                                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                              </div>
+                            )}
+                            <p
+                              data-stf-hongguo-mfa-qr-status
+                              role={smsMfaQrError ? "alert" : "status"}
+                              className={cn(
+                                "break-words text-[11px] leading-relaxed",
+                                smsMfaQrError
+                                  ? "rounded-lg border border-destructive/35 bg-destructive/10 px-2.5 py-2 font-medium text-danger-ink"
+                                  : smsMfaQrPhase === "expired"
+                                    ? "font-medium text-honey"
+                                    : isHongguoSmsMfaQrPolling(smsMfaQrPhase)
+                                      ? "font-medium text-primary"
+                                      : "text-muted-foreground",
+                              )}
+                            >
+                              {smsMfaQrMessage}
+                            </p>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                className="h-7 gap-1.5"
+                                data-stf-hongguo-mfa-qr-refresh
+                                disabled={smsMfaQrStarting}
+                                aria-busy={smsMfaQrStarting}
+                                onClick={() => void startSmsMfaQrFlow()}
+                              >
+                                {smsMfaQrStarting ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <RefreshCw className="h-3.5 w-3.5" />
+                                )}
+                                {smsMfaQrButtonLabel}
+                              </Button>
+                            </div>
+                          </div>
+                          <p className="text-center text-[10px] font-medium tracking-wide text-muted-foreground/80">
+                            {t("profile.bindings.smsMfaOrSms")}
+                          </p>
+                          <p className="break-words text-xs leading-relaxed text-foreground">
+                            {smsMfaGuidance}
+                          </p>
+                          {smsMfaMobileDisplay && (
+                            <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <span>{t("profile.bindings.smsMfaMobile")}</span>
+                              <span className="font-medium text-foreground">
+                                {smsMfaMobileDisplay}
+                              </span>
+                            </p>
+                          )}
+                          {smsMfaDirections.length > 0 && (
+                            <div className="flex flex-col gap-1.5">
+                              <p className="break-words text-[11px] leading-relaxed text-muted-foreground">
+                                {t("profile.bindings.smsMfaDirectionsHint")}
+                              </p>
+                              <ul className="flex flex-col gap-1.5">
+                                {smsMfaDirections.map((direction, index) => (
+                                  <li
+                                    key={`${index}-${direction.recipient}`}
+                                    data-stf-hongguo-mfa-direction
+                                    className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-2 text-xs leading-relaxed text-foreground"
+                                  >
+                                    <span className="block break-all whitespace-pre-wrap">
+                                      {t("profile.bindings.smsMfaDirection", {
+                                        recipient: direction.recipient,
+                                        text: direction.text,
+                                      })}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {smsMfa.pending && (
+                            <div
+                              data-stf-hongguo-mfa-pending
+                              role="status"
+                              className="flex flex-col gap-1 rounded-lg border border-honey/30 bg-honey/10 px-2.5 py-2 text-[11px] leading-relaxed text-honey"
+                            >
+                              <p className="break-words font-medium">
+                                {smsMfa.pendingMessage?.trim() ||
+                                  t("profile.bindings.smsMfaPending")}
+                              </p>
+                              <p className="break-words">
+                                {t("profile.bindings.smsMfaRetryHint")}
+                              </p>
+                            </div>
+                          )}
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              className="h-8"
+                              data-stf-hongguo-mfa-submit
+                              disabled={smsVerifying || smsSubmitting || smsSending}
+                              onClick={() => void verifyHongguoSmsMfa()}
+                            >
+                              {smsVerifying && (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              )}
+                              {smsVerifying
+                                ? t("profile.bindings.smsMfaSubmitting")
+                                : t("profile.bindings.smsMfaSubmit")}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                       <div className="flex items-center gap-2">
                         <Button
                           type="button"
                           size="sm"
                           variant="secondary"
                           className="h-8"
-                          disabled={smsSubmitting}
+                          disabled={smsSubmitting || smsVerifying}
                           onClick={() => void submitHongguoSms()}
                         >
                           {smsSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

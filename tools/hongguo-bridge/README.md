@@ -15,7 +15,15 @@ full-episode playback possible.
     - `GET /episodes?seriesId=<id>`
     - `POST /play`
     - `POST /prepare` and `GET`/`HEAD /media/<token>` (decrypted/transcoded MP4 cache with Range support)
-    - `POST /account`, `POST /account/send-code`, `POST /account/login`
+    - `POST /account`, `POST /account/(send-code|login|mfa/verify)`
+    - `POST /account/profile` (returns bounded `uid`, `userName` and `avatar` for a
+      signed-in cookie/token pair; used to backfill legacy bindings)
+    - `POST /account/qr/start`, `POST /account/qr/status` (official App QR login for
+      additional security verification; attempts and credentials stay in memory)
+  - login success responses (`/account/login`, `/account/mfa/verify` and confirmed
+    `/account/qr/status`) include a validated `avatar` URL when the upstream profile
+    provides one (`expand_avatar_url` preferred, then `avatar_url`; `http://` is
+    normalized to `https://`, invalid or oversized values are dropped)
   - prints one JSON ready line `{ "ready": true, "port": ..., "token": ... }`
     on stdout; all other diagnostics go to stderr without credentials/tokens
   - exits and stops the signer when stdin closes (parent process gone)
@@ -23,7 +31,7 @@ full-episode playback possible.
   from `github.com/dddmiku/hongguo-desktop` (GPL-3.0-only, see
   `tools/hongguo-bridge/LICENSE`), synced with the 7.4.7.32 native-sign +
   `klink_egdi` device-registration implementation. They include
-  `device_identity.py`, `device_registration.py`, `network.py`,
+  `device_identity.py`, `device_registration.py`, `network.py`, `qr_login.py`,
   `rank_metadata.py`, `search_protocol.py`, `vendor/hongguo.py`,
   `vendor/desktop_account.py`, `vendor/decrypt.py`, `vendor/unwrap_spade.py`,
   `vendor/mp4_samples.py`, `vendor/safeguards.py` and
@@ -75,4 +83,21 @@ MP4 cached under `<data-dir>/media/`. The Go server relays it through
 `GET /api/v1/hongguo/media/<token>` with Range support.
 
 Hongguo binding uses mobile SMS code login (`/api/v1/auth/me/bindings/hongguo/sms/*`);
-QR-code login has been removed.
+QR-code login has been removed. When upstream requires additional security
+verification, `/account/login` returns an in-memory MFA challenge and
+`POST /account/mfa/verify` completes the manual up-SMS verification; challenge
+contexts are never written to disk or logs.
+
+When risk control requires scanning a QR code with the Hongguo App, the Go
+server uses the dedicated MFA QR endpoints
+(`/api/v1/auth/me/bindings/hongguo/sms/mfa/qr*`). The bridge keeps a single
+in-memory QR attempt (`POST /account/qr/start` creates a new 32-hex attempt and
+cancels any previous one; `POST /account/qr/status` polls it with the opaque
+`attemptId`). The QR image is returned as a bounded `data:image/...;base64,`
+URL; official polling tokens, redirect tickets and cookies stay in memory and
+are never written to disk or logs. After the App confirms, the bridge verifies
+the mobile account session through the existing signer and commits it to the
+in-memory account only if the origin session identity is unchanged. A confirmed
+session is returned once to the authenticated loopback Go server and the
+attempt is then treated as expired, so credentials cannot be replayed or reused
+across users.
