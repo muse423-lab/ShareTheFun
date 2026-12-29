@@ -3769,7 +3769,9 @@ test("fnOS picker UI: watch/listen categories, search, folder import, add and pl
     await selectFilesCategory(page, "一起听");
     await files.getByRole("button", { name: "添加", exact: true }).click();
     dialog = page.getByRole("dialog");
-    await expect(dialog.locator("[data-stf-listen-capacity]")).toContainText("500");
+    await expect(dialog.locator("[data-stf-listen-capacity]")).toHaveCount(0);
+    await expect(dialog.locator("[data-stf-listen-truncated]")).toHaveCount(0);
+    await expect(files.locator("[data-stf-listen-remaining]")).toHaveCount(0);
     for (const name of ["媒体链接", "上传音频", "网易云音乐", "QQ音乐", "云存储"]) {
       await expect(dialog.getByRole("button", { name, exact: true })).toBeVisible();
     }
@@ -3878,10 +3880,12 @@ test("fnOS picker UI: watch/listen categories, search, folder import, add and pl
       expect(child.cover).toBe(`/api/v1/rooms/${code}/files/${child.id}/cover`);
     }
 
-    // Capacity reflects the 4 root-level entries (3 songs + 1 folder).
+    // No listen capacity indicator or remaining count is shown.
     await files.getByRole("button", { name: "添加", exact: true }).click();
     dialog = page.getByRole("dialog");
-    await expect(dialog.locator("[data-stf-listen-capacity]")).toContainText("496");
+    await expect(dialog.locator("[data-stf-listen-capacity]")).toHaveCount(0);
+    await expect(dialog.locator("[data-stf-listen-truncated]")).toHaveCount(0);
+    await expect(files.locator("[data-stf-listen-remaining]")).toHaveCount(0);
     await dialog.getByRole("button", { name: "取消", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 

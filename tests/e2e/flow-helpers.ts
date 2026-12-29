@@ -286,7 +286,7 @@ export function mockFolder(
 
 /**
  * Intercept GET /files and POST /files/{folders,items} for a room, backed by an
- * in-memory list so tests can seed capacity states and simulate races/409s.
+ * in-memory list so tests can seed large directories and simulate failures.
  */
 export async function installMockRoomFiles(
   page: Page,
@@ -657,6 +657,8 @@ export interface MockStorageMockOptions {
     path: string,
     category: "watch" | "listen",
   ) => MockStorageEntry[] | Promise<MockStorageEntry[]>;
+  /** Mark the mocked folder scan result as truncated at the picker's cap. */
+  scanTruncated?: boolean;
 }
 
 export async function mockCloudStorageApis(
@@ -730,7 +732,7 @@ export async function mockCloudStorageApis(
           size: entry.size ?? (entry.isDir ? 0 : 1024),
           mediaType: entry.mediaType,
         })),
-        truncated: false,
+        truncated: opts.scanTruncated ?? false,
       });
     },
   );

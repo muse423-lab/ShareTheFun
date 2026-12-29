@@ -75,6 +75,27 @@ describe("RoomFileAddDialog shell", () => {
       originalActEnv;
   });
 
+  it("does not render listen capacity UI for listen directories", async () => {
+    root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <RoomFileAddDialog
+          open
+          onOpenChange={() => {}}
+          code="ROOM1"
+          category="listen"
+          parentId={null}
+          initialMode="link"
+          onCreated={() => {}}
+        />,
+      );
+    });
+    expect(document.querySelector("[data-stf-listen-capacity]")).toBeNull();
+    expect(document.querySelector("[data-stf-listen-truncated]")).toBeNull();
+    expect(document.body.textContent).not.toContain("还可添加");
+    expect(document.body.textContent).not.toContain("已满 500 项");
+  });
+
   it("renders the entry tab, keeps tab state in-session, and resets on reopen", async () => {
     root = createRoot(container);
     const renderDialog = async (open: boolean) => {

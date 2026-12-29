@@ -345,9 +345,6 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		if p.Duration < 0 || p.Duration > 4*3600 {
 			return nil, userErr("invalid_duration", "时长参数不正确")
 		}
-		if len(st.Queue) >= 200 {
-			return nil, userErr("queue_full", "播放队列已满")
-		}
 		track := Track{
 			ID:          uuid.NewString(),
 			Title:       title,
@@ -437,9 +434,6 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 				return st, nil
 			}
 		}
-		if len(st.Queue) >= 200 {
-			return nil, userErr("queue_full", "播放队列已满")
-		}
 		track := Track{
 			ID:          uuid.NewString(),
 			Title:       title,
@@ -481,9 +475,6 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		if len(p.Tracks) == 0 {
 			return nil, userErr("empty_playlist", "播放列表还是空的")
 		}
-		if len(p.Tracks) > 200 {
-			return nil, userErr("queue_full", "播放队列已满")
-		}
 		tracks := make([]Track, 0, len(p.Tracks))
 		for _, in := range p.Tracks {
 			tr, err := buildTrack(in, act.ActorName)
@@ -522,9 +513,6 @@ func (ListenActivity) Apply(state any, act Action) (any, error) {
 		folderID := strings.TrimSpace(p.FolderID)
 		if folderID == "" || utf8.RuneCountInString(folderID) > 80 {
 			return nil, userErr("invalid_folder", "播放列表不正确")
-		}
-		if len(p.Tracks) > 200 {
-			return nil, userErr("queue_full", "播放队列已满")
 		}
 		tracks := make([]Track, 0, len(p.Tracks))
 		for _, in := range p.Tracks {

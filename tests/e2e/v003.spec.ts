@@ -52,7 +52,7 @@ test("room invite link and persisted notification bell", async ({ browser }) => 
   await expect(bob.page.locator("[data-stf-notification-badge]")).toHaveCount(0);
 });
 
-test("platform keyword search, add, and listen directory capacity", async ({ browser }) => {
+test("platform keyword search, add, and listen directory without capacity hints", async ({ browser }) => {
   const alice = await newUserWithContext(browser, "alice");
   await createPublicRoom(alice.page, uniqueName("Search"));
 
@@ -92,7 +92,9 @@ test("platform keyword search, add, and listen directory capacity", async ({ bro
   await files.getByRole("button", { name: "添加", exact: true }).click();
   const dialog = alice.page.getByRole("dialog");
   await dialog.getByRole("button", { name: "网易云音乐", exact: true }).click();
-  await expect(dialog.locator("[data-stf-listen-capacity]")).toContainText("500");
+  await expect(dialog.locator("[data-stf-listen-capacity]")).toHaveCount(0);
+  await expect(dialog.locator("[data-stf-listen-truncated]")).toHaveCount(0);
+  await expect(alice.page.locator("[data-stf-listen-remaining]")).toHaveCount(0);
   await dialog.locator("#file-add-url").fill("周杰伦");
   await dialog.getByRole("button", { name: "解析", exact: true }).click();
 
@@ -108,10 +110,17 @@ test("platform keyword search, add, and listen directory capacity", async ({ bro
   await expect(alice.page.getByRole("dialog")).toHaveCount(0);
   await expect(files.locator("li", { hasText: "搜索测试歌曲" })).toBeVisible();
 
-  // Reopen add dialog: the music directory now has one entry used.
+  // Reopen add dialog: no remaining-capacity hint, and adding can continue.
   await files.getByRole("button", { name: "添加", exact: true }).click();
   const dialog2 = alice.page.getByRole("dialog");
-  await expect(dialog2.locator("[data-stf-listen-capacity]")).toContainText("499");
+  await expect(dialog2.locator("[data-stf-listen-capacity]")).toHaveCount(0);
+  await expect(dialog2.locator("[data-stf-listen-truncated]")).toHaveCount(0);
+  await expect(alice.page.locator("[data-stf-listen-remaining]")).toHaveCount(0);
+  await dialog2.locator("#file-add-name").fill("继续添加歌曲");
+  await dialog2.locator("#file-add-url").fill("https://example.com/continue.mp3");
+  await dialog2.getByRole("button", { name: "添加媒体", exact: true }).click();
+  await expect(alice.page.getByRole("dialog")).toHaveCount(0);
+  await expect(files.locator("li", { hasText: "继续添加歌曲" })).toBeVisible();
 });
 
 test("mobile header, notifications and light/dark theme smoke", async ({ browser }) => {

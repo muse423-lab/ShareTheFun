@@ -7,6 +7,8 @@ const createFolderMock = vi.fn();
 const createItemMock = vi.fn();
 const neteaseSearchMock = vi.fn();
 const neteaseResolveMock = vi.fn();
+const qqSearchMock = vi.fn();
+const qqResolveMock = vi.fn();
 
 vi.mock("@/lib/api", () => {
   class MockApiError extends Error {
@@ -27,8 +29,8 @@ vi.mock("@/lib/api", () => {
         resolve: (...args: unknown[]) => neteaseResolveMock(...args),
       },
       qqmusic: {
-        search: vi.fn(),
-        resolve: vi.fn(),
+        search: (...args: unknown[]) => qqSearchMock(...args),
+        resolve: (...args: unknown[]) => qqResolveMock(...args),
       },
       rooms: {
         files: (...args: unknown[]) => filesMock(...args),
@@ -44,12 +46,15 @@ import {
   type NeteaseResolveResponse,
   type NeteaseSearchItem,
   type NeteaseSong,
+  type QqResolveResponse,
+  type QqSearchItem,
+  type QqSong,
   type RoomFile,
   type RoomFolderCreateRequest,
   type RoomItemCreateRequest,
 } from "@/lib/api";
 import type { AddSourceContext } from "./types";
-import { neteaseMusicAdapter } from "./musicAdapters";
+import { neteaseMusicAdapter, qqMusicAdapter } from "./musicAdapters";
 import { useMusicSource } from "./useMusicSource";
 
 function song(id: number, name = `歌曲${id}`) {
@@ -63,6 +68,18 @@ function song(id: number, name = `歌曲${id}`) {
     fee: 0,
     vip: false,
     playable: true,
+  };
+}
+
+function qqSong(index: number): QqSong {
+  return {
+    mid: `mid${String(index).padStart(6, "0")}`,
+    name: `QQ歌曲${index}`,
+    artists: `QQ歌手${index}`,
+    album: "专辑",
+    cover: "",
+    duration: 120,
+    vip: false,
   };
 }
 
@@ -104,6 +121,10 @@ type Controller = ReturnType<
   typeof useMusicSource<NeteaseSong, NeteaseResolveResponse, NeteaseSearchItem>
 >;
 
+type QqController = ReturnType<
+  typeof useMusicSource<QqSong, QqResolveResponse, QqSearchItem>
+>;
+
 function TestHarness({
   ctx,
   controllerRef,
@@ -116,11 +137,24 @@ function TestHarness({
   return null;
 }
 
+function QqTestHarness({
+  ctx,
+  controllerRef,
+}: {
+  ctx: AddSourceContext;
+  controllerRef: { current: QqController };
+}) {
+  const controller = useMusicSource(qqMusicAdapter, ctx);
+  controllerRef.current = controller;
+  return null;
+}
+
 describe("useMusicSource batch workflow", () => {
   let container: HTMLDivElement;
   let root: Root;
   let filesState: RoomFile[];
   let controllerRef: { current: Controller };
+  let qqControllerRef: { current: QqController };
   const originalActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
     .IS_REACT_ACT_ENVIRONMENT;
 
@@ -130,7 +164,10 @@ describe("useMusicSource batch workflow", () => {
     });
   }
 
-  async function mount(overrides: Partial<AddSourceContext> = {}) {
+  async function mount(
+    overrides: Partial<AddSourceContext> = {},
+    variant: "netease" | "qq" = "netease",
+  ) {
     const ctx: AddSourceContext = {
       open: true,
       initialMode: "netease",
@@ -168,7 +205,13 @@ describe("useMusicSource batch workflow", () => {
     ctx.isBusy = () => busy;
     root = createRoot(container);
     await act(async () => {
-      root.render(<TestHarness ctx={ctx} controllerRef={controllerRef} />);
+      root.render(
+        variant === "qq" ? (
+          <QqTestHarness ctx={ctx} controllerRef={qqControllerRef} />
+        ) : (
+          <TestHarness ctx={ctx} controllerRef={controllerRef} />
+        ),
+      );
     });
     await flush();
     return ctx;
@@ -179,12 +222,15 @@ describe("useMusicSource batch workflow", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     controllerRef = { current: null as unknown as Controller };
+    qqControllerRef = { current: null as unknown as QqController };
     filesState = [];
     filesMock.mockReset();
     createFolderMock.mockReset();
     createItemMock.mockReset();
     neteaseSearchMock.mockReset();
     neteaseResolveMock.mockReset();
+    qqSearchMock.mockReset();
+    qqResolveMock.mockReset();
     filesMock.mockImplementation(async () => ({ items: filesState }));
     let nextFolder = 0;
     createFolderMock.mockImplementation(async (_code: string, body: RoomFolderCreateRequest) => {
@@ -310,7 +356,7 @@ describe("useMusicSource batch workflow", () => {
     expect(controllerRef.current.selectedCount).toBe(0);
   });
 
-  it("reuses an existing target folder and truncates to its remaining capacity", async () => {
+  it("reuses an existing target folder and adds every selected song past 500 entries", async () => {
     filesState = [
       folder("existing-folder", "歌单"),
       ...fillDir("t", 499, "existing-folder"),
@@ -325,28 +371,91 @@ describe("useMusicSource batch workflow", () => {
     await flush();
 
     expect(createFolderMock).not.toHaveBeenCalled();
-    expect(createItemMock).toHaveBeenCalledTimes(1);
+    expect(createItemMock).toHaveBeenCalledTimes(3);
     expect(createItemMock.mock.calls[0][1]).toMatchObject({
       name: "01 歌曲1 - 歌手1",
       parentId: "existing-folder",
     });
-    // Remaining two stay selected; all attempted items succeeded so the dialog closes.
-    expect(controllerRef.current.selectedCount).toBe(2);
+    expect(createItemMock.mock.calls[2][1]).toMatchObject({
+      name: "03 歌曲3 - 歌手3",
+      parentId: "existing-folder",
+    });
+    expect(controllerRef.current.selectedCount).toBe(0);
+    expect(ctx.setError).toHaveBeenLastCalledWith(null);
     expect(ctx.onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("blocks all listen adds when the current directory is full", async () => {
+  it("adds selected songs even when the current directory has 500 entries", async () => {
     filesState = fillDir("root", 500, null);
     const ctx = await mount();
-    await searchAndSelect([1], "周杰伦");
+    await searchAndSelect([1, 2], "周杰伦");
     await act(async () => {
       await controllerRef.current.addSelected();
     });
     await flush();
-    expect(ctx.setError).toHaveBeenLastCalledWith(
-      "当前目录已满 500 项，请先清理或换一个目录",
-    );
-    expect(createFolderMock).not.toHaveBeenCalled();
-    expect(createItemMock).not.toHaveBeenCalled();
+    expect(ctx.setError).toHaveBeenLastCalledWith(null);
+    expect(createFolderMock).toHaveBeenCalledTimes(1);
+    expect(createItemMock).toHaveBeenCalledTimes(2);
+    expect(ctx.onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("selects and submits more than 500 NetEase songs without truncation", async () => {
+    const ids = Array.from({ length: 510 }, (_, i) => i + 1);
+    neteaseSearchMock.mockResolvedValue({
+      items: ids.map((id) => ({ kind: "song", song: song(id) })),
+      page: 1,
+      hasMore: false,
+    });
+    const ctx = await mount();
+    await act(async () => {
+      await controllerRef.current.runSearch("大批量", "song", 1, false);
+    });
+    await flush();
+    await act(async () => {
+      controllerRef.current.toggleAll(ids.map(String), true);
+    });
+    await flush();
+    expect(controllerRef.current.selectedCount).toBe(510);
+
+    await act(async () => {
+      await controllerRef.current.addSelected();
+    });
+    await flush();
+    expect(createFolderMock).toHaveBeenCalledTimes(1);
+    expect(createItemMock).toHaveBeenCalledTimes(510);
+    expect(ctx.onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("selects and submits a QQ playlist with more than 200 songs", async () => {
+    const songs = Array.from({ length: 230 }, (_, i) => qqSong(i + 1));
+    qqResolveMock.mockResolvedValue({
+      kind: "playlist",
+      name: "超大歌单",
+      creator: "",
+      cover: "",
+      total: songs.length,
+      songs,
+    });
+    const ctx = await mount({}, "qq");
+    await act(async () => {
+      await qqControllerRef.current.parse("https://y.qq.com/n/ryqq/playlist/123");
+    });
+    await flush();
+    expect(qqControllerRef.current.selectedCount).toBe(1);
+
+    const keys = songs.map((s) => s.mid);
+    await act(async () => {
+      qqControllerRef.current.toggleAll(keys, true);
+    });
+    await flush();
+    expect(qqControllerRef.current.selectedCount).toBe(230);
+
+    await act(async () => {
+      await qqControllerRef.current.addSelected();
+    });
+    await flush();
+    expect(createFolderMock).toHaveBeenCalledTimes(1);
+    expect(createItemMock).toHaveBeenCalledTimes(230);
+    expect(ctx.onOpenChange).toHaveBeenCalledWith(false);
   });
 });

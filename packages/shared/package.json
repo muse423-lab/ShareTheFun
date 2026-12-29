@@ -1,6 +1,6 @@
 {
   "name": "@sharethefun/shared",
-  "version": "0.0.5",
+  "version": "0.0.4",
   "private": true,
   "description": "Single source of truth for HTTP and WebSocket contracts (OpenAPI / AsyncAPI).",
   "types": "src/api.d.ts",

@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { addErrorMessage } from "@/lib/add-batch";
-import { listenRemainingFor } from "@/lib/listen-capacity";
 import type { AddSourceContext, LinkMediaType } from "./types";
 
 export function useLinkFolderSource(ctx: AddSourceContext, name: string) {
@@ -23,16 +22,6 @@ export function useLinkFolderSource(ctx: AddSourceContext, name: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.open, ctx.category, ctx.initialMode]);
 
-  async function ensureListenCapacity(): Promise<boolean> {
-    if (ctx.category !== "listen") return true;
-    const files = await ctx.fetchLatestFiles();
-    if (listenRemainingFor(files, ctx.parentId) <= 0) {
-      ctx.setError(t("room.files.capacityFull"));
-      return false;
-    }
-    return true;
-  }
-
   async function submitFolder() {
     if (ctx.isBusy()) return;
     const trimmed = name.trim();
@@ -43,7 +32,6 @@ export function useLinkFolderSource(ctx: AddSourceContext, name: string) {
     if (!ctx.beginBusy()) return;
     try {
       ctx.setError(null);
-      if (!(await ensureListenCapacity())) return;
       await api.rooms.createFolder(ctx.code, {
         name: trimmed,
         parentId: ctx.parentId,
@@ -73,7 +61,6 @@ export function useLinkFolderSource(ctx: AddSourceContext, name: string) {
     if (!ctx.beginBusy()) return;
     try {
       ctx.setError(null);
-      if (!(await ensureListenCapacity())) return;
       const dur = Number(duration);
       if (ctx.category === "watch") {
         await api.rooms.createItem(ctx.code, {

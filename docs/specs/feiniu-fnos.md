@@ -1,8 +1,8 @@
 # ShareTheFun 需求规格：接入飞牛音乐与飞牛影视（fnOS）
 
 > 文档类型：需求规格与验收标准（PRD）
-> 目标版本：v0.0.5
-> 状态：已实现并随 v0.0.5（2026-12-29）发布
+> 目标版本：v0.0.4
+> 状态：已实现并随 v0.0.4（2026-12-29）发布
 > 日期：2026-12-28
 > 关联模块：`apps/server`、`apps/web`、`packages/shared`、`tests/e2e`
 > 相关文档：`docs/FEATURES.md`、`docs/PROTOCOL.md`、`docs/DESIGN.md`、`docs/ROADMAP.md`、`docs/specs/add-flow-and-sorting.md`
@@ -76,7 +76,7 @@ ShareTheFun 已支持个人云存储连接（MinIO/S3 兼容、WebDAV、OpenList
 - **其他存储类型行为变更**：MinIO/WebDAV/OpenList/Emby/Jellyfin 的配置、浏览、搜索、扫描、播放、封面、歌词、直连行为不变；`entries` 对它们忽略 `category`。红果短剧不新增直连选项，保持全部服务端代理/本地解密。
 - **活动协议 storageType 扩展**：`watch`/`listen` 活动协议中的 `storageType` 仍只保留既有 `emby`/`jellyfin` 语义；fnos 房间文件不向活动源透传 `storageType`（播放使用同源房间流 URL，一起看活动源既有 `direct` 字段沿用房间文件 `direct`；封面使用房间文件 `cover` 字段），不修改 WebSocket 协议结构。
 - **真实服务器自动化测试**：自动化测试不访问真实飞牛服务器；真实环境仅用于手工验收或临时环境变量验收，仓库/文档/测试代码不得记录真实测试地址、账号、密码、IP、令牌或 Cookie。
-- **发布说明**：本次不创建 `docs/releases/*` 新版本说明，不修改既有历史发布说明。
+- **发布说明**：由发布阶段按 `docs/releases/TEMPLATE.md` 整理进 `docs/releases/v0.0.4.md`（本版本统一以 v0.0.4 于 2026-12-29 发布），不单独创建其他版本说明。
 
 ## 3. 角色与术语
 
@@ -278,7 +278,7 @@ fnos 路径由服务端生成、客户端原样回传（不解析、不自行拼
   - `name` = 歌曲标题（≤80 字符；空回退「未命名歌曲」），不拼接艺人；
   - `artist` / `album` 保存上游元数据（去首尾空白，≤200 字符，空则不设置）；`duration` 保存秒数（0–24 小时既有校验）；
   - `cover` 设置为同源房间封面代理地址 `/api/v1/rooms/{code}/files/{fileId}/cover`（服务端生成，覆盖请求中的空/其他值），用于一起听队列与播放器显示封面；
-  - 一起听目录 500 项容量限制、截断提示、`409 directory_full` 行为沿用既有逻辑；允许重复添加同一歌曲。
+  - 一起听目录与播放队列不设数量上限（已取消 500 项容量限制、截断提示与 `409 directory_full`；`queue_full` 同步移除）；允许重复添加同一歌曲。
 - 选择器条目元数据映射汇总：
 
 | fnos 条目 | isDir | itemType | mediaType | 关键元数据 |
@@ -332,7 +332,7 @@ fnos 路径由服务端生成、客户端原样回传（不解析、不自行拼
   - 对 `fnos` 按来源提供「代理 / 直连」播放方式选择（复用现有文件存储的「默认播放方式」样式），默认「代理」；显示提示说明：代理模式全部经服务端代理且不暴露令牌；飞牛影视直连会由服务端 302 跳转到飞牛上游直连地址（浏览器 URL 将携带临时授权参数，仅连接所有者播放时生效，其他成员自动回退代理）；飞牛音乐直连自动回退服务端代理；封面始终经服务端代理。Emby/Jellyfin 仍隐藏该切换且固定服务端代理；不显示「未配置公开访问 URL 时直连回退」提示。
   - `api.storage.entries(storageId, path, category)` 增加可选 `category` 参数查询字符串；选择器用当前 `category` 调用 `entries`，查询键包含 category；分类变化时重置路径/选择/搜索/预览错误并加载对应根目录（或在父组件按 category 重新挂载）。
   - 类型标签补充「歌单」（`musicPlaylist`），继续使用现有媒体库/电影/剧集/季/单集/视频/音频/专辑标签；封面缩略图走现有存储图片接口；`toPickerFile` 对 fnos 条目使用结构化元数据分支并保留 `artist`/`album`/`duration`/`container`，`direct` 取当前选择的代理/直连模式（默认 false；Emby/Jellyfin 仍固定 false）；文件夹导入的条目同样应用当前选择。
-  - 搜索结果与目录条目均可勾选单条/多条添加；目录显示「导入文件夹」并携带 category 调用 scan；底部已选计数、容量（一起听）、截断/错误提示沿用现有逻辑。
+  - 搜索结果与目录条目均可勾选单条/多条添加；目录显示「导入文件夹」并携带 category 调用 scan；底部已选计数、错误提示沿用现有逻辑；一起听不再显示目录容量提示或截断，云存储选择器自身 200 项选择/扫描上限保持现状。
 - **添加弹窗与播放**：
   - 不新增独立「飞牛」标签页；「云存储」标签页对一起看/一起听均列出 fnos 连接；不改变现有标签页顺序、DOM 结构、`data-stf-*` 测试钩子与可访问性标签；红果短剧不新增直连选项。
   - 添加 fnos 条目（视频/音频）通过现有 `api.rooms.createItem` 提交 `source:"storage"`、`storageId`、`remotePath`、`artist`、`album`、`duration`、`direct:<当前选择值，默认 false>`、`cover:null`；服务端保存 `direct` 并设置音乐封面。
@@ -435,7 +435,7 @@ fnos 路径由服务端生成、客户端原样回传（不解析、不自行拼
 | 房间文件连接已删除 | 410 | `cloud_storage_gone` | 沿用现有 |
 | 流路径非法/配置非法 | 400 | `invalid_cloud_file` | 沿用现有 |
 | 创建 fnos 条目路径非法/类型不匹配/歌词不支持 | 400 | `invalid_storage_path` / `invalid_media_type` | 沿用现有；歌词明确不支持 |
-| 一起听目录满 | 409 | `directory_full` | 沿用现有 |
+| 一起听目录满 | — | `directory_full`（已取消） | 一起听目录无数量上限，不再返回 409 `directory_full` |
 | 非成员/未登录 | 403/401 | `not_member`/`unauthenticated` | 沿用现有；直连模式下同样不返回 302 |
 | 飞牛音乐 `direct=true` 播放 | 200/206/… | — | 不视为错误：自动回退服务端代理流，不返回 302/不报错 |
 | 飞牛影视 `direct=true` 成功 | 302 | — | 不是错误；仅连接所有者且房间成员返回含 `authorization` 查询参数的 Location；非所有者自动回退代理流 |
@@ -527,7 +527,7 @@ fnos 路径由服务端生成、客户端原样回传（不解析、不自行拼
 - [ ] **M-03** 专辑目录列出专辑（`itemType="musicAlbum"`、封面/名称），进入专辑显示其歌曲（元数据同 M-02）；歌单目录列出歌单（`itemType="musicPlaylist"`），进入歌单显示其歌曲；空专辑/歌单为空目录不报错；面包屑可读且路径可用。
 - [ ] **M-04** 音乐搜索：`q` 空/超长 400 `invalid_input`；返回音频条目（标题/艺人/专辑/时长/封面/路径），不返回视频/目录；分页上限 200、`hasMore`/`nextOffset` 正确；无结果 200 空数组；错误映射正确。
 - [ ] **M-05** 音乐文件夹导入扫描：对歌曲/专辑/歌单及其目录递归只收集 `audio`，跳过目录/歌词/非音频；同一歌曲在单次结果中按 path 去重；最多 200 项/500 目录/60 秒，`truncated` 正确；空路径/文件路径/跨分类/非法路径 400 `invalid_path`。
-- [ ] **M-06** 音乐单条/批量添加：房间文件 `source="storage"`、`storageType="fnos"`、`category="listen"`、`mediaType="audio"`、`direct` 按请求/选择保存（默认 false；请求 `direct:true` 时保存 true）、`url` 为同源流地址；`name` 为标题≤80；保留 `artist`/`album`（≤200）；`duration` 正确；`cover` 为 `/api/v1/rooms/{code}/files/{fileId}/cover`；一起听 500 项容量/截断/`directory_full` 行为不变；相同歌曲可重复添加。
+- [ ] **M-06** 音乐单条/批量添加：房间文件 `source="storage"`、`storageType="fnos"`、`category="listen"`、`mediaType="audio"`、`direct` 按请求/选择保存（默认 false；请求 `direct:true` 时保存 true）、`url` 为同源流地址；`name` 为标题≤80；保留 `artist`/`album`（≤200）；`duration` 正确；`cover` 为 `/api/v1/rooms/{code}/files/{fileId}/cover`；一起听目录与播放队列无数量上限（已取消 500 项容量限制、截断与 `directory_full`）；相同歌曲可重复添加。
 - [ ] **M-07** 音乐流（代理与 `direct=true` 自动回退）GET/HEAD/Range：无论 `direct` 为 false 还是 true 均经房间流代理向上游 `track/stream?guid=` 取流（不返回 302/Location）；GET 200、Range 206 正确字节与 `Content-Range`/`Accept-Ranges`、HEAD 无响应体且头齐全、416 透传；上游 octet-stream 按扩展名推断音频 Content-Type；带 `Cache-Control: private, no-store` 与 `X-Content-Type-Options: nosniff`；不暴露令牌/Cookie、不返回上游直链。
 - [ ] **M-08** 音乐流错误与自动重登：上游 401 自动重登一次成功；再次失败 502 `cloud_storage_auth`；文件不存在 404 `cloud_file_not_found`；连接删除 410 `cloud_storage_gone`；非成员 401/403；超时/其他 502 `cloud_storage_upstream`；`direct=true` 回退代理时错误映射一致、不返回 302。
 - [ ] **M-09** 音乐封面：存储图片接口对专辑/歌单/歌曲返回封面字节（无封面 404 `image_not_found`）；房间封面接口对 fnos 音频返回封面字节（无封面 404 `cover_not_found`）；响应头缓存/nosniff；不暴露上游 cover 鉴权参数；封面失败不影响条目列表/播放。
@@ -547,7 +547,7 @@ fnos 路径由服务端生成、客户端原样回传（不解析、不自行拼
 ### 8.7 前端最小改动（UI）
 
 - [ ] **UI-01** 设置页：类型选择包含「飞牛 fnOS」；选择后仅展示名称/服务地址/用户名/密码（不展示 Token、Bucket、根目录、公开访问 URL）；地址占位提示说明 fnOS 基础地址；创建缺少必填项有表单错误；编辑留空密码显示保留语义；保存成功/失败（含无效状态消息）按现有 Toast 与列表状态展示；i18n 文案中文完整。
-- [ ] **UI-02** 选择器识别 fnos：显示「代理 / 直连」播放方式选择（复用现有文件存储样式、默认代理），不显示「未配置公开访问 URL 时直连回退」提示；显示提示说明飞牛影视直连 302/令牌边界、飞牛音乐直连自动回退代理、封面始终代理；Emby/Jellyfin 仍隐藏该切换；entries 请求带 category；目录/搜索结果显示正确类型标签（媒体库/电影/剧集/季/单集/视频/音频/专辑/歌单）；封面走存储图片接口；导入文件夹与多选添加可用；提交条目 `direct` 取当前选择（默认 false）；已选计数/加载/错误/重试/截断交互保持现有行为。
+- [ ] **UI-02** 选择器识别 fnos：显示「代理 / 直连」播放方式选择（复用现有文件存储样式、默认代理），不显示「未配置公开访问 URL 时直连回退」提示；显示提示说明飞牛影视直连 302/令牌边界、飞牛音乐直连自动回退代理、封面始终代理；Emby/Jellyfin 仍隐藏该切换；entries 请求带 category；目录/搜索结果显示正确类型标签（媒体库/电影/剧集/季/单集/视频/音频/专辑/歌单）；封面走存储图片接口；导入文件夹与多选添加可用；提交条目 `direct` 取当前选择（默认 false）；已选计数/加载/错误/重试交互保持现有行为（云存储选择器自身 200 项选择/扫描上限与截断保持现状；一起听目录容量提示与 500 项截断已取消）。
 - [ ] **UI-03** 添加弹窗没有新增「飞牛」标签页，标签顺序/结构、现有 DOM、`data-stf-*` 测试钩子与可访问性标签不变；飞牛内容仅通过「云存储」标签页按分类出现；红果短剧不新增直连选项。
 - [ ] **UI-04** 一起看/一起听播放 fnos 条目正常：视频/音频通过房间流 URL 播放且可拖动进度（Range），影视直连 302 由浏览器自动跟随，音乐直连透明回退代理；一起听显示歌曲名/歌手/专辑/封面；无歌词时使用现有空歌词/演示回退且不报错；文件管理名称与排序符合命名规则（如 `第2集` 在 `第10集` 前）。
 - [ ] **UI-05** 飞牛代理/直连选择交互：从代理切换直连或反向切换后，后续单条/批量/文件夹导入提交的 `direct` 与当前选择一致，已选状态/计数不丢失；飞牛音乐选择直连时仍显示自动回退代理说明且播放不报错；Emby/Jellyfin、其他文件存储与红果短剧原有播放模式/直连行为不变。
@@ -577,7 +577,7 @@ fnos 路径由服务端生成、客户端原样回传（不解析、不自行拼
 | 任务 | 内容 | 依赖 | 交接产物 |
 |---|---|---|---|
 | FE-1 OpenAPI 契约与设置页 | 更新 `packages/shared/openapi.yaml`：存储类型枚举加 `fnos`、entries 新增可选 `category`（watch/listen）、`itemType` 描述补 `musicPlaylist`、`RoomFile.storageType` 描述补 fnos、`RoomFile.direct`/`RoomItemCreateRequest.direct` 描述补充 fnos 代理/直连语义与红果恒为 false、相关描述；运行 `npm run gen:ts` 更新 TS 类型。`StorageSettingsPanel` 增加飞牛 fnOS 类型卡片与表单（仅名称/服务地址/用户名/密码，隐藏并清空无关字段，创建必填与编辑留空保留提示），补 i18n 文案；启动/保存/测试/删除沿用现有逻辑 | 本规格第 4、5.8、6.2、6.5 节 | OpenAPI diff 与生成 TS 类型（供后端重新生成 Go 类型）、改动文件清单、i18n key 清单、设置页自测记录 |
-| FE-2 云存储选择器与 API 封装接入 | `api.storage.entries` 支持并发送 `category`；`CloudStoragePicker` 对 fnos 按来源显示「代理/直连」选择（默认代理）与提示（影视直连 302/令牌边界、音乐直连回退代理、封面始终代理；不显示直连不可用提示），Emby/Jellyfin 保持隐藏切换；entries 查询键含 category，分类变化重置状态；补充 `musicPlaylist` 等类型标签；fnos 结构化条目元数据透传并保存所选 `direct`（Emby/Jellyfin 仍固定 false）；保持现有搜索/导入文件夹/多选/容量/错误交互与 DOM 钩子不变 | FE-1；本规格第 5.8、6.2 节；可先用契约/Mock 数据自测，联调依赖 BE-4/BE-5 | 改动文件清单、交互自测记录（含一起看/一起听分类切换、代理/直连切换与添加 payload）、保留的测试钩子说明 |
+| FE-2 云存储选择器与 API 封装接入 | `api.storage.entries` 支持并发送 `category`；`CloudStoragePicker` 对 fnos 按来源显示「代理/直连」选择（默认代理）与提示（影视直连 302/令牌边界、音乐直连回退代理、封面始终代理；不显示直连不可用提示），Emby/Jellyfin 保持隐藏切换；entries 查询键含 category，分类变化重置状态；补充 `musicPlaylist` 等类型标签；fnos 结构化条目元数据透传并保存所选 `direct`（Emby/Jellyfin 仍固定 false）；保持现有搜索/导入文件夹/多选/云存储选择器自身 200 项上限/错误交互与 DOM 钩子不变（一起听目录容量提示已取消） | FE-1；本规格第 5.8、6.2 节；可先用契约/Mock 数据自测，联调依赖 BE-4/BE-5 | 改动文件清单、交互自测记录（含一起看/一起听分类切换、代理/直连切换与添加 payload）、保留的测试钩子说明 |
 | FE-3 前端类型检查与回归自测 | 运行前端类型检查、单测与既有 e2e（如可运行）；确认添加弹窗无新增标签页、既有存储类型 UI 不变；输出回归结果与缺陷记录 | FE-2 | 自测/回归记录、缺陷修复说明 |
 
 ### 9.2 后端开发（backend-dev）

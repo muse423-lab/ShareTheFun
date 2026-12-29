@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { t } from "@/i18n";
-import { api, type RoomFile } from "@/lib/api";
+import { api } from "@/lib/api";
 import {
   addErrorMessage,
   formatBatchFailureFeedback,
   runBatchBestEffort,
 } from "@/lib/add-batch";
 import { normalizeFolderName, resolveTargetFolder } from "@/lib/add-folder";
-import { planListenTarget } from "@/lib/listen-capacity";
 import {
   MAX_CLOUD_PICKER_FILES,
   type CloudPickerFile,
@@ -65,35 +64,13 @@ export function useCloudSource(ctx: AddSourceContext) {
       const baseFiles = current.files.slice(0, MAX_CLOUD_PICKER_FILES);
       let targetParentId = ctx.parentId;
       let folderCreated = false;
-      let files: readonly RoomFile[] | null = null;
 
       if (ctx.category === "listen") {
-        files = await ctx.fetchLatestFiles();
+        const files = await ctx.fetchLatestFiles();
         const folderName =
           current.kind === "folder"
             ? normalizeFolderName(current.folderName, "云存储")
             : null;
-        const plan = planListenTarget({
-          files,
-          parentId: ctx.parentId,
-          parentName: ctx.parentName,
-          folderName,
-          fallbackFolderName: "云存储",
-          selectedCount: baseFiles.length,
-        });
-        if (plan.currentFull) {
-          ctx.setError(t("room.files.capacityFull"));
-          return;
-        }
-        if (folderName && plan.targetFull) {
-          ctx.setError(t("room.files.capacityFull"));
-          return;
-        }
-        const allowed = baseFiles.slice(0, plan.allowedCount);
-        if (allowed.length === 0) {
-          ctx.setError(t("room.files.capacityFull"));
-          return;
-        }
         if (current.kind === "folder" && folderName) {
           const resolved = await resolveTargetFolder(
             {
@@ -101,7 +78,7 @@ export function useCloudSource(ctx: AddSourceContext) {
               parentName: ctx.parentName,
               category: ctx.category,
               cache: ctx.folderCache,
-              loadFiles: async () => files ?? [],
+              loadFiles: async () => files,
               createFolder: (body) => api.rooms.createFolder(ctx.code, body),
             },
             folderName,
@@ -110,7 +87,7 @@ export function useCloudSource(ctx: AddSourceContext) {
           targetParentId = resolved.folderId;
           folderCreated = resolved.created;
         }
-        await addBatch(current, allowed, targetParentId, folderCreated);
+        await addBatch(current, baseFiles, targetParentId, folderCreated);
         return;
       }
 

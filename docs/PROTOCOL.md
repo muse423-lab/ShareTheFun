@@ -141,6 +141,7 @@
 | `track.ended` | 否（任何成员） | `{ trackId }` | 当前曲目自然结束：前进到下一首或回到 idle；重复/过期上报被忽略 |
 
 - **队列顺序**：文件夹驱动的播放队列按 `GET /api/v1/rooms/{code}/files` 的统一排序返回顺序构造（前端按当前目录过滤音频条目后保持相对顺序）；`playFolder` 与 `queue.sync` 保持传入 `tracks` 数组顺序、不重新排序；同步队列时仍按 `fileId`/`url` 保持当前曲目与播放位置。
+- **数量上限**：一起听播放队列不设曲目数量上限：`queue.add`、`playNow`、`playFolder`、`queue.sync` 不再因队列长度返回 `queue_full`；一起听目录也不限制直接子项数量（无 500 项上限，不再返回 `directory_full` 409），一起看与一起听容量无差异。
 
 ### screen（stage，W5）
 
@@ -190,7 +191,7 @@
 
 每次成功应用动作后，服务端将 `{ stage, audio }` 快照写入 `room_snapshots`（含当时 `seq`）；服务重启或房间首次被访问时自动恢复。连接时 `room.snapshot` 总是携带当前 `stage` 与 `audio`。
 
-## 房间文件统一排序与添加约定（v0.0.5）
+## 房间文件统一排序与添加约定（v0.0.4）
 
 > 完整需求与验收标准见 `docs/specs/add-flow-and-sorting.md`。本节仅约定对客户端可观察的协议与接口行为；不新增接口/字段、不做数据库迁移。
 
@@ -206,13 +207,13 @@
 
 ### 添加相关接口与行为
 
-- 保持现有单条接口不变：`POST /api/v1/rooms/{code}/files/items`（`RoomItemCreateRequest`）与 `POST /api/v1/rooms/{code}/files/folders`（`RoomFolderCreateRequest`）；不新增批量创建或 get-or-create 接口；原有请求字段、响应结构、错误码与错误文案语义不变。
+- 保持现有单条接口不变：`POST /api/v1/rooms/{code}/files/items`（`RoomItemCreateRequest`）与 `POST /api/v1/rooms/{code}/files/folders`（`RoomFolderCreateRequest`）；不新增批量创建或 get-or-create 接口；原有请求字段、响应结构、错误码与错误文案语义不变（2026-12-29 起仅移除一起听容量相关的 `directory_full` 与 `queue_full` 错误码）。
 - 批量添加由客户端按单条接口顺序逐条执行（尽力而为）：成功项保留并触发文件树刷新（`GET /api/v1/rooms/{code}/files`）；全部成功才关闭弹窗；部分失败时保持弹窗打开、显示成功/失败数量与首个失败原因，成功项从待处理选择中移除，失败项保留待处理状态以仅重试失败项；重试沿用原目标文件夹。
 - 文件夹复用由客户端通过 `GET files` 查找 + `POST folders` 创建编排：在当前父目录下按 `category` 相同、`parentId` 相同、`kind=folder`、`name` 去首尾空白完全匹配复用第一个同名文件夹（当前目录本身同名时直接使用当前目录）；名称去首尾空白、按 Unicode 码点截断至 80 字符、空则使用来源回退名。B 站/网易云/QQ 音乐批量（>1）、红果剧集、云存储文件夹导入自动创建/复用；IPTV、上传、云存储多文件与单条普通添加直接进入当前目录；红果单集始终进入剧名文件夹。
-- 一起听目录仍限制 500 个直接子项（文件与文件夹均计入），服务端 `directory_full`（409）强校验不变；客户端在提交前按当前目录/目标目录剩余容量截断并提示，当前目录已满时阻止一起听添加。
+- 一起听目录与播放队列均不设数量上限：服务端不再限制一起听目录 500 个直接子项，也不限制播放队列 200 首，不再返回 `directory_full`（409）与 `queue_full`；客户端不再在提交前按目录容量截断或提示、不再阻止满目录添加；一起看与一起听容量无差异。网易云/QQ 音乐歌单与搜索选择不设数量上限（QQ 音乐不再限制全选前 200 首）；云存储选择器自身最多选择/导入 200 项与搜索最多 200 条的上限保持不变（非播放队列上限）。
 - 无数据库迁移；既有房间文件按新排序规则返回，旧客户端调用保持兼容。
 
-## 云存储选择器与飞牛 fnOS 接入（v0.0.5）
+## 云存储选择器与飞牛 fnOS 接入（v0.0.4）
 
 > 完整需求与验收标准见 `docs/specs/feiniu-fnos.md`。本节仅约定对客户端可观察的接口与协议行为；不新增飞牛专用 REST 接口、不改 WebSocket 协议。
 
@@ -259,7 +260,7 @@
 
 生命周期：文件**没有过期时间**；元数据以 `<id>.meta.json` 与文件一同持久化在 `RELAY_DIR`，服务重启后自动恢复；房间被删除或最后一名成员离开时立即删除该房间全部中继文件；启动时根据数据库清理已不存在房间的孤儿文件。
 
-## 红果短剧（v0.0.4 起，v0.0.5 增强）
+## 红果短剧（v0.0.4）
 
 红果短剧仅支持关键词搜索与按剧集解析播放，不支持链接/分享文案解析。支持手机验证码登录绑定红果短剧（`platform=hongguo`）：登录会话 Cookie 经 `BINDING_SECRET` 加密存入 `user_bindings`，用于以登录态搜索/播放并解锁完整剧集；普通绑定入口不新增独立扫码登录按钮，MFA/风控状态内提供红果短剧 App 扫码验证与上行短信验证。所有接口均需登录（JWT），错误沿用 HTTP 错误 envelope `{ "error": { "code", "message" } }`。
 
@@ -382,4 +383,4 @@ rtt    = (t3 - t0) - (t2 - t1)
 
 `invalid_payload`、`unsupported_kind`、`empty_message`、`message_too_long`、`internal_error`、`unknown_type`、`resume_unavailable`、`invalid_json`。HTTP 层错误（未登录 401、非成员 403、房间不存在 404）在握手阶段直接返回对应 HTTP 状态码。
 
-v0.0.4 一起看新增动作错误：`invalid_file_id`（`fileId` 非合法 UUID）、`invalid_hongguo`（红果 ID 非法、红果源 `kind != "vod"` 或尝试 `direct=true`）、`invalid_kind`（不支持的源类型/红果源非点播）、`no_auto_next`（当前源不是自动连播源却上报 `autoNext.failed`）、`auto_next_exhausted`（已自动跳过 1 次后再次失败）、`no_activity`（当前舞台没有进行中的 watch 活动）。红果 HTTP 接口错误码见「红果短剧（v0.0.4 起，v0.0.5 增强）」章节。
+v0.0.4 一起看新增动作错误：`invalid_file_id`（`fileId` 非合法 UUID）、`invalid_hongguo`（红果 ID 非法、红果源 `kind != "vod"` 或尝试 `direct=true`）、`invalid_kind`（不支持的源类型/红果源非点播）、`no_auto_next`（当前源不是自动连播源却上报 `autoNext.failed`）、`auto_next_exhausted`（已自动跳过 1 次后再次失败）、`no_activity`（当前舞台没有进行中的 watch 活动）。红果 HTTP 接口错误码见「红果短剧（v0.0.4）」章节。

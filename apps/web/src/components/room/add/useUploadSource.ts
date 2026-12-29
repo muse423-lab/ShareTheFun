@@ -8,7 +8,6 @@ import {
   runBatchBestEffort,
 } from "@/lib/add-batch";
 import { stripExt } from "@/lib/add-source-input";
-import { clampUploadFiles, listenRemainingFor } from "@/lib/listen-capacity";
 import { readMediaDuration } from "@/lib/media-meta";
 import type { AddSourceContext } from "./types";
 
@@ -129,23 +128,8 @@ export function useUploadSource(
         return;
       }
 
-      const audioSnapshot = [...audioFiles];
-      const lyricSnapshot = [...lyricFiles];
-      const files = await ctx.fetchLatestFiles();
-      const remaining = listenRemainingFor(files, ctx.parentId);
-      if (remaining <= 0) {
-        ctx.setError(t("room.files.capacityFull"));
-        return;
-      }
-      const { audio: uploadAudio, lyrics: uploadLyrics } = clampUploadFiles(
-        audioSnapshot,
-        lyricSnapshot,
-        remaining,
-      );
-      if (uploadAudio.length === 0 && uploadLyrics.length === 0) {
-        ctx.setError(t("room.files.capacityFull"));
-        return;
-      }
+      const uploadAudio = [...audioFiles];
+      const uploadLyrics = [...lyricFiles];
       const audioCount = uploadAudio.length;
       const lyricCount = uploadLyrics.length;
       if (!uploadNamingRef.current) {

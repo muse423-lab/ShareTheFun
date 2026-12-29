@@ -1,11 +1,7 @@
 import { api, type NeteaseResolveResponse, type NeteaseSearchItem, type NeteaseSong, type QqResolveResponse, type QqSearchItem, type QqSong, type RoomItemCreateRequest } from "@/lib/api";
 import { normalizeFolderName } from "@/lib/add-folder";
 import { isNeteaseParseInput, isQqParseInput } from "@/lib/add-source-input";
-import { MAX_LISTEN_DIRECTORY_ENTRIES } from "@/lib/room-file-play";
-import {
-  MAX_QQ_PLAYLIST_SELECTION,
-  qqMusicSelectionKey,
-} from "../QQMusicParsePanel";
+import { qqMusicSelectionKey } from "../QQMusicParsePanel";
 import { neteaseSelectionKey } from "../NeteaseParsePanel";
 import type { MusicSearchType } from "../SearchResultPanels";
 
@@ -24,10 +20,6 @@ export interface MusicSourceAdapter<
   TSearchItem,
 > {
   id: "netease" | "qq";
-  /** Source-level selection cap preserved from the existing UI behavior. */
-  maxSelection: number;
-  /** QQ Music limits toggle/select-all to its playlist queue cap. */
-  limitToggleSelection: boolean;
   searchFolderFallback: string;
   playlistFolderFallback: string;
   noneSelectedKey: "netease.parse.noneSelected" | "qqmusic.parse.noneSelected";
@@ -93,8 +85,6 @@ export const neteaseMusicAdapter: MusicSourceAdapter<
   NeteaseSearchItem
 > = {
   id: "netease",
-  maxSelection: MAX_LISTEN_DIRECTORY_ENTRIES,
-  limitToggleSelection: false,
   searchFolderFallback: "网易云搜索",
   playlistFolderFallback: "网易云歌单",
   noneSelectedKey: "netease.parse.noneSelected",
@@ -117,8 +107,6 @@ export const neteaseMusicAdapter: MusicSourceAdapter<
 
 export const qqMusicAdapter: MusicSourceAdapter<QqSong, QqResolveResponse, QqSearchItem> = {
   id: "qq",
-  maxSelection: MAX_QQ_PLAYLIST_SELECTION,
-  limitToggleSelection: true,
   searchFolderFallback: "QQ 音乐搜索",
   playlistFolderFallback: "QQ 音乐歌单",
   noneSelectedKey: "qqmusic.parse.noneSelected",

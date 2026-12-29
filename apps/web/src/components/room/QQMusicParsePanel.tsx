@@ -9,9 +9,6 @@ import { formatClock } from "@/lib/sync-engine";
 import { cn } from "@/lib/utils";
 import type { LinkPlaybackMode } from "./BilibiliParsePanel";
 
-/** Backend listen queue hard limit (`activity/listen.go`). */
-export const MAX_QQ_PLAYLIST_SELECTION = 200;
-
 export interface QQMusicSelection {
   selected: boolean;
   /** Per-item override; omitted means inherit the panel's batch mode. */
@@ -63,13 +60,11 @@ export function QQMusicParsePanel({
   const selectedCount = songs.filter(
     (s) => selections[qqMusicSelectionKey(s.mid)]?.selected,
   ).length;
-  const selectableFiltered = filtered.slice(0, MAX_QQ_PLAYLIST_SELECTION);
   const allFilteredSelected =
-    selectableFiltered.length > 0 &&
-    selectableFiltered.every(
+    filtered.length > 0 &&
+    filtered.every(
       (s) => selections[qqMusicSelectionKey(s.mid)]?.selected,
     );
-  const limitReached = selectedCount >= MAX_QQ_PLAYLIST_SELECTION;
 
   if (loading) {
     return (
@@ -233,7 +228,7 @@ export function QQMusicParsePanel({
           type="button"
           onClick={() =>
             onToggleAll(
-              selectableFiltered.map((s) => qqMusicSelectionKey(s.mid)),
+              filtered.map((s) => qqMusicSelectionKey(s.mid)),
               !allFilteredSelected,
             )
           }
@@ -247,16 +242,8 @@ export function QQMusicParsePanel({
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span className="tabular">
-          {t("qqmusic.parse.selectedCount", {
-            selected: selectedCount,
-            max: MAX_QQ_PLAYLIST_SELECTION,
-          })}
+          {t("qqmusic.parse.selectedCount", { selected: selectedCount })}
         </span>
-        {songs.length > MAX_QQ_PLAYLIST_SELECTION && (
-          <span>
-            {t("qqmusic.parse.limitHint", { count: MAX_QQ_PLAYLIST_SELECTION })}
-          </span>
-        )}
       </div>
 
       <div
@@ -282,7 +269,7 @@ export function QQMusicParsePanel({
                   <input
                     type="checkbox"
                     checked={Boolean(sel?.selected)}
-                    disabled={busy || (!sel?.selected && limitReached)}
+                    disabled={busy}
                     onChange={() => onToggle(key)}
                     className="h-3.5 w-3.5 shrink-0 accent-primary disabled:cursor-not-allowed disabled:opacity-40"
                   />

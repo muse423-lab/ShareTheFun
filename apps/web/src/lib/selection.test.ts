@@ -3,9 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   removeSelectionKeys,
   setSelectableModeAll,
-  setSelectableModeAllLimited,
   toggleSelectableMode,
-  toggleSelectableModeLimited,
   toggleSelectableModeOverride,
   toggleSelectionMap,
   withoutModeOverrides,
@@ -22,20 +20,7 @@ describe("mode-aware selection helpers", () => {
     expect(record.a).toEqual({ selected: false, mode: "direct" });
   });
 
-  it("applies limits only to newly selected keys", () => {
-    let record: Record<string, SelectableMode> = {
-      a: { selected: true },
-      b: { selected: true },
-    };
-    const blocked = toggleSelectableModeLimited(record, "c", 2);
-    expect(blocked).toBe(record);
-    const deselected = toggleSelectableModeLimited(record, "a", 2);
-    expect(deselected.a.selected).toBe(false);
-    record = toggleSelectableModeLimited(deselected, "c", 2);
-    expect(record.c.selected).toBe(true);
-  });
-
-  it("selects and clears all keys with optional limit", () => {
+  it("selects and clears all keys without a limit", () => {
     const cleared = setSelectableModeAll(
       { a: { selected: true }, b: { selected: true } },
       ["a"],
@@ -44,15 +29,14 @@ describe("mode-aware selection helpers", () => {
     expect(cleared.a.selected).toBe(false);
     expect(cleared.b.selected).toBe(true);
 
-    const selected = setSelectableModeAllLimited(
+    const keys = Array.from({ length: 250 }, (_, i) => `k${i}`);
+    const selected = setSelectableModeAll(
       { a: { selected: true } },
-      ["a", "b", "c"],
+      ["a", ...keys],
       true,
-      2,
     );
     expect(selected.a.selected).toBe(true);
-    expect(selected.b.selected).toBe(true);
-    expect(selected.c).toBeUndefined();
+    expect(Object.values(selected).filter((value) => value.selected)).toHaveLength(251);
   });
 
   it("toggles per-item overrides relative to the batch default", () => {

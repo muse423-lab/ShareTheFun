@@ -7,8 +7,6 @@ import type {
   QqResolveResponse,
   QqSong,
 } from "@/lib/api";
-import { MAX_LISTEN_DIRECTORY_ENTRIES } from "@/lib/room-file-play";
-import { MAX_QQ_PLAYLIST_SELECTION } from "../QQMusicParsePanel";
 import {
   musicBatchFolderName,
   musicItemBaseTitle,
@@ -159,9 +157,7 @@ describe("music item builders", () => {
     });
   });
 
-  it("encodes source selection limits and defaults", () => {
-    expect(neteaseMusicAdapter.maxSelection).toBe(MAX_LISTEN_DIRECTORY_ENTRIES);
-    expect(qqMusicAdapter.maxSelection).toBe(MAX_QQ_PLAYLIST_SELECTION);
+  it("encodes source selection keys and defaults", () => {
     expect(neteaseMusicAdapter.selectionKey(neteaseSong({ id: 9 }))).toBe("9");
     expect(qqMusicAdapter.selectionKey(qqSong({ mid: "abc" }))).toBe("abc");
 

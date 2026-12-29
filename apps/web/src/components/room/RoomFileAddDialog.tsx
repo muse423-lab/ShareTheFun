@@ -21,19 +21,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { t, type MessageKey } from "@/i18n";
 import { api, type RoomFile } from "@/lib/api";
-import { normalizeFolderName } from "@/lib/add-folder";
 import {
   looksLikeBilibili,
   looksLikeNetease,
   looksLikeQQMusic,
 } from "@/lib/add-source-input";
-import { listenRemainingFor, planListenTarget } from "@/lib/listen-capacity";
-import { createRequestSequence } from "@/lib/request-sequence";
-import {
-  categoryLabelKey,
-  MAX_LISTEN_DIRECTORY_ENTRIES,
-  type FileCategory,
-} from "@/lib/room-file-play";
+import { categoryLabelKey, type FileCategory } from "@/lib/room-file-play";
 import { cn } from "@/lib/utils";
 import { CloudStoragePicker } from "./CloudStoragePicker";
 import { BilibiliTab } from "./add/BilibiliTab";
@@ -62,8 +55,6 @@ interface RoomFileAddDialogProps {
   /** Folder the new node is created in; null means the category root. */
   parentId: string | null;
   parentName?: string;
-  /** Remaining direct children allowed in a music (listen) directory. */
-  listenRemaining?: number;
   /** Mode selected when the dialog opens (link / upload / folder). */
   initialMode?: AddMode;
   onCreated: () => void;
@@ -83,7 +74,6 @@ export function RoomFileAddDialog({
   category,
   parentId,
   parentName,
-  listenRemaining,
   initialMode = "link",
   onCreated,
   onPlayCreated,
@@ -96,12 +86,9 @@ export function RoomFileAddDialog({
   const [progress, setProgress] = useState(0);
   const [cloudVisited, setCloudVisited] = useState(initialMode === "cloud");
   const [hongguoEnabled, setHongguoEnabled] = useState(false);
-  const [snapshotFiles, setSnapshotFiles] = useState<RoomFile[] | null>(null);
 
   const busyRef = useRef(false);
   const folderCacheRef = useRef<Map<string, string>>(new Map());
-  const snapshotSeqRef = useRef(createRequestSequence());
-  const snapshotSeq = snapshotSeqRef.current;
   const hongguoConfigReqRef = useRef(0);
 
   const beginBusy = useCallback((options?: { uploading?: boolean }) => {
@@ -125,23 +112,9 @@ export function RoomFileAddDialog({
     return res.items ?? [];
   }, [code]);
 
-  const refreshSnapshot = useCallback(() => {
-    if (category !== "listen" || !code) return;
-    const token = snapshotSeq.next();
-    api.rooms
-      .files(code)
-      .then((res) => {
-        if (snapshotSeq.isCurrent(token)) setSnapshotFiles(res.items ?? []);
-      })
-      .catch(() => {
-        // Capacity hints stay on the prop value; submission re-fetches anyway.
-      });
-  }, [category, code, snapshotSeq]);
-
   const notifyCreated = useCallback(() => {
     onCreated();
-    refreshSnapshot();
-  }, [onCreated, refreshSnapshot]);
+  }, [onCreated]);
 
   const ctx: AddSourceContext = useMemo(
     () => ({
@@ -180,7 +153,7 @@ export function RoomFileAddDialog({
   );
 
   // Reset the dialog to its entry mode and a blank form on every open; close
-  // clears the global error and invalidates background capacity snapshots.
+  // clears the global error.
   useEffect(() => {
     if (open) {
       setMode(initialMode);
@@ -192,26 +165,11 @@ export function RoomFileAddDialog({
       busyRef.current = false;
       folderCacheRef.current.clear();
       setCloudVisited(initialMode === "cloud");
-      setSnapshotFiles(null);
-      snapshotSeq.invalidate();
-      if (category === "listen" && code) {
-        const token = snapshotSeq.next();
-        api.rooms
-          .files(code)
-          .then((res) => {
-            if (snapshotSeq.isCurrent(token)) setSnapshotFiles(res.items ?? []);
-          })
-          .catch(() => {
-            // Hints stay hidden; submission-time validation still applies.
-          });
-      }
     } else {
-      snapshotSeq.invalidate();
-      setSnapshotFiles(null);
       setError(null);
       setCloudVisited(false);
     }
-  }, [open, category, initialMode, code, snapshotSeq]);
+  }, [open, category, initialMode, code]);
 
   // Query Hongguo availability each time the dialog opens or enters 一起看.
   // A failed check keeps the tab hidden without affecting other tabs.
@@ -254,16 +212,6 @@ export function RoomFileAddDialog({
   const cloud = useCloudSource(ctx);
 
   const busy = pending || uploading;
-  const effectiveListenRemaining =
-    category === "listen"
-      ? snapshotFiles !== null
-        ? listenRemainingFor(snapshotFiles, parentId)
-        : listenRemaining
-      : undefined;
-  const listenDirFull =
-    category === "listen" &&
-    effectiveListenRemaining !== undefined &&
-    effectiveListenRemaining <= 0;
 
   const detectedLinkTarget: "bilibili" | "netease" | "qqmusic" | null =
     mode === "link"
@@ -295,64 +243,6 @@ export function RoomFileAddDialog({
     linkFolder.setUrl("");
   }
 
-  // ---- Listen capacity hints (current directory and target folder) ----
-  const pendingListenAddCount =
-    category === "listen"
-      ? mode === "upload"
-        ? upload.audioFiles.length + upload.lyricFiles.length
-        : mode === "cloud" && cloud.selection?.kind === "files"
-          ? cloud.selection.files.length
-          : 0
-      : 0;
-  const listenCapacityExceeded =
-    effectiveListenRemaining !== undefined &&
-    pendingListenAddCount > effectiveListenRemaining;
-
-  let targetListen: { name: string; selected: number } | null = null;
-  if (category === "listen") {
-    if (mode === "netease" && netease.targetFolderName) {
-      targetListen = { name: netease.targetFolderName, selected: netease.selectedCount };
-    } else if (mode === "qqmusic" && qq.targetFolderName) {
-      targetListen = { name: qq.targetFolderName, selected: qq.selectedCount };
-    } else if (mode === "cloud" && cloud.selection?.kind === "folder") {
-      targetListen = {
-        name: normalizeFolderName(cloud.selection.folderName, "云存储"),
-        selected: cloud.selection.files.length,
-      };
-    }
-  }
-  const targetPlan = targetListen
-    ? planListenTarget({
-        files: snapshotFiles ?? [],
-        parentId,
-        parentName,
-        folderName: targetListen.name,
-        selectedCount: targetListen.selected,
-      })
-    : null;
-
-  let truncationText: string | null = null;
-  if (
-    category === "listen" &&
-    effectiveListenRemaining !== undefined &&
-    !listenDirFull
-  ) {
-    if (targetListen && targetPlan && targetPlan.truncated) {
-      truncationText =
-        targetPlan.targetRemaining <= 0
-          ? t("room.files.capacityFull")
-          : t("room.files.capacityTruncatedTarget", {
-              selected: targetListen.selected,
-              remaining: targetPlan.targetRemaining,
-            });
-    } else if (listenCapacityExceeded) {
-      truncationText = t("room.files.capacityTruncated", {
-        selected: pendingListenAddCount,
-        remaining: effectiveListenRemaining,
-      });
-    }
-  }
-
   const modeTabs: [AddMode, MessageKey, LucideIcon][] =
     category === "watch"
       ? [
@@ -376,7 +266,7 @@ export function RoomFileAddDialog({
         ];
 
   let submitLabel = t("room.files.add.submit.link");
-  let submitDisabled = busy || listenDirFull;
+  let submitDisabled = busy;
   if (mode === "folder") {
     submitLabel = t("room.files.add.submit.folder");
   } else if (mode === "upload") {
@@ -424,9 +314,6 @@ export function RoomFileAddDialog({
   } else if (mode === "link" && detectedLinkTarget) {
     submitDisabled = true;
   }
-  // A full music directory blocks every add mode, including tabs that
-  // otherwise manage their own disabled state.
-  submitDisabled = submitDisabled || listenDirFull;
 
   const multiUpload =
     mode === "upload" &&
@@ -461,14 +348,6 @@ export function RoomFileAddDialog({
     e.preventDefault();
     if (busyRef.current) return;
     setError(null);
-    if (
-      category === "listen" &&
-      effectiveListenRemaining !== undefined &&
-      effectiveListenRemaining <= 0
-    ) {
-      setError(t("room.files.capacityFull"));
-      return;
-    }
     if (mode === "bilibili") {
       void bili.addSelected();
       return;
@@ -555,33 +434,6 @@ export function RoomFileAddDialog({
                 cloudMode ? "overflow-hidden" : "overflow-y-auto",
               )}
             >
-              {category === "listen" && listenRemaining !== undefined && (
-                <p
-                  data-stf-listen-capacity
-                  role={listenDirFull ? "alert" : undefined}
-                  className={cn(
-                    "rounded-lg border px-3 py-2 text-[11px] leading-relaxed",
-                    listenDirFull
-                      ? "border-destructive/35 bg-destructive/10 font-medium text-danger-ink"
-                      : "border-primary/25 bg-primary/[0.06] text-muted-foreground",
-                  )}
-                >
-                  {listenDirFull
-                    ? t("room.files.capacityFull")
-                    : t("room.files.capacityRemaining", {
-                        remaining: effectiveListenRemaining ?? listenRemaining ?? 0,
-                        max: MAX_LISTEN_DIRECTORY_ENTRIES,
-                      })}
-                  {truncationText && (
-                    <span
-                      data-stf-listen-truncated
-                      className="mt-1 block font-medium text-honey"
-                    >
-                      {truncationText}
-                    </span>
-                  )}
-                </p>
-              )}
               {initialMode !== "folder" && (
                 <div className="flex flex-wrap items-center gap-2">
                   {modeTabs.map(([value, key, Icon]) => (

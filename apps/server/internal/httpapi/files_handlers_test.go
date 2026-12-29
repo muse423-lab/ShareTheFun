@@ -1,13 +1,21 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"sharethefun/server/internal/api"
 	"sharethefun/server/internal/db"
@@ -78,22 +86,137 @@ func TestNormalizeHongguoItemSource(t *testing.T) {
 	}
 }
 
-func TestListenDirectoryFull(t *testing.T) {
-	cases := []struct {
-		children int32
-		full     bool
-	}{
-		{0, false},
-		{1, false},
-		{499, false},
-		{500, true},
-		{501, true},
-	}
-	for _, tc := range cases {
-		if got := listenDirectoryFull(tc.children); got != tc.full {
-			t.Errorf("listenDirectoryFull(%d) = %v, want %v", tc.children, got, tc.full)
+type filesFakeRow struct {
+	scan func(dest ...any) error
+}
+
+func (r filesFakeRow) Scan(dest ...any) error { return r.scan(dest...) }
+
+type filesFakeDB struct {
+	roomID            uuid.UUID
+	childCount        int32
+	childCountQueries int
+	folderCreates     int
+	itemCreates       int
+	lastFolderCat     string
+}
+
+func (f *filesFakeDB) Exec(context.Context, string, ...interface{}) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, errors.New("filesFakeDB: unexpected Exec")
+}
+
+func (f *filesFakeDB) Query(context.Context, string, ...interface{}) (pgx.Rows, error) {
+	return nil, errors.New("filesFakeDB: unexpected Query")
+}
+
+func (f *filesFakeDB) QueryRow(_ context.Context, query string, args ...interface{}) pgx.Row {
+	switch {
+	case strings.Contains(query, "-- name: GetRoomByCode :one"):
+		return filesFakeRow{scan: func(dest ...any) error {
+			if err := zeroScanDest(dest...); err != nil {
+				return err
+			}
+			*dest[0].(*uuid.UUID) = f.roomID
+			*dest[1].(*string) = "ABC234"
+			return nil
+		}}
+	case strings.Contains(query, "-- name: GetRoomMember :one"):
+		return filesFakeRow{scan: func(dest ...any) error {
+			if err := zeroScanDest(dest...); err != nil {
+				return err
+			}
+			*dest[2].(*string) = "owner"
+			return nil
+		}}
+	case strings.Contains(query, "-- name: CountRoomFileChildren :one"):
+		f.childCountQueries++
+		return filesFakeRow{scan: func(dest ...any) error {
+			if err := zeroScanDest(dest...); err != nil {
+				return err
+			}
+			*dest[0].(*int32) = f.childCount
+			return nil
+		}}
+	case strings.Contains(query, "-- name: CreateRoomFolder :one"):
+		f.folderCreates++
+		if len(args) > 3 {
+			if category, ok := args[3].(string); ok {
+				f.lastFolderCat = category
+			}
 		}
+		return filesFakeRow{scan: func(dest ...any) error {
+			return zeroScanDest(dest...)
+		}}
+	case strings.Contains(query, "-- name: CreateRoomItem :one"):
+		f.itemCreates++
+		return filesFakeRow{scan: func(dest ...any) error {
+			return zeroScanDest(dest...)
+		}}
+	default:
+		return filesFakeRow{scan: func(...any) error {
+			return fmt.Errorf("filesFakeDB: unexpected QueryRow: %s", query)
+		}}
 	}
+}
+
+func zeroScanDest(dest ...any) error {
+	for _, d := range dest {
+		v := reflect.ValueOf(d)
+		if v.Kind() != reflect.Ptr || v.IsNil() {
+			return fmt.Errorf("invalid scan destination %T", d)
+		}
+		v.Elem().Set(reflect.Zero(v.Elem().Type()))
+	}
+	return nil
+}
+
+func callRoomFileCreateHandler(t *testing.T, handler func(*gin.Context), body string) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/rooms/ABC234/files", strings.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "code", Value: "ABC234"}}
+	c.Set(ctxUserKey, authedUser{ID: uuid.MustParse("11111111-1111-1111-1111-111111111111"), Username: "owner"})
+	handler(c)
+	return w
+}
+
+func TestListenDirectoryAllowsMoreThan500Entries(t *testing.T) {
+	fake := &filesFakeDB{
+		roomID:     uuid.MustParse("22222222-2222-2222-2222-222222222222"),
+		childCount: 500, // Old limit would reject creating anything else.
+	}
+	s := &Server{queries: db.New(fake), log: slog.Default()}
+
+	t.Run("folder", func(t *testing.T) {
+		w := callRoomFileCreateHandler(t, s.handleCreateRoomFolder,
+			`{"name":"歌单","category":"listen"}`)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("status = %d body = %s", w.Code, w.Body.String())
+		}
+		if fake.folderCreates != 1 || fake.lastFolderCat != libraryCategoryListen {
+			t.Fatalf("folder creates = %d category = %q", fake.folderCreates, fake.lastFolderCat)
+		}
+		if fake.childCountQueries != 0 {
+			t.Fatalf("handler must not count directory children, got %d count queries", fake.childCountQueries)
+		}
+	})
+
+	t.Run("item", func(t *testing.T) {
+		w := callRoomFileCreateHandler(t, s.handleCreateRoomItem,
+			`{"name":"歌曲","mediaType":"audio","source":"url","url":"https://example.com/song.mp3","duration":120}`)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("status = %d body = %s", w.Code, w.Body.String())
+		}
+		if fake.itemCreates != 1 {
+			t.Fatalf("item creates = %d", fake.itemCreates)
+		}
+		if fake.childCountQueries != 0 {
+			t.Fatalf("handler must not count directory children, got %d count queries", fake.childCountQueries)
+		}
+	})
 }
 
 func TestRelayFileID(t *testing.T) {

@@ -35,10 +35,8 @@ import {
   categoryLabelKey,
   isListenFile,
   isWatchFile,
-  listenDirectoryRemaining,
   playFileInListen,
   playFileInWatch,
-  MAX_LISTEN_DIRECTORY_ENTRIES,
   type FileCategory,
 } from "@/lib/room-file-play";
 import { compatibilityWarning } from "@/lib/media-compat";
@@ -169,11 +167,6 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
         : allChildren,
     [allChildren, category, showLyrics],
   );
-
-  const listenRemaining =
-    category === "listen"
-      ? listenDirectoryRemaining(allChildren.length)
-      : undefined;
 
   const counts = useMemo(() => {
     const result: Record<FileCategory, number> = { watch: 0, listen: 0 };
@@ -384,20 +377,6 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
           </span>
         ))}
         <div className="ml-auto flex items-center gap-1">
-          {listenRemaining !== undefined && (
-            <span
-              data-stf-listen-remaining={listenRemaining}
-              className={cn(
-                "mr-1 hidden text-[10px] tabular sm:inline",
-                listenRemaining > 0 ? "text-muted-foreground" : "text-danger-ink",
-              )}
-            >
-              {t("room.files.listenCapacityShort", {
-                remaining: listenRemaining,
-                max: MAX_LISTEN_DIRECTORY_ENTRIES,
-              })}
-            </span>
-          )}
           {canControl && (
             <>
               <button
@@ -743,7 +722,6 @@ export function RoomFilesPanel({ code, canControl, stage, sendAction }: RoomFile
         category={category}
         parentId={currentFolder?.id ?? null}
         parentName={currentFolder?.name}
-        listenRemaining={listenRemaining}
         onCreated={invalidate}
         onPlayCreated={handlePlayCreated}
       />

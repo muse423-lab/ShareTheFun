@@ -12,14 +12,11 @@ import {
   type BatchNumbering,
 } from "@/lib/add-batch";
 import { resolveTargetFolder } from "@/lib/add-folder";
-import { planListenTarget } from "@/lib/listen-capacity";
 import { createRequestSequence } from "@/lib/request-sequence";
 import {
   removeSelectionKeys,
   setSelectableModeAll,
-  setSelectableModeAllLimited,
   toggleSelectableMode,
-  toggleSelectableModeLimited,
   toggleSelectableModeOverride,
   withoutModeOverrides,
   type SelectableMode,
@@ -262,19 +259,11 @@ export function useMusicSource<
   }, [ctx.category, adapter, info, searchResult, selectedCount]);
 
   function toggle(key: string) {
-    setSelections((prev) =>
-      adapter.limitToggleSelection
-        ? toggleSelectableModeLimited(prev, key, adapter.maxSelection)
-        : toggleSelectableMode(prev, key),
-    );
+    setSelections((prev) => toggleSelectableMode(prev, key));
   }
 
   function toggleAll(keys: string[], select: boolean) {
-    setSelections((prev) =>
-      adapter.limitToggleSelection
-        ? setSelectableModeAllLimited(prev, keys, select, adapter.maxSelection)
-        : setSelectableModeAll(prev, keys, select),
-    );
+    setSelections((prev) => setSelectableModeAll(prev, keys, select));
   }
 
   function toggleMode(key: string) {
@@ -321,32 +310,7 @@ export function useMusicSource<
         batchMemoryRef.current = null;
       }
 
-      const files = await ctx.fetchLatestFiles();
-      const plan = planListenTarget({
-        files,
-        parentId: ctx.parentId,
-        parentName: ctx.parentName,
-        folderName,
-        fallbackFolderName: adapter.playlistFolderFallback,
-        selectedCount: songsSnapshot.length,
-      });
-      if (plan.currentFull) {
-        ctx.setError(t("room.files.capacityFull"));
-        return;
-      }
-      if (needsFolder && plan.targetFull) {
-        ctx.setError(t("room.files.capacityFull"));
-        return;
-      }
-      const allowedSongs = songsSnapshot.slice(
-        0,
-        Math.min(plan.allowedCount, adapter.maxSelection),
-      );
-      if (allowedSongs.length === 0) {
-        ctx.setError(t("room.files.capacityFull"));
-        return;
-      }
-
+      const files = needsFolder ? await ctx.fetchLatestFiles() : [];
       let targetParentId = ctx.parentId;
       let folderCreated = false;
       if (needsFolder && folderName) {
@@ -368,7 +332,7 @@ export function useMusicSource<
 
       const numbering = batchMemoryRef.current?.numbering ?? null;
       const results = await runBatchBestEffort({
-        items: allowedSongs,
+        items: songsSnapshot,
         createdBefore: folderCreated,
         errorFallback: resolving ? t("common.error") : t("search.error.add"),
         addItem: async (song) => {
@@ -395,7 +359,7 @@ export function useMusicSource<
       });
       if (results.createdAny) ctx.onCreated();
       const feedback = formatBatchFailureFeedback({
-        attemptedCount: allowedSongs.length,
+        attemptedCount: songsSnapshot.length,
         successCount: results.successCount,
         failureReasons: results.failureReasons,
         unit: "item",
@@ -417,20 +381,6 @@ export function useMusicSource<
     try {
       ctx.setError(null);
       setAddingKey(key);
-      if (ctx.category === "listen") {
-        const files = await ctx.fetchLatestFiles();
-        const plan = planListenTarget({
-          files,
-          parentId: ctx.parentId,
-          parentName: ctx.parentName,
-          folderName: null,
-          selectedCount: 1,
-        });
-        if (plan.currentFull || plan.allowedCount < 1) {
-          ctx.setError(t("room.files.capacityFull"));
-          return;
-        }
-      }
       const songKey = adapter.selectionKey(song);
       const mode = selections[songKey]?.mode ?? batchMode;
       const baseTitle = musicItemBaseTitle(song);

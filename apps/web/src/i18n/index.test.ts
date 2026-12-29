@@ -19,9 +19,11 @@ describe("i18n t()", () => {
         reason: "服务端失败",
       }),
     ).toBe("成功添加 2 项，1 项添加失败：服务端失败");
-    expect(
-      t("room.files.capacityTruncatedTarget", { selected: 3, remaining: 1 }),
-    ).toBe("已选 3 项，目标目录只能再添加 1 项，超出部分不会添加");
-    expect(t("room.files.capacityFull")).toContain("500");
+    expect(t("qqmusic.parse.selectedCount", { selected: 250 })).toBe(
+      "已选 250 首",
+    );
+    expect(t("cloud.picker.limitReached", { count: 200 })).toBe(
+      "最多选择 200 项",
+    );
   });
 });

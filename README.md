@@ -6,7 +6,7 @@
 
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-MVP%20complete-ff7a59.svg)
-[![Release](https://img.shields.io/badge/release-v0.0.5-c4b5fd.svg)](https://github.com/muse423-lab/ShareTheFun/releases/tag/v0.0.5)
+[![Release](https://img.shields.io/badge/release-v0.0.4-c4b5fd.svg)](https://github.com/muse423-lab/ShareTheFun/releases/tag/v0.0.4)
 
 体验地址：<https://www.metaani.xyz>
 
@@ -63,7 +63,7 @@ npm run dev:web
 | Docker + Compose v2 | 最新稳定版 | 启动 PostgreSQL 17、Redis 7、coturn，或运行单镜像部署 |
 | PostgreSQL / Redis / coturn | 17 / 7 / 最新稳定版 | 开发时由 `deploy/docker-compose.yml` 提供，生产已内置在镜像中 |
 
-当前版本：**v0.0.5**。
+当前版本：**v0.0.4**。
 
 ### 安装依赖
 
@@ -95,7 +95,7 @@ deploy\deploy.bat
 ```
 浏览器打开 <http://localhost:8080>（或局域网内 `http://<本机IP>:8080`），注册账号并创建房间即可使用。
 
-预编译发布包可从 [Releases](https://github.com/muse423-lab/ShareTheFun/releases) 下载（`ShareTheFun-v0.0.5-linux-amd64.tar.gz`、`ShareTheFun-v0.0.5-linux-arm64.tar.gz`、`ShareTheFun-v0.0.5-windows-amd64.zip`、`SHA256SUMS`）。解压后无需安装 Go 或 Node.js，直接执行包内 `deploy/deploy.sh` 或 `deploy/deploy.bat` 即可。部署、HTTPS、备份与排障详见 [`docs/DEPLOY.md`](docs/DEPLOY.md)。
+预编译发布包可从 [Releases](https://github.com/muse423-lab/ShareTheFun/releases) 下载（`ShareTheFun-v0.0.4-linux-amd64.tar.gz`、`ShareTheFun-v0.0.4-linux-arm64.tar.gz`、`ShareTheFun-v0.0.4-windows-amd64.zip`、`SHA256SUMS`）。解压后无需安装 Go 或 Node.js，直接执行包内 `deploy/deploy.sh` 或 `deploy/deploy.bat` 即可。部署、HTTPS、备份与排障详见 [`docs/DEPLOY.md`](docs/DEPLOY.md)。
 
 ## 使用方法
 
